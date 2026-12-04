@@ -20,12 +20,22 @@ if [[ "${1:-}" == remote-add ]]; then
   esac
 elif [[ "${1:-}" == remotes ]]; then
   url="${CI_TEST_REMOTE_URL:-https://dl.flathub.org/repo/}"
-  if [[ -e "$CI_TEST_STATE.alternate" ]]; then url=https://sel.flathub.org/repo/; fi
+  if [[ -e "$CI_TEST_STATE.alternate" ]]; then url="$(<"$CI_TEST_STATE.alternate")"; fi
   printf 'flathub %s %s\n' "$url" "${CI_TEST_REMOTE_OPTIONS:-system}"
 elif [[ "${1:-}" == remote-info ]]; then
   [[ "$*" == 'remote-info --system flathub com.bitwarden.desktop' ]] || exit 99
   if [[ -e "$CI_TEST_STATE.alternate" ]]; then
-    exit "${CI_TEST_ALT_RC:-0}"
+    case "$(cat "$CI_TEST_STATE.alternate")" in
+      https://mirror.sjtu.edu.cn/flathub) outcome="${CI_TEST_SJTU:-success}" ;;
+      https://mirrors.ustc.edu.cn/flathub) outcome="${CI_TEST_USTC:-success}" ;;
+      *) exit 99 ;;
+    esac
+    case "$outcome" in
+      success) exit 0 ;;
+      dns) echo 'Could not resolve hostname' >&2; exit 1 ;;
+      signature) echo 'Signature verification failed' >&2; exit 1 ;;
+      *) exit 99 ;;
+    esac
   fi
   case "${CI_TEST_PROBE:-success}" in
     success) exit 0 ;;
@@ -34,8 +44,13 @@ elif [[ "${1:-}" == remote-info ]]; then
     *) exit 99 ;;
   esac
 elif [[ "${1:-}" == remote-modify ]]; then
-  [[ "$*" == 'remote-modify --system --url=https://sel.flathub.org/repo/ flathub' ]] || exit 99
-  touch "$CI_TEST_STATE.alternate"
+  [[ "$2" == --system && "$4" == flathub && $# == 4 ]] || exit 99
+  case "$3" in
+    --url=https://mirror.sjtu.edu.cn/flathub|--url=https://mirrors.ustc.edu.cn/flathub) ;;
+    *) exit 99 ;;
+  esac
+  printf '%s\n' "${3#--url=}" > "$CI_TEST_STATE.alternate"
+  printf '%s\n' "${3#--url=}" >> "$CI_TEST_STATE.transports"
 else
   exit 98
 fi
@@ -96,13 +111,25 @@ grep -Fq 'primary transport: real application ref resolved' "$tmp/live.log"
 [[ ! -e "$CI_TEST_STATE.alternate" ]]
 : > "$CI_TEST_STATE"
 CI_TEST_SUCCEED_AFTER=1 CI_TEST_PROBE=redirect bash "$ROOT/scripts/ci/ensure-flathub.sh" --verify-apps >"$tmp/live.log" 2>&1
-grep -Fq 'alternate transport: real application ref resolved' "$tmp/live.log"
-[[ -e "$CI_TEST_STATE.alternate" ]]
+grep -Fq 'cache transport: real application ref resolved via https://mirror.sjtu.edu.cn/flathub' "$tmp/live.log"
+[[ "$(cat "$CI_TEST_STATE.alternate")" == https://mirror.sjtu.edu.cn/flathub ]]
 rm "$CI_TEST_STATE.alternate"
 : > "$CI_TEST_STATE"
-if CI_TEST_SUCCEED_AFTER=1 CI_TEST_PROBE=redirect CI_TEST_ALT_RC=1 bash "$ROOT/scripts/ci/ensure-flathub.sh" --verify-apps >"$tmp/live.log" 2>&1; then
-  echo 'alternate transport failure accepted' >&2; exit 1
+CI_TEST_SUCCEED_AFTER=1 CI_TEST_PROBE=redirect CI_TEST_SJTU=dns bash "$ROOT/scripts/ci/ensure-flathub.sh" --verify-apps >"$tmp/live.log" 2>&1
+grep -Fq 'cache transport: real application ref resolved via https://mirrors.ustc.edu.cn/flathub' "$tmp/live.log"
+rm "$CI_TEST_STATE.alternate"
+: > "$CI_TEST_STATE"
+if CI_TEST_SUCCEED_AFTER=1 CI_TEST_PROBE=redirect CI_TEST_SJTU=dns CI_TEST_USTC=dns bash "$ROOT/scripts/ci/ensure-flathub.sh" --verify-apps >"$tmp/live.log" 2>&1; then
+  echo 'both cache transport failures accepted' >&2; exit 1
 fi
+grep -Fq 'preflight fails closed' "$tmp/live.log"
+rm "$CI_TEST_STATE.alternate"
+: > "$CI_TEST_STATE"
+: > "$CI_TEST_STATE.transports"
+if CI_TEST_SUCCEED_AFTER=1 CI_TEST_PROBE=redirect CI_TEST_SJTU=signature bash "$ROOT/scripts/ci/ensure-flathub.sh" --verify-apps >"$tmp/live.log" 2>&1; then
+  echo 'cache signature failure accepted' >&2; exit 1
+fi
+[[ "$(cat "$CI_TEST_STATE.transports")" == https://mirror.sjtu.edu.cn/flathub ]]
 rm "$CI_TEST_STATE.alternate"
 : > "$CI_TEST_STATE"
 if CI_TEST_SUCCEED_AFTER=1 CI_TEST_PROBE=signature bash "$ROOT/scripts/ci/ensure-flathub.sh" --verify-apps >"$tmp/live.log" 2>&1; then
