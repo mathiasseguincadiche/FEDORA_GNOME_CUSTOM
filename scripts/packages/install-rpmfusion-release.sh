@@ -28,6 +28,15 @@ package="rpmfusion-${channel}-release"
 fingerprint="${FINGERPRINT[$channel]}"
 key="$KEY_DIR/RPM-GPG-KEY-rpmfusion-${channel}-fedora-2020"
 
+# Validate every endpoint before DNF can execute a transaction.
+for url in "$@"; do
+  case "$url" in
+    "https://mirrors.rpmfusion.org/${channel}/fedora/${package}-${release}.noarch.rpm"|"https://download1.rpmfusion.org/${channel}/fedora/${package}-${release}.noarch.rpm") ;;
+    https://*) fail "refusing an unapproved RPM Fusion URL: $url"; exit 1 ;;
+    *) fail "refusing a non-HTTPS URL: $url"; exit 1 ;;
+  esac
+done
+
 if rpm -q "$package" >/dev/null 2>&1; then
   echo "$package already installed"
   exit 0

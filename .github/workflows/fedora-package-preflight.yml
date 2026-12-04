@@ -56,7 +56,7 @@ jobs:
         run: |
           set -euo pipefail
           dnf -y install flatpak
-          bash scripts/ci/ensure-flathub.sh
+          bash scripts/ci/ensure-flathub.sh --verify-apps
           for manifest in manifests/flatpaks-applications-professional.txt manifests/flatpaks-appimage.txt; do
             while IFS= read -r app; do
               [[ -z "$app" || "$app" == \#* ]] && continue
