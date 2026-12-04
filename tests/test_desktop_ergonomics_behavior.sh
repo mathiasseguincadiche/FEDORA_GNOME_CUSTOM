@@ -77,7 +77,7 @@ done
 
 # Preflight changes nothing.
 DRY_RUN=true gnome_extensions_apply || fail 'preflight extension apply failed'
-[[ "$(paste -sd'|' "$T_LOG")" == 'packages packages-gnome-extensions.txt' ]] || fail "preflight extension apply ran: $(paste -sd'|' "$T_LOG")"
+[[ ! -s "$T_LOG" ]] || fail "preflight extension apply ran: $(paste -sd'|' "$T_LOG")"
 [[ ! -e "$tmp/xdg-desktop" && -z "$(ls "$tmp/gsettings")" ]] || fail 'preflight wrote desktop settings'
 DRY_RUN=true gnome_extensions_postcheck || fail 'preflight postcheck audited a desktop not applied yet'
 
@@ -87,7 +87,7 @@ rm -f "$T_LOG"; rc=0; DRY_RUN=false gnome_extensions_apply || rc=$?
 grep -q 'gnome-extensions enable' "$T_LOG" && fail 'invisible extension enabled'
 printf '%s\n' "$DASH_TO_DOCK_UUID" "$APPINDICATOR_UUID" "$ding" "$button" > "$tmp/ext-visible"
 rm -f "$T_LOG"; DRY_RUN=false gnome_extensions_apply || fail 'extension apply failed'
-expected="packages packages-gnome-extensions.txt|sudo bash install-fedora45-rpm-extensions.sh\
+expected="sudo bash install-fedora45-rpm-extensions.sh\
 |install DING $DING_SOURCE_URL $ding 51|install SHOW_DESKTOP_PLUS $SHOW_DESKTOP_PLUS_SOURCE_URL $button 51\
 |gsettings show-trash true|gsettings show-home false|gsettings show-volumes false|gsettings show-network-volumes false\
 |gsettings indicator-position 'LEFT_END'|gsettings show-icon true|gsettings show-desktop-shortcut ['<Super>d']\
