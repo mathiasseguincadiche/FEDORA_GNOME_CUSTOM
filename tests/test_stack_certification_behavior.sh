@@ -35,8 +35,8 @@ fake modinfo 'case "$1 $2" in
   "-F intree") [[ " ${T_BUILTIN:-} " == *" $3 "* ]] && exit 0; [[ "$3" == "${T_EXTERNAL:-}" ]] && echo N || echo Y ;;
   *) exit 1 ;;
 esac'
-fake lsmod 'printf "%s\n" "Module Size Used" "xe 1 0" ${T_NVIDIA:+"nvidia_drm 1 0"}'
-fake rpm 'for pkg in "${@:2}"; do [[ "$pkg" != "${T_RPM_INSTALLED:-}" ]] || exit 0; done; exit 1'
+fake lsmod '[[ -z "${T_LSMOD_FAILED:-}" ]] || exit 1; printf "%s\n" "Module Size Used" "xe 1 0" ${T_NVIDIA:+"nvidia_drm 1 0"}'
+fake rpm '[[ -z "${T_RPM_FAILED:-}" ]] || exit 1; [[ "$1" == -qa ]] || exit 2; printf "%s\n" bash ${T_RPM_INSTALLED:+"$T_RPM_INSTALLED"}'
 export PATH="$tmp/bin:$PATH"
 
 source "$ROOT/lib/driver_contract.sh"
@@ -61,6 +61,8 @@ refused 'a built-in xhci_hcd beside an out-of-tree r8169' T_BUILTIN=xhci_hcd T_E
 refused 'a loaded NVIDIA module' T_NVIDIA=1
 refused 'akmod-nvidia installed' T_RPM_INSTALLED=akmod-nvidia
 refused 'the NVIDIA X driver installed' T_RPM_INSTALLED=xorg-x11-drv-nvidia
+refused 'an unreadable RPM inventory' T_RPM_FAILED=1
+refused 'an unreadable module inventory' T_LSMOD_FAILED=1
 ln -sfn "$sys/bus/pci/drivers/vfio-pci" "$gpu/driver"
 refused 'the B580 on vfio-pci'
 ln -sfn "$sys/bus/pci/drivers/xe" "$gpu/driver"
