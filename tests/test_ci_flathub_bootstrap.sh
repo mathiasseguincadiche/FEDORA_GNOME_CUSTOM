@@ -19,7 +19,23 @@ if [[ "${1:-}" == remote-add ]]; then
     *) exit 99 ;;
   esac
 elif [[ "${1:-}" == remotes ]]; then
-  printf 'flathub %s %s\n' "${CI_TEST_REMOTE_URL:-https://dl.flathub.org/repo/}" "${CI_TEST_REMOTE_OPTIONS:-system}"
+  url="${CI_TEST_REMOTE_URL:-https://dl.flathub.org/repo/}"
+  if [[ -e "$CI_TEST_STATE.alternate" ]]; then url=https://sel.flathub.org/repo/; fi
+  printf 'flathub %s %s\n' "$url" "${CI_TEST_REMOTE_OPTIONS:-system}"
+elif [[ "${1:-}" == remote-info ]]; then
+  [[ "$*" == 'remote-info --system flathub com.bitwarden.desktop' ]] || exit 99
+  if [[ -e "$CI_TEST_STATE.alternate" ]]; then
+    exit "${CI_TEST_ALT_RC:-0}"
+  fi
+  case "${CI_TEST_PROBE:-success}" in
+    success) exit 0 ;;
+    redirect) echo 'Number of redirects hit maximum amount' >&2; exit 1 ;;
+    signature) echo 'Signature verification failed' >&2; exit 1 ;;
+    *) exit 99 ;;
+  esac
+elif [[ "${1:-}" == remote-modify ]]; then
+  [[ "$*" == 'remote-modify --system --url=https://sel.flathub.org/repo/ flathub' ]] || exit 99
+  touch "$CI_TEST_STATE.alternate"
 else
   exit 98
 fi
@@ -74,4 +90,23 @@ if bash "$ROOT/scripts/ci/ensure-flathub.sh" --unsafe >"$tmp/argument.log" 2>&1;
   echo 'Flathub bootstrap accepted unexpected argument' >&2; exit 1
 fi
 [[ ! -s "$CI_TEST_STATE" ]]
+# Bootstrap success alone is not enough for the live preflight.
+CI_TEST_SUCCEED_AFTER=1 CI_TEST_PROBE=success bash "$ROOT/scripts/ci/ensure-flathub.sh" --verify-apps >"$tmp/live.log" 2>&1
+grep -Fq 'primary transport: real application ref resolved' "$tmp/live.log"
+[[ ! -e "$CI_TEST_STATE.alternate" ]]
+: > "$CI_TEST_STATE"
+CI_TEST_SUCCEED_AFTER=1 CI_TEST_PROBE=redirect bash "$ROOT/scripts/ci/ensure-flathub.sh" --verify-apps >"$tmp/live.log" 2>&1
+grep -Fq 'alternate transport: real application ref resolved' "$tmp/live.log"
+[[ -e "$CI_TEST_STATE.alternate" ]]
+rm "$CI_TEST_STATE.alternate"
+: > "$CI_TEST_STATE"
+if CI_TEST_SUCCEED_AFTER=1 CI_TEST_PROBE=redirect CI_TEST_ALT_RC=1 bash "$ROOT/scripts/ci/ensure-flathub.sh" --verify-apps >"$tmp/live.log" 2>&1; then
+  echo 'alternate transport failure accepted' >&2; exit 1
+fi
+rm "$CI_TEST_STATE.alternate"
+: > "$CI_TEST_STATE"
+if CI_TEST_SUCCEED_AFTER=1 CI_TEST_PROBE=signature bash "$ROOT/scripts/ci/ensure-flathub.sh" --verify-apps >"$tmp/live.log" 2>&1; then
+  echo 'signature error accepted' >&2; exit 1
+fi
+[[ ! -e "$CI_TEST_STATE.alternate" ]]
 printf '%s\n' 'Strict Flathub retry/bootstrap fixtures: PASS'

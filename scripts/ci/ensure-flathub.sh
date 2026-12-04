@@ -2,14 +2,44 @@
 # CI-only Flathub bootstrap: official HTTPS descriptors, then the descriptor
 # distributed in Fedora's signed RPM. No unsigned mirror or fake success.
 set -Eeuo pipefail
-if (($#)); then echo 'Usage: bash scripts/ci/ensure-flathub.sh' >&2; exit 2; fi
+verify_apps=false
+case "$#:$*" in
+  0:) ;;
+  1:--verify-apps) verify_apps=true ;;
+  *) echo 'Usage: bash scripts/ci/ensure-flathub.sh [--verify-apps]' >&2; exit 2 ;;
+esac
 command -v flatpak >/dev/null 2>&1 || { echo 'flatpak missing' >&2; exit 1; }
 
 remote_valid() {
-  local inventory
+  local inventory expected="${1:-primary}"
   inventory="$(flatpak remotes --system --columns=name,url,options)" || return 1
-  awk '$1=="flathub" && $2 ~ /^https:\/\/(dl[.])?flathub[.]org\/repo\/?$/ &&
+  awk -v expected="$expected" '$1=="flathub" &&
+       ((expected=="primary" && $2 ~ /^https:\/\/(dl[.])?flathub[.]org\/repo\/?$/) ||
+        (expected=="alternate" && $2 ~ /^https:\/\/sel[.]flathub[.]org\/repo\/?$/)) &&
        $0 !~ /no-gpg-verify|disabled/ {found++} END {exit found!=1}' <<<"$inventory"
+}
+
+# A configured remote is not proof of network availability. The live preflight
+# must retrieve an actual application ref. Use the documented Flathub alternate
+# transport only for the observed redirect failure, never for a missing app or
+# signature failure. Keep the existing key and GPG settings.
+verify_transport() {
+  local error
+  if ! $verify_apps; then return 0; fi
+  if error="$(flatpak remote-info --system flathub com.bitwarden.desktop 2>&1)"; then
+    echo 'Flathub primary transport: real application ref resolved'
+    return 0
+  fi
+  printf '%s\n' "$error" >&2
+  if [[ "$error" != *'Number of redirects hit maximum amount'* ]]; then
+    echo 'ERROR: Flathub application resolution failed; refusing alternate transport' >&2
+    return 1
+  fi
+  echo '::warning::Primary Flathub transport redirect loop; trying documented alternate sel.flathub.org (CI only)' >&2
+  flatpak remote-modify --system --url=https://sel.flathub.org/repo/ flathub || return 1
+  remote_valid alternate || { echo 'ERROR: alternate remote URL or GPG policy invalid' >&2; return 1; }
+  flatpak remote-info --system flathub com.bitwarden.desktop >/dev/null || return 1
+  echo 'Flathub alternate transport: real application ref resolved'
 }
 
 urls=(
@@ -20,6 +50,7 @@ for attempt in 1 2 3 4; do
   url="${urls[$(((attempt - 1) % 2))]}"
   if flatpak remote-add --if-not-exists --system flathub "$url" && remote_valid; then
     echo "Flathub system remote available (official HTTPS, attempt $attempt)"
+    verify_transport
     exit 0
   fi
   if (( attempt < 4 )); then
@@ -41,6 +72,7 @@ if command -v dnf >/dev/null 2>&1 &&
      flatpak remote-add --if-not-exists --system flathub "$descriptor" &&
      remote_valid; then
     echo 'Flathub system remote available (signed Fedora RPM descriptor)'
+    verify_transport
     exit 0
   fi
 fi
