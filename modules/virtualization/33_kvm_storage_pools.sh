@@ -16,6 +16,22 @@ kvm_storage_validate_mount() {
   [[ -n "$data_source" && "$data_source" != "$root_source" ]] || { log_error KVM 'virtualization storage must not share the root filesystem source'; return 1; }
 }
 
+# Distinguish an absent pool from an unavailable libvirt inventory. Verify
+# both runtime and persistent definitions before allowing any mutation.
+kvm_storage_pool_state() {
+  local pool="$1" path="$2" uri="${LIBVIRT_URI:-qemu:///system}" inventory xml
+  inventory="$(sudo virsh --connect "$uri" pool-list --all --name)" || return 1
+  if ! grep -Fxq "$pool" <<<"$inventory"; then
+    printf '%s\n' absent
+    return 0
+  fi
+  xml="$(sudo virsh --connect "$uri" pool-dumpxml "$pool")" || return 1
+  kvm_contract_validate_pool_xml "$xml" "$pool" "$path" || return 1
+  xml="$(sudo virsh --connect "$uri" pool-dumpxml "$pool" --inactive)" || return 1
+  kvm_contract_validate_pool_xml "$xml" "$pool" "$path" || return 1
+  printf '%s\n' present
+}
+
 kvm_storage_precheck() {
   is_true "${ENABLE_KVM:-true}" || return 0
   if ! command_exists findmnt || ! command_exists lsblk; then return "$EXIT_PRECHECK_FAILED"; fi
@@ -42,8 +58,14 @@ EOF
 
 kvm_storage_apply() {
   local root="${KVM_DATA_MOUNT:-/data}/libvirt" pool="${KVM_POOL_NAME:-devops-data}" path="${KVM_POOL_PATH:-/data/libvirt/images}"
-  local selinux_type="${KVM_STORAGE_SELINUX_TYPE:-virt_image_t}" pattern
+  local selinux_type="${KVM_STORAGE_SELINUX_TYPE:-virt_image_t}" pattern state
   is_true "${ENABLE_KVM:-true}" || return 0
+  if ! is_true "${DRY_RUN:-true}"; then
+    state="$(kvm_storage_pool_state "$pool" "$path")" || {
+      log_error KVM 'Cannot prove existing libvirt pool identity; refusing mutation'
+      return "$EXIT_APPLY_FAILED"
+    }
+  fi
 
   run_mutating KVM sudo install -d -m 0755 "$root" "$root/images" "$root/iso" "$root/cloud-init" "$root/nvram" "$root/snapshots" "$root/exports" || return "$EXIT_APPLY_FAILED"
 
@@ -64,9 +86,10 @@ kvm_storage_apply() {
   fi
   run_mutating KVM sudo restorecon -R "$root" || return "$EXIT_APPLY_FAILED"
 
-  if ! sudo virsh --connect "${LIBVIRT_URI:-qemu:///system}" pool-info "$pool" >/dev/null 2>&1; then
+  if [[ "$state" == absent ]]; then
     run_mutating KVM sudo virsh --connect "${LIBVIRT_URI:-qemu:///system}" pool-define-as "$pool" dir --target "$path" || return "$EXIT_APPLY_FAILED"
   fi
+  [[ "$(kvm_storage_pool_state "$pool" "$path")" == present ]] || return "$EXIT_APPLY_FAILED"
   if ! sudo virsh --connect "${LIBVIRT_URI:-qemu:///system}" pool-info "$pool" 2>/dev/null | grep -Eq '^State:[[:space:]]+running'; then
     run_mutating KVM sudo virsh --connect "${LIBVIRT_URI:-qemu:///system}" pool-start "$pool" || return "$EXIT_APPLY_FAILED"
   fi
@@ -81,6 +104,7 @@ kvm_storage_postcheck() {
   is_true "${DRY_RUN:-true}" && return 0
   is_true "${ENABLE_KVM:-true}" || return 0
   kvm_storage_validate_mount || return "$EXIT_POSTCHECK_FAILED"
+  [[ "$(kvm_storage_pool_state "$pool" "${KVM_POOL_PATH:-/data/libvirt/images}")" == present ]] || return "$EXIT_POSTCHECK_FAILED"
   sudo virsh --connect "${LIBVIRT_URI:-qemu:///system}" pool-info "$pool" | grep -Eq '^State:[[:space:]]+running' || return "$EXIT_POSTCHECK_FAILED"
   sudo virsh --connect "${LIBVIRT_URI:-qemu:///system}" pool-info "$pool" | grep -Eq '^Autostart:[[:space:]]+yes' || return "$EXIT_POSTCHECK_FAILED"
   context="$(stat -c '%C' "$root/images" 2>/dev/null || true)"
