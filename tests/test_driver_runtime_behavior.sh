@@ -47,17 +47,13 @@ printf '%s\n' "${T_VULKAN_OUTPUT:-}"
 exit "${T_VULKAN_RC:-0}"
 SH
 chmod +x "$tmp/bin/vulkaninfo"
-good=
-GPU0:\n  vendorID = 0x8086\n  deviceID = 0xe20b'
+good=$'GPU0:\n  vendorID = 0x8086\n  deviceID = 0xe20b'
 T_VULKAN_OUTPUT="$good" driver_contract_b580_vulkan
 for bad in \
   '' \
-  
-GPU0:\n  vendorID = 0x8086\n  deviceID = 0x1234' \
-  
-GPU0:\n  vendorID = 0x8086\nGPU1:\n  vendorID = 0x1002\n  deviceID = 0xe20b' \
-  
-GPU0:\n  deviceName = Intel Arc B580'; do
+  $'GPU0:\n  vendorID = 0x8086\n  deviceID = 0x1234' \
+  $'GPU0:\n  vendorID = 0x8086\nGPU1:\n  vendorID = 0x1002\n  deviceID = 0xe20b' \
+  $'GPU0:\n  deviceName = Intel Arc B580'; do
   if T_VULKAN_OUTPUT="$bad" driver_contract_b580_vulkan; then
     echo 'Vulkan accepted wrong or incomplete GPU identity' >&2
     exit 1
