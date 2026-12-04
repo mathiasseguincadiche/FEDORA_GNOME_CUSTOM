@@ -77,10 +77,12 @@ else
   emit WARN 'Last daily backup' 'timer installed; no run recorded yet'
 fi
 
-if [[ -s "$runtime_state/last-retention.ok" ]]; then
-  emit OK 'Last Borg retention' recorded
+if [[ -s "$runtime_state/last-retention.failed" ]]; then
+  emit KO 'Last Borg retention' 'latest retention operation failed; no success certification'
 elif [[ -s "$runtime_state/last-retention-skipped" ]]; then
   emit WARN 'Last Borg retention' 'repository unavailable during scheduled window'
+elif [[ -s "$runtime_state/last-retention.ok" ]]; then
+  emit OK 'Last Borg retention' recorded
 else
   emit WARN 'Last Borg retention' 'timer installed; no run recorded yet'
 fi
