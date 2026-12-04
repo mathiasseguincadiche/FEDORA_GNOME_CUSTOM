@@ -67,11 +67,29 @@ driver_contract_lspci_block_uses() {
   '
 }
 
+# Read complete command outputs: a failed inventory cannot establish absence.
 driver_contract_no_foreign_gpu_stack() {
-  ! lsmod 2>/dev/null | awk '{print $1}' | grep -Eq '^nvidia(_|$)' || return 1
-  if command -v rpm >/dev/null 2>&1; then
-    ! rpm -q akmod-nvidia xorg-x11-drv-nvidia >/dev/null 2>&1 || return 1
-  fi
+  local modules packages
+  modules="$(lsmod 2>/dev/null)" || return 1
+  packages="$(rpm -qa --qf '%{NAME}\n' 2>/dev/null)" || return 1
+  [[ -n "$modules" && -n "$packages" ]] || return 1
+  if awk '{print $1}' <<<"$modules" | grep -E '^nvidia(_|$)' >/dev/null; then return 1; fi
+  if grep -Ex 'akmod-nvidia|xorg-x11-drv-nvidia' <<<"$packages" >/dev/null; then return 1; fi
+  return 0
+}
+
+# A successful Vulkan inventory must contain the exact vendor/device pair
+# in the same GPU block, not just an Intel string elsewhere in the output.
+driver_contract_b580_vulkan() {
+  local inventory
+  inventory="$(LC_ALL=C vulkaninfo --summary 2>/dev/null)" || return 1
+  awk '
+    /^[[:space:]]*GPU[0-9]+:/ { vendor=""; device=""; active=1 }
+    active && $1=="vendorID" && $2=="=" { vendor=tolower($3) }
+    active && $1=="deviceID" && $2=="=" { device=tolower($3) }
+    active && vendor=="0x8086" && device=="0xe20b" { found=1 }
+    END { exit !found }
+  ' <<<"$inventory"
 }
 
 driver_contract_fingerprint_payload() {

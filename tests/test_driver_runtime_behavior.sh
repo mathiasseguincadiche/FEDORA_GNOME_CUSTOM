@@ -40,4 +40,32 @@ EXPECTED_NVME_MODEL=CT1000T705SSD3 EXPECTED_NVME_COUNT=2 driver_contract_nvme_ex
 printf 'OTHER-SSD\n' > "$tmp/sys/class/nvme/nvme1/model"
 if EXPECTED_NVME_MODEL=CT1000T705SSD3 EXPECTED_NVME_COUNT=2 driver_contract_nvme_expected_bound; then echo 'wrong NVMe inventory was accepted' >&2; exit 1; fi
 
+# The two PCI IDs must belong to the same Vulkan GPU block.
+cat > "$tmp/bin/vulkaninfo" <<'SH'
+#!/usr/bin/env bash
+printf '%s\n' "${T_VULKAN_OUTPUT:-}"
+exit "${T_VULKAN_RC:-0}"
+SH
+chmod +x "$tmp/bin/vulkaninfo"
+good=
+GPU0:\n  vendorID = 0x8086\n  deviceID = 0xe20b'
+T_VULKAN_OUTPUT="$good" driver_contract_b580_vulkan
+for bad in \
+  '' \
+  
+GPU0:\n  vendorID = 0x8086\n  deviceID = 0x1234' \
+  
+GPU0:\n  vendorID = 0x8086\nGPU1:\n  vendorID = 0x1002\n  deviceID = 0xe20b' \
+  
+GPU0:\n  deviceName = Intel Arc B580'; do
+  if T_VULKAN_OUTPUT="$bad" driver_contract_b580_vulkan; then
+    echo 'Vulkan accepted wrong or incomplete GPU identity' >&2
+    exit 1
+  fi
+done
+if T_VULKAN_OUTPUT="$good" T_VULKAN_RC=1 driver_contract_b580_vulkan; then
+  echo 'Vulkan accepted a failed inventory' >&2
+  exit 1
+fi
+
 echo 'driver runtime behavior: PASS'

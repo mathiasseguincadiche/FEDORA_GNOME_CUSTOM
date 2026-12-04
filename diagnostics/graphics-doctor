@@ -21,7 +21,7 @@ if [[ -n "$bdf" ]]; then
   caps="$(hardware_pcie_link_caps "$bdf")"
   if hardware_b580_pcie_validate; then check OK 'B580 PCIe/ReBAR' "x8 + ReBAR PASS; $(tr '\n' ' ' <<<"$caps")"; else check KO 'B580 PCIe/ReBAR' "expected PCIe >=4.0 x8 with ReBAR; $(tr '\n' ' ' <<<"$caps")"; fi
 fi
-if command_exists vulkaninfo && vulkaninfo --summary 2>/dev/null | grep -Eqi 'Intel|B580|Battlemage'; then check OK Vulkan 'Intel Mesa device visible'; elif $certify; then check KO Vulkan 'Intel Vulkan acceleration is required for physical certification'; else check WARN Vulkan 'probe unavailable or no graphical session'; fi
+if command_exists vulkaninfo && driver_contract_b580_vulkan; then check OK Vulkan 'Arc B580 PCI 8086:e20b enumerated'; elif $certify; then check KO Vulkan 'Intel Vulkan acceleration is required for physical certification'; else check WARN Vulkan 'probe unavailable or no graphical session'; fi
 if command_exists vainfo; then
   node="$(drm_render_node_for_pci_id 8086 e20b 2>/dev/null || true)"
   if [[ -n "$node" ]] && vainfo --display drm --device "$node" >/dev/null 2>&1; then check OK VA-API "$node media acceleration visible"; elif $certify; then check KO VA-API 'B580 render-node acceleration is required for physical certification'; else check WARN VA-API 'B580 render-node probe unavailable'; fi
