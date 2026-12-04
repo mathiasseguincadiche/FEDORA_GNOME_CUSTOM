@@ -119,6 +119,50 @@ class StorageIdentity(unittest.TestCase):
                 storage.save(link, payload)
 
 
+class KickstartPublication(unittest.TestCase):
+    def test_private_publication_never_replaces_existing_paths(self):
+        code = (ROOT / 'installer/lib/generate-kickstart.sh').read_text()
+        start = code.index('kickstart_write_private() (')
+        end = code.index('\n)\n', start) + len('\n)\n')
+        helper = code[start:end]
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            def publish(path, payload):
+                return subprocess.run(['bash', '-eu', '-o', 'pipefail', '-c',
+                                       helper + '\nkickstart_write_private "$1"', '_', str(path)],
+                                      input=payload, text=True, capture_output=True)
+            target = root / 'generated.ks'
+            self.assertEqual(publish(target, 'private hash and disk instructions').returncode, 0)
+            self.assertEqual(target.read_text(), 'private hash and disk instructions')
+            self.assertEqual(target.stat().st_mode & 0o777, 0o600)
+            existing = root / 'existing'
+            existing.write_text('preserve me')
+            symlink = root / 'symlink'
+            symlink.symlink_to(existing)
+            dangling = root / 'dangling'
+            missing = root / 'missing'
+            dangling.symlink_to(missing)
+            hardlink = root / 'hardlink'
+            os.link(existing, hardlink)
+            subdir = root / 'subdir'
+            subdir.mkdir()
+            for path in (target, existing, symlink, dangling, hardlink, subdir):
+                with self.subTest(path=path):
+                    self.assertNotEqual(publish(path, 'must not replace').returncode, 0)
+            self.assertEqual(existing.read_text(), 'preserve me')
+            self.assertEqual(target.read_text(), 'private hash and disk instructions')
+            self.assertTrue(symlink.is_symlink())
+            self.assertTrue(dangling.is_symlink())
+            self.assertFalse(missing.exists())
+            self.assertTrue(subdir.is_dir())
+            self.assertEqual(list(root.glob('*.tmp.*')), [])
+
+    def test_kickstart_post_failure_is_blocking(self):
+        code = (ROOT / 'installer/lib/generate-kickstart.sh').read_text()
+        self.assertIn('%post --interpreter=/usr/bin/bash --erroronfail', code)
+        self.assertIn('kickstart_write_private "$output" <<EOF_KS', code)
+
+
 class OfflineCompletion(unittest.TestCase):
     token = 'fgc-offline-01234567-89ab-4cde-8fab-0123456789ab'
 
