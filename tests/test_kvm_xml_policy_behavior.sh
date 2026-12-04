@@ -68,7 +68,7 @@ done
   sudo() {
     case "$4" in
       pool-list) [[ "$scenario" != inventory-failed ]] || return 42
-        [[ "$scenario" != absent ]] && printf 'devops-data\n' || : ;;
+        if [[ "$scenario" != absent ]]; then printf 'devops-data\n'; fi ;;
       pool-dumpxml)
         [[ "$scenario" != xml-failed ]] || return 42
         if [[ "$scenario" == wrong-target || ( "$scenario" == wrong-inactive && "${6:-}" == --inactive ) ]]; then
