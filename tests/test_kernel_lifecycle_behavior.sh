@@ -46,7 +46,7 @@ cat > "$tmp/bin/grubby" <<'SH'
 case "$1" in
   --default-kernel) cat "$FAKE_TMP/grub-default" 2>/dev/null ;;
   --set-default) printf 'grubby --set-default %s\n' "$2" >> "$FAKE_LOG"; printf '%s\n' "$2" > "$FAKE_TMP/grub-default" ;;
-  --info=ALL) sed 's/.*/kernel="&"/' "$FAKE_TMP/grub-extra" 2>/dev/null ;;
+  --info=ALL) [[ ! -e "$FAKE_TMP/grub-unavailable" ]] || exit 1; sed 's/.*/kernel="&"/' "$FAKE_TMP/grub-extra" 2>/dev/null ;;
   --remove-kernel=*)
     printf 'grubby %s\n' "$1" >> "$FAKE_LOG"
     grep -Fxv "${1#--remove-kernel=}" "$FAKE_TMP/grub-extra" > "$FAKE_TMP/grub-extra.new" || true
@@ -154,6 +154,23 @@ printf '%s\n' /boot/vmlinuz-0-rescue-abc123 > "$tmp/grub-extra"
 expect_rc "$EXIT_POSTCHECK_FAILED" kernel_lifecycle_enforce_grub_surface --check
 [[ ! -s "$FAKE_LOG" ]] || fail '--check mutated the system'
 
+# A failed recovery prerequisite must never remove the rescue package or entry.
+for broken in missing-fallback missing-image no-upstream grub-unavailable; do
+  write_db "$F2" "$V2" "$V3"
+  case "$broken" in
+    missing-fallback) write_db "$V2" "$V3" ;;
+    missing-image) rm "$tmp/boot/vmlinuz-$F2" ;;
+    no-upstream) write_db "$F2" ;;
+    grub-unavailable) touch "$tmp/grub-unavailable" ;;
+  esac
+  : > "$FAKE_LOG"
+  expect_rc "$EXIT_POSTCHECK_FAILED" kernel_lifecycle_enforce_grub_surface --apply
+  [[ ! -s "$FAKE_LOG" && -e "$tmp/rescue-pkg" ]] || fail "rescue mutated with $broken"
+  grep -Fxq /boot/vmlinuz-0-rescue-abc123 "$tmp/grub-extra" || fail "rescue entry lost with $broken"
+  rm -f "$tmp/grub-unavailable"
+done
+write_db "$F2" "$V2" "$V3"
+
 # --apply removes the rescue package and entry through dnf5/grubby, then passes.
 expect_rc 0 kernel_lifecycle_enforce_grub_surface --apply
 grep -Fxq 'dnf5 -y remove dracut-config-rescue' "$FAKE_LOG" || fail 'rescue package not removed through dnf5'
@@ -174,7 +191,7 @@ expect_rc "$EXIT_POSTCHECK_FAILED" kernel_lifecycle_enforce_grub_surface --check
 KERNEL_KEEP_FEDORA_FALLBACK=false expect_rc 0 kernel_lifecycle_enforce_grub_surface --check
 
 # The kernel module installs N then enforces the GRUB surface, both as mutations.
-run_mutating() { shift; printf 'mutate %s\n' "$*" >> "$FAKE_LOG"; }
+run_mutating() { shift; printf 'mutate %s\n' "$*" >> "$FAKE_LOG"; if [[ "$*" == *install-latest && "${FAKE_INSTALL_FAIL:-0}" == 1 ]]; then return 42; fi; }
 is_true() { [[ "$1" == true ]]; }
 # shellcheck source=/dev/null
 source "$ROOT/modules/system/01a_kernel_latest_stable.sh"
@@ -183,6 +200,9 @@ system_kernel_apply
 mapfile -t calls < "$FAKE_LOG"
 [[ "${calls[0]}" == "mutate bash $ROOT/scripts/kernel/kernel-lifecycle.sh install-latest" ]] || fail "module did not install N first: ${calls[0]:-none}"
 [[ "${calls[1]}" == "mutate bash $ROOT/scripts/kernel/enforce-two-entry-grub.sh --apply" ]] || fail "module did not enforce GRUB after install: ${calls[1]:-none}"
+: > "$FAKE_LOG"
+FAKE_INSTALL_FAIL=1 expect_rc 42 system_kernel_apply
+[[ "$(wc -l < "$FAKE_LOG")" == 1 ]] || fail 'failed install still triggered GRUB enforcement'
 : > "$FAKE_LOG"
 ENABLE_KERNEL_VANILLA_STABLE=false system_kernel_apply
 [[ ! -s "$FAKE_LOG" ]] || fail 'disabled kernel module still mutated the system'

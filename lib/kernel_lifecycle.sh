@@ -521,7 +521,9 @@ kernel_lifecycle_set_latest_default() {
 }
 
 kernel_lifecycle_rescue_entries() {
-  grubby --info=ALL 2>/dev/null \
+  local inventory
+  inventory="$(grubby --info=ALL 2>/dev/null)" || return 1
+  printf '%s\n' "$inventory" \
     | awk -F= '$1=="kernel" {gsub(/"/, "", $2); if ($2 ~ /\/vmlinuz-0-rescue-/) print $2}' \
     | sort -u
 }
@@ -529,19 +531,30 @@ kernel_lifecycle_rescue_entries() {
 # --apply removes Fedora's rescue image and its GRUB entries; both modes then
 # require the N/N-1 surface plus the Fedora fallback and nothing else.
 kernel_lifecycle_enforce_grub_surface() {
-  local mode="$1" limit kernel count core fallback
+  local mode="$1" limit kernel count core fallback inventory
   local -a rescue=()
   command_exists rpm || { ui_error 'rpm is required'; return "$EXIT_PRECHECK_FAILED"; }
   command_exists grubby || { ui_error 'grubby is required'; return "$EXIT_PRECHECK_FAILED"; }
   limit="$(kernel_lifecycle_max_installed)"
   [[ "$limit" == 2 ]] || { ui_error "Golden policy requires exactly two normal kernel entries; max=$limit"; return "$EXIT_CONFIG_FAILED"; }
 
+  # Do not remove any recovery entry until the retained kernel policy is valid.
+  count="$(kernel_lifecycle_installed_count)"
+  core="$(kernel_channel_core_package)" || { ui_error "Unsupported KERNEL_CHANNEL=${KERNEL_CHANNEL:-}"; return "$EXIT_CONFIG_FAILED"; }
+  (( count <= 2 )) || { ui_error "More than two $core versions are installed: $count"; return "$EXIT_POSTCHECK_FAILED"; }
+  fallback="$(kernel_lifecycle_fedora_fallback)"
+  if kernel_lifecycle_keep_fedora_fallback; then
+    [[ -n "$fallback" && -e "$(kernel_lifecycle_boot_image "$fallback")" ]] || { ui_error 'Fedora fallback kernel is missing; run ./control.sh kernel refresh-fallback'; return "$EXIT_POSTCHECK_FAILED"; }
+  fi
+  (( count >= 1 )) || { ui_error 'No upstream kernel is installed; refusing rescue removal'; return "$EXIT_POSTCHECK_FAILED"; }
+  inventory="$(kernel_lifecycle_rescue_entries)" || { ui_error 'GRUB inventory unavailable; refusing rescue removal'; return "$EXIT_POSTCHECK_FAILED"; }
+  if [[ -n "$inventory" ]]; then mapfile -t rescue <<<"$inventory"; fi
+
   if [[ "$mode" == --apply ]]; then
     if rpm -q dracut-config-rescue >/dev/null 2>&1; then
       command_exists dnf5 || { ui_error 'dnf5 is required to disable future rescue-image generation'; return "$EXIT_PRECHECK_FAILED"; }
       sudo dnf5 -y remove dracut-config-rescue || return $?
     fi
-    mapfile -t rescue < <(kernel_lifecycle_rescue_entries)
     for kernel in "${rescue[@]}"; do
       sudo grubby --remove-kernel="$kernel" || return $?
     done
@@ -551,7 +564,9 @@ kernel_lifecycle_enforce_grub_surface() {
     ui_error 'dracut-config-rescue is installed; Fedora may regenerate a third rescue boot entry'
     return "$EXIT_POSTCHECK_FAILED"
   fi
-  mapfile -t rescue < <(kernel_lifecycle_rescue_entries)
+  inventory="$(kernel_lifecycle_rescue_entries)" || { ui_error 'GRUB inventory unavailable after enforcement'; return "$EXIT_POSTCHECK_FAILED"; }
+  rescue=()
+  if [[ -n "$inventory" ]]; then mapfile -t rescue <<<"$inventory"; fi
   ((${#rescue[@]} == 0)) || { ui_error "Rescue GRUB entry still present: ${rescue[*]}"; return "$EXIT_POSTCHECK_FAILED"; }
 
   count="$(kernel_lifecycle_installed_count)"

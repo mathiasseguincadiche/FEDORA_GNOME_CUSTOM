@@ -36,7 +36,7 @@ system_kernel_plan() {
 
 system_kernel_apply() {
   is_true "${ENABLE_KERNEL_VANILLA_STABLE:-true}" || return 0
-  run_mutating SYSTEM bash "$REPO_ROOT/scripts/kernel/kernel-lifecycle.sh" install-latest
+  run_mutating SYSTEM bash "$REPO_ROOT/scripts/kernel/kernel-lifecycle.sh" install-latest || return $?
   run_mutating SYSTEM bash "$REPO_ROOT/scripts/kernel/enforce-two-entry-grub.sh" --apply
 }
 
