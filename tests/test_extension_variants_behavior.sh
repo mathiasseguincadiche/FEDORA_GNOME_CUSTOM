@@ -92,5 +92,36 @@ use_lock() { # use_lock FILE -> exports its variables for the next run
   [[ "$(run resource_monitor_label)" == 'Resource Monitor' ]] || fail 'resource monitor label'
 )
 
+# Record actual module calls: Fedora 45 must never install the unversioned
+# Dash to Dock/AppIndicator manifest before the reviewed RPM transaction.
+(
+  REPO_ROOT="$ROOT"
+  source "$ROOT/lib/constants.sh"
+  source "$ROOT/modules/gnome/24_gnome_extensions.sh"
+  is_true() { [[ "${1,,}" == true ]]; }
+  run_mutating() {
+    printf '%s\n' "$*" >> "$tmp/rpm-calls"
+    if [[ "${RPM_INSTALL_FAIL:-0}" == 1 ]]; then return 42; fi
+  }
+  install_manifest_packages() { printf 'manifest %s\n' "$*" >> "$tmp/rpm-calls"; }
+  export ENABLE_DASH_TO_DOCK=true ENABLE_APPINDICATOR=true ENABLE_BLUR_MY_SHELL=false
+  : > "$tmp/rpm-calls"
+  HOST_RELEASE=45 gnome_extensions_install_rpms
+  [[ "$(cat "$tmp/rpm-calls")" == "GNOME sudo bash $ROOT/scripts/gnome/install-fedora45-rpm-extensions.sh" ]] || fail 'Fedora 45 did not install the pinned RPMs directly'
+  : > "$tmp/rpm-calls"
+  HOST_RELEASE=45 ENABLE_BLUR_MY_SHELL=true gnome_extensions_install_rpms
+  mapfile -t rpm_calls < "$tmp/rpm-calls"
+  [[ "${#rpm_calls[@]}" == 3 && "${rpm_calls[0]}" == "GNOME sudo bash $ROOT/scripts/gnome/install-fedora45-rpm-extensions.sh" &&
+    "${rpm_calls[1]}" == 'GNOME sudo dnf -y --repo=fedora --repo=updates --setopt=gpgcheck=1 install gnome-shell-extension-blur-my-shell' &&
+    "${rpm_calls[2]}" == "GNOME python3 $ROOT/scripts/gnome/fedora45-rpm-extensions.py --verify" ]] || fail 'optional Blur RPM not isolated from qualified extensions'
+  : > "$tmp/rpm-calls"
+  rc=0
+  HOST_RELEASE=45 ENABLE_BLUR_MY_SHELL=true RPM_INSTALL_FAIL=1 gnome_extensions_install_rpms || rc=$?
+  [[ "$rc" == "$EXIT_APPLY_FAILED" && "$(wc -l < "$tmp/rpm-calls")" == 1 ]] || fail 'failed pinned transaction did not stop the module'
+  : > "$tmp/rpm-calls"
+  HOST_RELEASE=44 gnome_extensions_install_rpms
+  [[ "$(cat "$tmp/rpm-calls")" == "manifest GNOME $ROOT/manifests/packages-gnome-extensions.txt" ]] || fail 'Fedora 44 manifest path changed'
+)
+
 python3 -B "$ROOT/tests/test_gnome51_extension_audit.py"
 echo 'extension variants behavior: PASS'
