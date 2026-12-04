@@ -149,7 +149,7 @@ fake borg 'printf "%s|repo=%s|passphrase=[%s]\n" "$*" "${BORG_REPO:-}" "${BORG_P
 case "$1" in
   --version) echo "borg 1.4.5" ;;
   info) echo "{\"encryption\": {\"mode\": \"none\"}}" ;;
-  prune|compact|delete) ;;
+  prune|compact|delete) [[ "${T_RETENTION_FAIL:-}" != "$1" ]] || exit 37 ;;
   list) ;;
   *) exit 2 ;;
 esac'
@@ -162,5 +162,21 @@ grep -Fq "prune --glob-archives fgc-daily-* --keep-daily $BACKUP_KEEP_DAILY --ke
 grep -Fq -e ambient-secret -e /ambient/repo "$tmp/borg.log" && fail 'ambient Borg settings reached the installed runtime'
 grep -Fxq "engine=borg" "$XDG_STATE_HOME/fedora-gnome-custom/last-retention.ok" || fail 'retention marker not written'
 grep -Fq fgc-preapply "$tmp/borg.log" && fail 'retention touched pre-APPLY archives'
+
+# A failing maintenance transaction must not look like a missing disk or
+# retain stale success evidence, even in the default scheduled mode.
+state="$XDG_STATE_HOME/fedora-gnome-custom"
+for failure in prune compact; do
+  rc=0
+  T_RETENTION_FAIL="$failure" FEDORA_GNOME_CUSTOM_RUNTIME_ROOT="$runtime" bash "$runtime/bin/backup-retention" > "$tmp/out" 2>&1 || rc=$?
+  [[ "$rc" == 20 && ! -e "$state/last-retention.ok" && ! -e "$state/last-retention-skipped" ]] || fail "retention $failure was not fail-closed"
+  grep -Eq "^reason=$failure(-full)?-failed$" "$state/last-retention.failed" || fail "retention $failure reason missing"
+  [[ "$(stat -c %a "$state/last-retention.failed")" == 600 ]] || fail 'retention failure marker is not private'
+  FEDORA_GNOME_CUSTOM_RUNTIME_ROOT="$runtime" bash "$runtime/bin/backup-retention" > "$tmp/out" 2>&1 || fail 'retention recovery failed'
+  [[ -s "$state/last-retention.ok" && ! -e "$state/last-retention.failed" ]] || fail 'successful retry did not replace failure evidence'
+done
+rc=0
+FEDORA_GNOME_CUSTOM_RUNTIME_ROOT="$runtime" bash "$runtime/bin/backup-retention" --unknown >/dev/null 2>&1 || rc=$?
+[[ "$rc" == 2 && -s "$state/last-retention.ok" ]] || fail 'invalid retention option accepted or evidence altered'
 
 echo 'backup daily runtime behavior: PASS'
