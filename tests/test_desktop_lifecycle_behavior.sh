@@ -225,14 +225,29 @@ rc=0; certify || rc=$?
 [[ "$rc" != 0 && ! -e "$cert" ]] || fail "failed certification attempt kept the previous certificate (rc=$rc)"
 
 # Arc compute: packages, Level Zero, an enumerated Intel OpenCL device, a real run on bare metal.
+# Simulate the actual PCI sysfs identity and driver binding, not lspci's exit code.
+export HARDWARE_SYSFS_ROOT="$tmp/gpu-sys"
+gpu="$HARDWARE_SYSFS_ROOT/bus/pci/devices/0000:03:00.0"
+drivers="$HARDWARE_SYSFS_ROOT/bus/pci/drivers"
+mkdir -p "$gpu" "$drivers/xe" "$drivers/vfio-pci" "$tmp/no-gpu-sys"
+printf '0x8086\n' > "$gpu/vendor"
+printf '0xe20b\n' > "$gpu/device"
+ln -s "$drivers/xe" "$gpu/driver"
 arc() { rm -f "$T_LOG"; bash "$fixture/diagnostics/arc-compute-doctor" > "$tmp/out" 2>&1; }
 arc || { cat "$tmp/out" >&2; fail 'Arc compute doctor rejected a complete stack'; }
 grep -Fxq opencl-smoke "$T_LOG" || fail 'bare-metal Arc compute passed without a real OpenCL run'
 T_RUNTIME=vm arc || fail 'Arc compute doctor failed in a VM'
 [[ ! -e "$T_LOG" ]] && grep -Fq 'real GPU execution deferred outside bare-metal' "$tmp/out" || fail 'OpenCL run not deferred in a VM'
-for case in T_SMOKE_RC=1 T_CLINFO_NONE=1 T_CLINFO_NO_DEVICE=1 T_GPU_RC=1 T_MISSING=intel-level-zero T_MISSING=clinfo; do
+for case in T_SMOKE_RC=1 T_CLINFO_NONE=1 T_CLINFO_NO_DEVICE=1 "HARDWARE_SYSFS_ROOT=$tmp/no-gpu-sys" T_MISSING=intel-level-zero T_MISSING=clinfo; do
   rc=0; env "$case" bash "$fixture/diagnostics/arc-compute-doctor" > "$tmp/out" 2>&1 || rc=$?
   [[ "$rc" != 0 ]] || fail "Arc compute doctor passed with $case"
 done
+
+# A present B580 assigned to a different driver must also be rejected.
+ln -sfn "$drivers/vfio-pci" "$gpu/driver"
+if arc; then fail 'Arc compute doctor accepted a B580 not bound to xe'; fi
+grep -Fq 'Arc B580 missing or not bound to xe' "$tmp/out" || fail 'wrong GPU binding was not reported'
+ln -sfn "$drivers/xe" "$gpu/driver"
+arc || fail 'Arc compute doctor rejected the restored xe binding'
 
 echo 'desktop lifecycle behavior: PASS'
