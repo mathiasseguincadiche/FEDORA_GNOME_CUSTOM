@@ -2,6 +2,28 @@
 # KVM contract: expected I/O profile, validation of the libvirt domain capabilities and
 # guest XML, and the fingerprint used by the KVM certification.
 
+# A named pool is not sufficient evidence: the type and exact target matter.
+kvm_contract_validate_pool_xml() {
+  local xml="$1" name="$2" path="$3"
+  python3 -c '
+import sys
+import xml.etree.ElementTree as ET
+
+try:
+    root = ET.parse(sys.stdin).getroot()
+    names = root.findall("name")
+    targets = root.findall("target")
+    paths = root.findall("target/path")
+    if (root.tag != "pool" or root.get("type") != "dir" or
+            len(names) != 1 or names[0].text != sys.argv[1] or
+            len(targets) != 1 or len(paths) != 1 or paths[0].text != sys.argv[2]):
+        raise ValueError("unexpected storage pool type, name or target")
+except (ET.ParseError, ValueError) as error:
+    print(f"Invalid libvirt storage pool: {error}", file=sys.stderr)
+    sys.exit(1)
+' "$name" "$path" <<<"$xml"
+}
+
 kvm_contract_expected_io() {
   local state="${KVM_IO_PROFILE_STATE:-${HOME}/.local/state/fedora-gnome-custom/kvm-io-profile.env}" selected=""
   if [[ -r "$state" ]]; then

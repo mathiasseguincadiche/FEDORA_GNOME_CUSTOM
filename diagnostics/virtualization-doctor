@@ -90,6 +90,15 @@ fi
 pool="${KVM_POOL_NAME:-devops-data}"
 if vsh pool-info "$pool" >/dev/null 2>&1; then
   pool_info="$(vsh pool-info "$pool" 2>/dev/null || true)"
+  pool_path="${KVM_POOL_PATH:-/data/libvirt/images}"
+  if pool_xml="$(vsh pool-dumpxml "$pool")" &&
+     kvm_contract_validate_pool_xml "$pool_xml" "$pool" "$pool_path" &&
+     pool_xml="$(vsh pool-dumpxml "$pool" --inactive)" &&
+     kvm_contract_validate_pool_xml "$pool_xml" "$pool" "$pool_path"; then
+    record OK 'Storage pool identity' "$pool_path"
+  else
+    record KO 'Storage pool identity' 'type, target or persistent definition mismatch'
+  fi
   if grep -Eq '^State:[[:space:]]+running' <<<"$pool_info"; then
     record OK 'Storage pool' running
   else

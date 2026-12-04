@@ -48,4 +48,48 @@ for memory in "unit='GB'>16" "unit='MB'>16384" "unit='parsec'>16"; do
   if kvm_contract_validate_guest_file rocky "$tmp/unit-rocky.xml" io_uring >/dev/null 2>&1; then echo "memory $memory accepted as 16 GiB" >&2; exit 1; fi
 done
 
+# Exact directory pool contract, including conflicting persistent definitions.
+pool_xml="<pool type='dir'><name>devops-data</name><target><path>/data/libvirt/images</path></target></pool>"
+kvm_contract_validate_pool_xml "$pool_xml" devops-data /data/libvirt/images
+for invalid in "${pool_xml/\/data\/libvirt\/images/\/var\/lib\/libvirt\/images}" \
+  "${pool_xml/type=\'dir\'/type=\'fs\'}" "${pool_xml/devops-data/other}" '<pool>' \
+  "${pool_xml/<\/target>/<path>\/other<\/path><\/target>}"; do
+  if kvm_contract_validate_pool_xml "$invalid" devops-data /data/libvirt/images 2>/dev/null; then
+    echo 'invalid pool XML accepted' >&2; exit 1
+  fi
+done
+
+(
+  source "$ROOT/lib/constants.sh"
+  source "$ROOT/modules/virtualization/33_kvm_storage_pools.sh"
+  is_true() { [[ "${1,,}" == true ]]; }
+  log_error() { :; }
+  run_mutating() { printf '%s\n' "$*" >> "$tmp/pool-mutations"; }
+  sudo() {
+    case "$4" in
+      pool-list) [[ "$scenario" != inventory-failed ]] || return 42
+        if [[ "$scenario" != absent ]]; then printf 'devops-data\n'; fi ;;
+      pool-dumpxml)
+        [[ "$scenario" != xml-failed ]] || return 42
+        if [[ "$scenario" == wrong-target || ( "$scenario" == wrong-inactive && "${6:-}" == --inactive ) ]]; then
+          printf '%s\n' "${pool_xml/\/data\/libvirt\/images/\/var\/lib\/libvirt\/images}"
+        else
+          printf '%s\n' "$pool_xml"
+        fi ;;
+      *) return 99 ;;
+    esac
+  }
+  scenario=absent
+  [[ "$(kvm_storage_pool_state devops-data /data/libvirt/images)" == absent ]]
+  scenario=valid
+  [[ "$(kvm_storage_pool_state devops-data /data/libvirt/images)" == present ]]
+  for scenario in inventory-failed xml-failed wrong-target wrong-inactive; do
+    rc=0
+    DRY_RUN=false kvm_storage_apply >/dev/null 2>&1 || rc=$?
+    [[ "$rc" == "$EXIT_APPLY_FAILED" && ! -e "$tmp/pool-mutations" ]] || {
+      echo "invalid pool accepted or mutated: $scenario" >&2; exit 1;
+    }
+  done
+)
+
 echo 'KVM XML policy behavior: PASS'
