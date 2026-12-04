@@ -24,7 +24,8 @@ while (($#)); do
 done
 # The file holds a password hash: refuse existing output, including dangling
 # symlinks, directories and hard links. Recheck atomically at publication.
-[[ ! -e "$output" && ! -L "$output" ]] || { echo "Refusing an existing output path: $output" >&2; exit 2; }
+[[ ! -L "$output" ]] || { echo "Refusing a symlinked output path: $output" >&2; exit 2; }
+[[ ! -e "$output" ]] || { echo "Refusing an existing output path: $output" >&2; exit 2; }
 
 # Stage private bytes in the destination directory; ln -T without -f publishes
 # atomically and refuses any existing destination, including a concurrent one.

@@ -106,7 +106,7 @@ system_updates_apply
 command_exists semanage || fail 'system convergence did not install the SELinux tools'
 desktop_persistent_data_precheck || fail '/data still depends on KVM package installation'
 
-# Render the actual Kickstart heredoc only. This writes text in the fixture;
+# Render the actual Kickstart heredoc with its private publication helper. This writes text in the fixture;
 # neither its disk verification nor its installation instructions execute.
 python3 - "$ROOT" "$tmp" <<'PY'
 from pathlib import Path
@@ -118,7 +118,9 @@ code = (root / 'installer/lib/generate-kickstart.sh').read_text()
 start = code.index('baseline_packages=')
 end = code.index('\nEOF_KS', start) + len('\nEOF_KS')
 script = tmp / 'render-kickstart.sh'
-script.write_text('set -Eeuo pipefail\n' + code[start:end] + '\n')
+helper_start = code.index('kickstart_write_private() (')
+helper_end = code.index('\n)\n', helper_start) + len('\n)\n')
+script.write_text('set -Eeuo pipefail\n' + code[helper_start:helper_end] + code[start:end] + '\n')
 output = tmp / 'prepared.ks'
 values = dict(REPO_ROOT=str(root), output=str(output), repo_sha='0' * 40,
               FEDORA_RELEASE='45', FEDORA_COMPOSE='fixture', ISO_FILENAME='fixture.iso',
@@ -131,7 +133,9 @@ for package in ('smartmontools', 'pciutils', 'kmod', 'util-linux', 'stress-ng', 
     assert package in packages, package
 # HOST policy chosen by the owner: no SSH server, SSH client available, no
 # disk encryption added behind their back, installation only on the chosen disk.
+assert output.stat().st_mode & 0o777 == 0o600, 'Kickstart not private'
 kickstart = output.read_text().splitlines()
+assert any(line.startswith('%post ') and '--erroronfail' in line for line in kickstart), 'non-blocking post-install'
 assert 'services --enabled=NetworkManager,firewalld --disabled=sshd' in kickstart, 'sshd not disabled'
 assert 'openssh-clients' in packages, 'SSH client missing'
 assert not any('luks' in line.lower() or '--encrypted' in line for line in kickstart), 'encryption introduced'
