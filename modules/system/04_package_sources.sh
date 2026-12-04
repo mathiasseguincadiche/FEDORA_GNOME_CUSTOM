@@ -17,12 +17,19 @@ system_sources_apply() {
     done
   fi
   if is_true "${ENABLE_FLATHUB:-true}"; then
-    run_mutating SYSTEM sudo dnf -y install flatpak
-    run_mutating SYSTEM flatpak remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+    run_mutating SYSTEM sudo dnf -y install flatpak || return "$EXIT_APPLY_FAILED"
+    run_mutating SYSTEM flatpak remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo || return "$EXIT_APPLY_FAILED"
   fi
 }
 system_sources_postcheck() {
   is_true "${DRY_RUN:-true}" && return 0
   if is_true "${ALLOW_THIRD_PARTY_GPU_REPOS:-false}"; then return 0; fi
-  ! dnf repolist --all | grep -Eqi 'intel.*gpu|graphics.*driver|mesa-git|copr.*mesa' || { log_error SYSTEM 'unexpected third-party GPU repository detected'; return "$EXIT_POSTCHECK_FAILED"; }
+  local inventory
+  inventory="$(LC_ALL=C dnf repolist --all)" || { log_error SYSTEM 'DNF repository inventory unavailable'; return "$EXIT_POSTCHECK_FAILED"; }
+  [[ -n "$inventory" ]] || { log_error SYSTEM 'DNF repository inventory empty'; return "$EXIT_POSTCHECK_FAILED"; }
+  if grep -Ei 'intel.*gpu|graphics.*driver|mesa-git|copr.*mesa' <<<"$inventory" >/dev/null; then
+    log_error SYSTEM 'unexpected third-party GPU repository detected'
+    return "$EXIT_POSTCHECK_FAILED"
+  fi
+  return 0
 }

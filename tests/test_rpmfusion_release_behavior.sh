@@ -61,6 +61,15 @@ grep -Fxq "dnf -y install $URL" "$tmp/log" || fail 'dnf was not tried first'
 if grep -q '^curl\|^rpm -i' "$tmp/log"; then fail 'fallback ran although dnf succeeded'; fi
 
 # 2. Arguments are validated before anything runs.
+# Even a DNF that would otherwise succeed cannot receive an untrusted URL.
+for bad_url in "http://download1.rpmfusion.org/free/fedora/rpmfusion-free-release-45.noarch.rpm" \
+  "https://example.invalid/free/fedora/rpmfusion-free-release-45.noarch.rpm" \
+  "https://download1.rpmfusion.org/nonfree/fedora/rpmfusion-nonfree-release-45.noarch.rpm"; do
+  URLS=("$bad_url")
+  run 1 T_DNF_RC=0
+  [[ ! -s "$tmp/log" && ! -e "$tmp/installed" ]] || fail 'unapproved URL reached a package transaction'
+done
+URLS=()
 env PATH="$tmp/bin:$PATH" T_LOG="$tmp/log" bash "$helper" 45 tainted "$URL" >/dev/null 2>&1 && fail 'unknown channel accepted'
 env PATH="$tmp/bin:$PATH" T_LOG="$tmp/log" bash "$helper" 4x free "$URL" >/dev/null 2>&1 && fail 'invalid release accepted'
 
