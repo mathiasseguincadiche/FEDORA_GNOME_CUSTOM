@@ -4,6 +4,19 @@
 
 Aucun changement après la préparation de la RC ci-dessous.
 
+## 0.25.1 — Audits pré-installation fail-closed (RC1)
+
+Préversion corrective, sans nouvelle fonctionnalité (règle du propriétaire avant Gate 3) et sans certification physique. Publication soumise aux huit workflows de validation réussis sur le commit exact de `main`. Gate 2, installation réelle, APPLY et Gate 3 restent à réaliser.
+
+- Pilotes GPU (PR #242) : inventaires RPM et modules complets avec échec fermé ; refus indépendant de chacun des deux paquets NVIDIA ; preuve Vulkan de l'identité PCI 8086:e20b dans un même bloc GPU ; binding `xe` prouvé par sysfs dans le doctor compute.
+- Noyau de secours (PR #243) : préconditions de rétention vérifiées avant de retirer les entrées rescue de GRUB ; inventaire GRUB indisponible refusé ; arrêt du module si l'installation du noyau échoue. Politique N/N-1 et repli Fedora inchangés.
+- Sources de paquets (PR #244) : URL RPM Fusion validées (HTTPS et endpoints exacts) avant toute transaction DNF ; inventaires DNF vides ou en échec refusés ; ajout de Flathub arrêté si l'installation de Flatpak échoue. En CI uniquement, l'amorçage Flathub (`scripts/ci/ensure-flathub.sh`) ne bascule vers les caches documentés qu'en cas d'erreur de transport, jamais d'échec de signature ou de certificat, sans changer la clé ni désactiver GPG ; le pré-test AppImage est couvert. Applications, dépôts approuvés et versions inchangés.
+- Extensions GNOME 51 (PR #245) : installation directe des RPM qualifiés Dash to Dock et AppIndicator, sans transaction DNF non épinglée ; Blur My Shell reste désactivé par défaut et ses deux pins sont contrôlés après transaction s'il est activé. Aucun verrou ni version modifié ; Fedora 44 inchangé.
+- Kickstart (PR #246) : destinations existantes refusées (liens symboliques compris), écriture privée dans un fichier temporaire puis publication atomique sans écrasement ; `%post` Anaconda en `--erroronfail`, un checkout incomplet ne peut plus être accepté silencieusement. Cible disque et partitionnement inchangés.
+- Pool KVM (PR #247) : type `dir`, nom exact et chemin du pool `devops-data` validés dans les XML courant et persistant, avant mutation et en postcheck ; absence de pool distinguée d'une erreur libvirt ; diagnostic aligné sur le même contrat. Réseau, partitionnement, profil Rocky et stockage inchangés.
+- Rétention Borg (PR #248) : indisponibilité du dépôt distinguée d'un échec réel de prune/compact ; ancien marqueur de succès invalidé avant chaque tentative ; preuves écrites atomiquement ; diagnostic `KO` en cas d'échec. Politique de rétention, exclusion des archives pré-APPLY et choix Borg non chiffré inchangés ; qualification du disque externe physique à effectuer.
+- Les PR #242 à #248, fusionnées le 2026-12-04, ont été validées par leurs workflows ; tous les contrôles du commit `fdc3ec7` de `main` ont réussi. Le commit de release doit encore être contrôlé sur `main`.
+
 ## 0.25.0 — Actualisation GNOME 51, Rocky 10.3 et fiabilité avant installation (RC1)
 
 Préversion logicielle, sans certification physique. Publication soumise aux huit workflows de validation réussis sur le commit exact de `main`. Gate 2, installation réelle, APPLY, Gate 3 et recette visuelle native complète restent à réaliser.

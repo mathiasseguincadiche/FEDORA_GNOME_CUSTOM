@@ -1,7 +1,7 @@
 # Fedora Golden Workstation
 
-> Mise à jour : 2026-11-25 · Responsable : @mathiasseguincadiche
-> Dernière vérification : 2026-11-25 — statuts et protections récentes relus contre le code et les guides — matériel : non vérifié
+> Mise à jour : 2026-12-07 · Responsable : @mathiasseguincadiche
+> Dernière vérification : 2026-12-07 — audits pré-installation (PR #242 à #248) relus contre le code et l'état réel — matériel : non vérifié
 
 **Préparer, personnaliser et entretenir une workstation Fedora depuis un centre de contrôle.**
 
@@ -74,6 +74,8 @@ Les sauvegardes Borg sont **non chiffrées** par décision du propriétaire et e
 ## État réel
 
 Le profil Fedora 45 / GNOME 51 est déclaré `ready`, et le dépôt dispose de contrôles logiciels en CI. **Cela ne signifie pas que le poste physique est installé ou certifié.** La Gate 2 sur clé USB, l'installation et l'APPLY réels, puis la Gate 3 restent à effectuer et à prouver sur le matériel cible.
+
+Les audits pré-installation de décembre 2026 rendent fail-closed les contrôles des pilotes GPU, du noyau de secours, des sources de paquets, des extensions GNOME 51, de la publication Kickstart, du pool KVM et de la rétention Borg : une preuve indisponible ou incomplète bloque désormais l'étape au lieu d'être tenue pour réussie. Le détail est dans l'[historique](CHANGELOG.md).
 
 Les laboratoires Fedora/GNOME et Rocky Linux 10.3 utilisent des VM jetables. Ils ne certifient pas le PC. Pour contrôler le SHA actuel de `main`, utiliser `bash scripts/development/check-main-ci.sh` avec GitHub CLI authentifié et Python 3.
 
