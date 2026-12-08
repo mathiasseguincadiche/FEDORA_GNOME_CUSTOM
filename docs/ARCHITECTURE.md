@@ -1,7 +1,7 @@
 # Vision et architecture
 
-> Mise à jour : 2026-11-25 · Responsable : @mathiasseguincadiche
-> Dernière vérification : 2026-11-25 — contrat d'exécution et politique de sauvegarde relus contre les bibliothèques — matériel : non vérifié
+> Mise à jour : 2026-12-08 · Responsable : @mathiasseguincadiche
+> Dernière vérification : 2026-12-08 — contrat d'exécution et politique de sauvegarde relus contre les bibliothèques, règle de numérotation relue contre `manifests/module-plan.conf` — matériel : non vérifié
 
 **Comprendre le poste avant d'en modifier la configuration.** Cette page présente le matériel, les composants logiciels et les raisons de leur séparation. Elle sert à répondre à « pourquoi ce choix ? » et à « quel composant en est responsable ? ».
 
@@ -80,6 +80,8 @@ Ces choix sont volontaires. Une maintenance ne les « corrige » pas sans nouvel
 | `state/`, `logs/` (locaux) | preuves, états et journaux d'exécution | preuve liée au commit courant |
 
 `install.sh` exécute les modules dans l'ordre de `manifests/module-plan.conf` ; il n'existe aucun raccourci « tout forcer ».
+
+**Le numéro d'un fichier de module ne fixe pas l'ordre d'exécution.** Il sert seulement à trier les fichiers à l'intérieur d'un dossier de `modules/`. Deux dossiers peuvent donc utiliser le même numéro, par exemple `modules/gnome/25_display_repair.sh` et `modules/desktop/25_persistent_data.sh`. L'ordre réel et les dépendances entre modules viennent uniquement de `manifests/module-plan.conf`, où chaque ligne indique le module qui doit réussir avant.
 
 ## Le système obtenu
 
