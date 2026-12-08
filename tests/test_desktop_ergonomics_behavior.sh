@@ -66,12 +66,12 @@ source "$fixture/modules/gnome/24_gnome_extensions.sh"
 [[ "$HOST_RELEASE" == 45 ]] || fail "Golden profile is not Fedora 45 ($HOST_RELEASE)"
 ding="$DING_UUID" button="$SHOW_DESKTOP_PLUS_UUID"
 ding_store="$tmp/gsettings/$DING_SCHEMA" button_store="$tmp/gsettings/$SHOW_DESKTOP_PLUS_SCHEMA"
-gnome_show_desktop_is_button || fail 'Fedora 45 lock does not select Show Desktop Button'
+[[ "$SHOW_DESKTOP_PLUS_UUID" == show-desktop-button@amivaleo ]] || fail 'Fedora 45 lock does not select Show Desktop Button'
 
 # Precheck: the Golden desktop passes, every other DING or Show Desktop choice is refused.
 gnome_extensions_precheck || fail 'extension precheck refused the Golden desktop'
 for override in DING_DESKTOP_DIR_NAME=Desktop DING_SHOW_TRASH=false DING_SHOW_HOME=true DING_SHOW_VOLUMES=true \
-  DING_SHOW_NETWORK_VOLUMES=true SHOW_DESKTOP_PLUS_BUTTON_POSITION=right SHOW_DESKTOP_PLUS_LEFT_CLICK_ACTION=minimize \
+  DING_SHOW_NETWORK_VOLUMES=true SHOW_DESKTOP_PLUS_BUTTON_POSITION=right \
   SHOW_DESKTOP_PLUS_ENABLE_HOTKEY=false 'SHOW_DESKTOP_PLUS_HOTKEY=<Super>h' ENABLE_JUST_PERFECTION=true; do
   rc=0; (export "$override"; gnome_extensions_precheck) || rc=$?
   [[ "$rc" == "$EXIT_PRECHECK_FAILED" ]] || fail "extension precheck accepted $override (rc=$rc)"

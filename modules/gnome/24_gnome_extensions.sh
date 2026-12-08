@@ -46,7 +46,6 @@ gnome_extensions_precheck() {
 
   if is_true "${ENABLE_SHOW_DESKTOP_PLUS:-false}"; then
     [[ "${SHOW_DESKTOP_PLUS_BUTTON_POSITION:-}" == "left-end" ]] || return "$EXIT_PRECHECK_FAILED"
-    [[ "${SHOW_DESKTOP_PLUS_LEFT_CLICK_ACTION:-}" == "toggle-desktop" ]] || return "$EXIT_PRECHECK_FAILED"
     [[ "${SHOW_DESKTOP_PLUS_ENABLE_HOTKEY:-}" == "true" ]] || return "$EXIT_PRECHECK_FAILED"
     [[ "${SHOW_DESKTOP_PLUS_HOTKEY:-}" == "<Super>d" ]] || return "$EXIT_PRECHECK_FAILED"
   fi
@@ -64,7 +63,7 @@ GNOME EXTENSIONS PLAN:
 - Dash to Dock is enabled from the official Fedora RPM
 - AppIndicator is enabled from the official Fedora RPM for functional tray compatibility
 - Desktop Icons NG (DING) v${DING_VERSION} is installed from the exact GNOME-reviewed artifact ${DING_REVIEW_ID}; XDG Desktop is ~/Bureau, Trash is visible, Home/external/network volumes are hidden
-- $(gnome_show_desktop_label) v${SHOW_DESKTOP_PLUS_VERSION} is installed from the exact GNOME-reviewed artifact ${SHOW_DESKTOP_PLUS_REVIEW_ID} and configured as a top-left desktop toggle with Super+D
+- Show Desktop Button v${SHOW_DESKTOP_PLUS_VERSION} is installed from the exact GNOME-reviewed artifact ${SHOW_DESKTOP_PLUS_REVIEW_ID} and configured as a top-left desktop toggle with Super+D
 - Blur My Shell stays disabled by default for 240 Hz/resume stability
 - Extension Manager is installed from Flathub as the administration UI
 - Just Perfection and Dash to Panel remain outside the Golden profile
@@ -90,16 +89,8 @@ gnome_ding_settings_apply() {
   run_mutating GNOME gsettings --schemadir "$schema_dir" set "$schema" show-network-volumes "${DING_SHOW_NETWORK_VOLUMES:-false}" || return "$EXIT_APPLY_FAILED"
 }
 
-# Fedora 45 / GNOME 51 replaces Show Desktop Plus (no GNOME 51 build) by Show Desktop Button.
-# The role prefix SHOW_DESKTOP_PLUS_* is unchanged; the reviewed lock decides the identity.
-gnome_show_desktop_is_button() {
-  [[ "${SHOW_DESKTOP_PLUS_UUID:-show-desktop-button@amivaleo}" == "show-desktop-button@amivaleo" ]]
-}
-
-gnome_show_desktop_label() {
-  if gnome_show_desktop_is_button; then printf 'Show Desktop Button'; else printf 'Show Desktop Plus'; fi
-}
-
+# Show Desktop role (prefix SHOW_DESKTOP_PLUS_*, kept for configuration
+# compatibility): Show Desktop Button, the only GNOME 51 identity in the lock.
 gnome_show_desktop_button_position_nick() {
   case "${SHOW_DESKTOP_PLUS_BUTTON_POSITION:-left-end}" in
     left-end) printf 'LEFT_END' ;;
@@ -138,26 +129,6 @@ gnome_show_desktop_plus_schema_dir() {
   printf '%s/%s/schemas' "${XDG_DATA_HOME:-$HOME/.local/share}/gnome-shell/extensions" "${SHOW_DESKTOP_PLUS_UUID:-show-desktop-button@amivaleo}"
 }
 
-gnome_show_desktop_plus_settings_apply() {
-  if gnome_show_desktop_is_button; then gnome_show_desktop_button_settings_apply; return $?; fi
-  local schema="${SHOW_DESKTOP_PLUS_SCHEMA:-org.gnome.shell.extensions.show-desktop-button}"
-  local schema_dir
-  schema_dir="$(gnome_show_desktop_plus_schema_dir)"
-  local position="'${SHOW_DESKTOP_PLUS_BUTTON_POSITION:-left-end}'"
-  local left_action="'${SHOW_DESKTOP_PLUS_LEFT_CLICK_ACTION:-toggle-desktop}'"
-  local middle_action="'${SHOW_DESKTOP_PLUS_MIDDLE_CLICK_ACTION:-hide-focused}'"
-  local icon_style="'${SHOW_DESKTOP_PLUS_ICON_STYLE:-desktop}'"
-  local hotkey="['${SHOW_DESKTOP_PLUS_HOTKEY:-<Super>d}']"
-  run_mutating GNOME gsettings --schemadir "$schema_dir" set "$schema" button-position "$position" || return "$EXIT_APPLY_FAILED"
-  run_mutating GNOME gsettings --schemadir "$schema_dir" set "$schema" left-click-action "$left_action" || return "$EXIT_APPLY_FAILED"
-  run_mutating GNOME gsettings --schemadir "$schema_dir" set "$schema" middle-click-action "$middle_action" || return "$EXIT_APPLY_FAILED"
-  run_mutating GNOME gsettings --schemadir "$schema_dir" set "$schema" current-monitor-only "${SHOW_DESKTOP_PLUS_CURRENT_MONITOR_ONLY:-false}" || return "$EXIT_APPLY_FAILED"
-  run_mutating GNOME gsettings --schemadir "$schema_dir" set "$schema" enable-hotkey "${SHOW_DESKTOP_PLUS_ENABLE_HOTKEY:-true}" || return "$EXIT_APPLY_FAILED"
-  run_mutating GNOME gsettings --schemadir "$schema_dir" set "$schema" show-desktop-hotkey "$hotkey" || return "$EXIT_APPLY_FAILED"
-  run_mutating GNOME gsettings --schemadir "$schema_dir" set "$schema" icon-style "$icon_style" || return "$EXIT_APPLY_FAILED"
-  run_mutating GNOME gsettings --schemadir "$schema_dir" set "$schema" show-hidden-count "${SHOW_DESKTOP_PLUS_SHOW_HIDDEN_COUNT:-false}" || return "$EXIT_APPLY_FAILED"
-}
-
 # Enter the reviewed RPM transaction directly: installing the unversioned
 # manifest first can load an unqualified newer extension.
 gnome_extensions_install_rpms() {
@@ -192,7 +163,7 @@ gnome_extensions_apply() {
     gnome_ding_settings_apply || return "$EXIT_APPLY_FAILED"
   fi
   if is_true "${ENABLE_SHOW_DESKTOP_PLUS:-false}"; then
-    gnome_show_desktop_plus_settings_apply || return "$EXIT_APPLY_FAILED"
+    gnome_show_desktop_button_settings_apply || return "$EXIT_APPLY_FAILED"
   fi
 
   if ! is_true "${DRY_RUN:-true}"; then
@@ -209,7 +180,7 @@ gnome_extensions_apply() {
       gnome_extension_enable_checked 'Desktop Icons NG' "$ding_uuid" || return "$EXIT_APPLY_FAILED"
     fi
     if is_true "${ENABLE_SHOW_DESKTOP_PLUS:-false}"; then
-      gnome_extension_enable_checked "$(gnome_show_desktop_label)" "$show_desktop_uuid" || return "$EXIT_APPLY_FAILED"
+      gnome_extension_enable_checked 'Show Desktop Button' "$show_desktop_uuid" || return "$EXIT_APPLY_FAILED"
     fi
   fi
 
@@ -227,10 +198,7 @@ gnome_extensions_postcheck() {
   local ding_schema="${DING_SCHEMA:-org.gnome.shell.extensions.gtk4-ding}"
   local ding_schema_dir
   local show_desktop_uuid="${SHOW_DESKTOP_PLUS_UUID:-show-desktop-button@amivaleo}"
-  local show_schema="${SHOW_DESKTOP_PLUS_SCHEMA:-org.gnome.shell.extensions.show-desktop-button}"
-  local show_schema_dir
   ding_schema_dir="$(gnome_ding_schema_dir)"
-  show_schema_dir="$(gnome_show_desktop_plus_schema_dir)"
   is_true "${DRY_RUN:-true}" && return 0
   is_true "${ENABLE_GNOME_EXTENSIONS:-false}" || return 0
 
@@ -264,15 +232,7 @@ gnome_extensions_postcheck() {
   if is_true "${ENABLE_SHOW_DESKTOP_PLUS:-false}"; then
     [[ -r "${XDG_DATA_HOME:-$HOME/.local/share}/gnome-shell/extensions/$show_desktop_uuid/metadata.json" ]] || return "$EXIT_POSTCHECK_FAILED"
     gnome_extension_active_or_pending "$show_desktop_uuid" || return "$EXIT_POSTCHECK_FAILED"
-    if gnome_show_desktop_is_button; then
-      gnome_show_desktop_button_settings_check || return "$EXIT_POSTCHECK_FAILED"
-    else
-      [[ "$(gsettings --schemadir "$show_schema_dir" get "$show_schema" button-position)" == "'${SHOW_DESKTOP_PLUS_BUTTON_POSITION:-left-end}'" ]] || return "$EXIT_POSTCHECK_FAILED"
-      [[ "$(gsettings --schemadir "$show_schema_dir" get "$show_schema" left-click-action)" == "'${SHOW_DESKTOP_PLUS_LEFT_CLICK_ACTION:-toggle-desktop}'" ]] || return "$EXIT_POSTCHECK_FAILED"
-      [[ "$(gsettings --schemadir "$show_schema_dir" get "$show_schema" enable-hotkey)" == "true" ]] || return "$EXIT_POSTCHECK_FAILED"
-      [[ "$(gsettings --schemadir "$show_schema_dir" get "$show_schema" show-desktop-hotkey)" == "['${SHOW_DESKTOP_PLUS_HOTKEY:-<Super>d}']" ]] || return "$EXIT_POSTCHECK_FAILED"
-      [[ "$(gsettings --schemadir "$show_schema_dir" get "$show_schema" show-hidden-count)" == "false" ]] || return "$EXIT_POSTCHECK_FAILED"
-    fi
+    gnome_show_desktop_button_settings_check || return "$EXIT_POSTCHECK_FAILED"
   fi
 
   if is_true "${INSTALL_EXTENSION_MANAGER:-false}"; then

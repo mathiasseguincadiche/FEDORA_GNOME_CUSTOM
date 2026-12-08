@@ -39,26 +39,26 @@ schema_dir="$(resource_monitor_schema_dir)"
 schema="${RESOURCE_MONITOR_SCHEMA:-org.gnome.shell.extensions.vitals}"
 marker="$extension_dir/.fedora-gnome-custom-source"
 
-if [[ -r "$extension_dir/metadata.json" ]]; then emit OK 'Resource Monitor payload' installed; else emit KO 'Resource Monitor payload' missing; fi
+if [[ -r "$extension_dir/metadata.json" ]]; then emit OK 'Vitals payload' installed; else emit KO 'Vitals payload' missing; fi
 if [[ -r "$marker" ]] \
   && grep -Fxq "source_url=${RESOURCE_MONITOR_SOURCE_URL:-}" "$marker" \
   && grep -Fxq "review_id=${RESOURCE_MONITOR_REVIEW_ID:-}" "$marker" \
   && grep -Fxq "site_version=${RESOURCE_MONITOR_VERSION:-}" "$marker"; then
-  emit OK 'Resource Monitor provenance' "review=${RESOURCE_MONITOR_REVIEW_ID:-} version=${RESOURCE_MONITOR_VERSION:-}"
+  emit OK 'Vitals provenance' "review=${RESOURCE_MONITOR_REVIEW_ID:-} version=${RESOURCE_MONITOR_VERSION:-}"
 else
-  emit KO 'Resource Monitor provenance' 'review marker missing or unexpected'
+  emit KO 'Vitals provenance' 'review marker missing or unexpected'
 fi
 
 if command_exists gnome-extensions && gnome-extensions list 2>/dev/null | grep -Fxq "$uuid" \
   && gnome_extension_active "$uuid"; then
-  emit OK 'Resource Monitor state' enabled
+  emit OK 'Vitals state' enabled
 elif [[ "${XDG_CURRENT_DESKTOP:-}" == *GNOME* ]]; then
-  emit KO 'Resource Monitor state' 'not visible/enabled in current GNOME session'
+  emit KO 'Vitals state' 'not visible/enabled in current GNOME session'
 else
-  emit EXPECTED 'Resource Monitor state' 'requires active GNOME session'
+  emit EXPECTED 'Vitals state' 'requires active GNOME session'
 fi
 
-if [[ -r "$schema_dir/gschemas.compiled" ]] && resource_monitor_is_vitals; then
+if [[ -r "$schema_dir/gschemas.compiled" ]]; then
   check_value 'Refresh interval' "$(gsettings --schemadir "$schema_dir" get "$schema" update-time 2>/dev/null || true)" "${RESOURCE_MONITOR_REFRESH_SECONDS:-2}"
   check_value 'Panel position' "$(gsettings --schemadir "$schema_dir" get "$schema" position-in-panel 2>/dev/null || true)" "$(resource_monitor_vitals_position)"
   check_value 'CPU usage' "$(gsettings --schemadir "$schema_dir" get "$schema" show-processor 2>/dev/null || true)" "${RESOURCE_MONITOR_CPU_USAGE:-true}"
@@ -67,19 +67,8 @@ if [[ -r "$schema_dir/gschemas.compiled" ]] && resource_monitor_is_vitals; then
   check_value 'CPU temperature' "$(gsettings --schemadir "$schema_dir" get "$schema" show-temperature 2>/dev/null || true)" "${RESOURCE_MONITOR_CPU_TEMPERATURE:-true}"
   check_value 'GPU usage indicator' "$(gsettings --schemadir "$schema_dir" get "$schema" show-gpu 2>/dev/null || true)" "${RESOURCE_MONITOR_GPU_USAGE:-false}"
   check_value 'Top-bar sensors' "$(gsettings --schemadir "$schema_dir" get "$schema" hot-sensors 2>/dev/null || true)" "$(resource_monitor_vitals_hot_sensors)"
-elif [[ -r "$schema_dir/gschemas.compiled" ]]; then
-  check_value 'Refresh interval' "$(gsettings --schemadir "$schema_dir" get "$schema" refreshtime 2>/dev/null || true)" "${RESOURCE_MONITOR_REFRESH_SECONDS:-2}"
-  check_value 'CPU usage' "$(gsettings --schemadir "$schema_dir" get "$schema" cpustatus 2>/dev/null || true)" "${RESOURCE_MONITOR_CPU_USAGE:-true}"
-  check_value 'CPU temperature' "$(gsettings --schemadir "$schema_dir" get "$schema" thermalcputemperaturestatus 2>/dev/null || true)" "${RESOURCE_MONITOR_CPU_TEMPERATURE:-true}"
-  check_value 'RAM usage' "$(gsettings --schemadir "$schema_dir" get "$schema" ramstatus 2>/dev/null || true)" "${RESOURCE_MONITOR_RAM:-true}"
-  check_value 'RAM percent' "$(gsettings --schemadir "$schema_dir" get "$schema" ramunit 2>/dev/null || true)" "'perc'"
-  check_value 'Ethernet throughput' "$(gsettings --schemadir "$schema_dir" get "$schema" netethstatus 2>/dev/null || true)" "${RESOURCE_MONITOR_NETWORK:-true}"
-  check_value 'Wi-Fi throughput' "$(gsettings --schemadir "$schema_dir" get "$schema" netwlanstatus 2>/dev/null || true)" "${RESOURCE_MONITOR_NETWORK:-true}"
-  check_value 'GPU usage indicator' "$(gsettings --schemadir "$schema_dir" get "$schema" gpustatus 2>/dev/null || true)" "${RESOURCE_MONITOR_GPU_USAGE:-false}"
-  check_value 'Disk top-bar stats' "$(gsettings --schemadir "$schema_dir" get "$schema" diskstatsstatus 2>/dev/null || true)" false
-  check_value 'Swap top-bar stats' "$(gsettings --schemadir "$schema_dir" get "$schema" swapstatus 2>/dev/null || true)" false
 else
-  emit KO 'Resource Monitor schema' 'compiled GSettings schema missing'
+  emit KO 'Vitals schema' 'compiled GSettings schema missing'
 fi
 
 if runtime_is_baremetal; then
