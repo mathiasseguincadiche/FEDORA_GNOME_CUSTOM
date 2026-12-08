@@ -246,6 +246,16 @@ show_offline_status() {
   if command_exists dnf5; then sudo -n dnf5 offline status 2>&1 || dnf5 offline status 2>&1 || true; else printf 'dnf5 unavailable\n'; fi
 }
 
+# A new preparation must not replace the project state of a transaction that
+# is already staged. Refused before the long mandatory backup, and again in
+# prepare_dnf_offline for a direct call.
+require_no_pending_update() {
+  if [[ -s "$UPDATE_STATE_FILE" && "$(update_state_value phase)" =~ ^(prepared|reboot-requested)$ ]]; then
+    ui_error 'A project-owned offline update is already pending; finish it with ./control.sh update reboot, then ./control.sh update finalize, before preparing another one'
+    return "$EXIT_SECURITY_BLOCK"
+  fi
+}
+
 mandatory_preupdate_backup() {
   ui_banner 'FEDORA WORKSTATION UPDATE' 'MANDATORY PRE-UPDATE BORG BACKUP'
   "$REPO_ROOT/scripts/backup/backup-now.sh"
@@ -279,10 +289,7 @@ prepare_dnf_offline() {
   local mode="$1"
   local steam_repo_flag=''
   require_dnf5
-  if [[ -s "$UPDATE_STATE_FILE" && "$(update_state_value phase)" =~ ^(prepared|reboot-requested)$ ]]; then
-    ui_error 'A project-owned offline update is already pending; finalize it before preparing another one'
-    exit "$EXIT_SECURITY_BLOCK"
-  fi
+  require_no_pending_update || exit $?
   ui_banner 'FEDORA WORKSTATION UPDATE' 'PREPARE DNF5 OFFLINE TRANSACTION'
   # Resolve all required package sources before pinning a kernel target or
   # creating a DNF5 transaction: a missing Gaming repository must fail early.
@@ -464,10 +471,10 @@ case "$mode" in
     check_updates_overview
     ;;
   --apply)
-    require_baremetal_update; mandatory_preupdate_backup; prepare_dnf_offline full
+    require_baremetal_update; require_no_pending_update || exit $?; mandatory_preupdate_backup; prepare_dnf_offline full
     ;;
   --dnf-only)
-    require_baremetal_update; mandatory_preupdate_backup; prepare_dnf_offline dnf-only
+    require_baremetal_update; require_no_pending_update || exit $?; mandatory_preupdate_backup; prepare_dnf_offline dnf-only
     ;;
   --offline-reboot)
     require_baremetal_update; request_offline_reboot
