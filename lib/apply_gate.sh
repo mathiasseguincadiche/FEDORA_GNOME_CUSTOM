@@ -102,6 +102,14 @@ apply_gate_require_kernel_target() {
   kernel_lifecycle_probe_latest_stable >/dev/null
 }
 
+# Same read-only proof as the gnome.extensions precheck: the reviewed RPM
+# builds may have left the mirrors since the dry-run.
+apply_gate_require_extension_rpms() {
+  is_true "${ENABLE_GNOME_EXTENSIONS:-false}" || return 0
+  [[ "${HOST_RELEASE:-45}" == 45 ]] || return 0
+  bash "$REPO_ROOT/scripts/gnome/install-fedora45-rpm-extensions.sh" --stable-check >/dev/null
+}
+
 apply_gate_open() {
   apply_gate_require_runtime || {
     ui_error "REAL APPLY is forbidden outside bare-metal or from a Live USB session; install Fedora and reboot first; detected runtime=$(runtime_environment)"
@@ -120,6 +128,7 @@ apply_gate_open() {
   apply_gate_require_baseline || { ui_error 'hardware baseline certification missing or invalid for the current hardware/BIOS fingerprint'; return "$EXIT_SECURITY_BLOCK"; }
   apply_gate_require_backup || { ui_error 'pre-APPLY Borg archive is missing, stale, no longer readable, or does not match current commit/config/hardware'; return "$EXIT_SECURITY_BLOCK"; }
   apply_gate_require_kernel_target || { ui_error 'the latest kernel.org stable RPM is not published yet (or cannot be verified); APPLY would stop at the kernel step after earlier changes. Retry later; nothing was changed'; return "$EXIT_SECURITY_BLOCK"; }
+  apply_gate_require_extension_rpms || { ui_error 'the reviewed Fedora RPM builds of Dash to Dock or AppIndicator are no longer available (or cannot be verified); APPLY would stop at the GNOME extensions step after earlier changes. Review profiles/fedora45/gnome-rpms.json; nothing was changed'; return "$EXIT_SECURITY_BLOCK"; }
   local answer
   [[ -n "${APPLY_CONFIRMATION:-}" ]] || { ui_error 'APPLY_CONFIRMATION is empty; an empty answer cannot approve a real APPLY'; return "$EXIT_SECURITY_BLOCK"; }
   printf 'Type exactly "%s": ' "$APPLY_CONFIRMATION"

@@ -12,11 +12,14 @@ CONFIG_LITERAL_DOLLAR_PAREN="\$("
 CONFIG_LITERAL_HOME="\$HOME/"
 CONFIG_LITERAL_BRACED_HOME="\${HOME}/"
 
-trim() {
-  local v="$*"
-  v="${v#"${v%%[![:space:]]*}"}"
-  v="${v%"${v##*[![:space:]]}"}"
-  printf '%s' "$v"
+# The helpers below write their result into the variable named by their first
+# argument (printf -v) instead of printing it: config_load runs this validator
+# before every command, and one subshell per line cost over a second.
+trim_into() {
+  local _trim_value="$2"
+  _trim_value="${_trim_value#"${_trim_value%%[![:space:]]*}"}"
+  _trim_value="${_trim_value%"${_trim_value##*[![:space:]]}"}"
+  printf -v "$1" '%s' "$_trim_value"
 }
 
 safe_value() {
@@ -46,24 +49,25 @@ safe_value() {
   [[ "$raw" != *'"'* && "$raw" != *"'"* && "$raw" != *';'* && "$raw" != *'<'* && "$raw" != *'>'* && "$raw" != *'|'* && "$raw" != *'&'* && ! "$raw" =~ [[:space:]] ]]
 }
 
-decode_value() {
-  local raw first last
-  raw="$(trim "$1")"
-  safe_value "$raw" || return 1
-  if ((${#raw} >= 2)); then
-    first="${raw:0:1}"
-    last="${raw: -1}"
-    if [[ "$first" == '"' && "$last" == '"' ]]; then
-      raw="${raw:1:${#raw}-2}"
-    elif [[ "$first" == "'" && "$last" == "'" ]]; then
-      raw="${raw:1:${#raw}-2}"
+decode_value_into() {
+  local _decode_raw _decode_first _decode_last
+  trim_into _decode_raw "$2"
+  safe_value "$_decode_raw" || return 1
+  if ((${#_decode_raw} >= 2)); then
+    _decode_first="${_decode_raw:0:1}"
+    _decode_last="${_decode_raw: -1}"
+    if [[ "$_decode_first" == '"' && "$_decode_last" == '"' ]]; then
+      _decode_raw="${_decode_raw:1:${#_decode_raw}-2}"
+    elif [[ "$_decode_first" == "'" && "$_decode_last" == "'" ]]; then
+      _decode_raw="${_decode_raw:1:${#_decode_raw}-2}"
     fi
   fi
-  printf '%s' "$raw"
+  printf -v "$1" '%s' "$_decode_raw"
 }
 
 is_ipv4() {
   local value="$1" octet
+  local -a parts=()
   local IFS=.
   read -r -a parts <<<"$value"
   ((${#parts[@]} == 4)) || return 1
@@ -73,26 +77,29 @@ is_ipv4() {
   done
 }
 
-classify_value() {
-  local key="$1" value="$2" ip prefix
+classify_into() {
+  local _classify_out="$1" key="$2" value="$3" ip prefix _classify_type
   case "$key" in
-    BACKUP_REPOSITORY) printf 'repository\n'; return 0 ;;
-    DATA_MOUNT) printf 'optional_path\n'; return 0 ;;
-    VAAPI_DRM_DEVICE) printf 'device_or_auto\n'; return 0 ;;
+    BACKUP_REPOSITORY) _classify_type=repository ;;
+    DATA_MOUNT) _classify_type=optional_path ;;
+    VAAPI_DRM_DEVICE) _classify_type=device_or_auto ;;
+    *)
+      # The first matching rule wins, as before.
+      if [[ "$value" == true || "$value" == false ]]; then _classify_type=bool
+      elif [[ "$value" =~ ^[0-9a-fA-F]{64}$ ]]; then _classify_type=sha256
+      elif [[ "$value" == https://* ]]; then _classify_type=https_url
+      elif [[ "$value" == */* ]] && ip="${value%/*}" && prefix="${value##*/}" &&
+        is_ipv4 "$ip" && [[ "$prefix" =~ ^[0-9]+$ ]] && ((10#$prefix <= 32)); then _classify_type=cidr4
+      elif is_ipv4 "$value" 2>/dev/null; then _classify_type=ipv4
+      elif [[ "$value" =~ ^[0-9]+$ ]]; then _classify_type=uint
+      elif [[ "$value" =~ ^[0-9]+\.[0-9]+$ ]]; then _classify_type=number
+      elif [[ "$value" =~ ^[0-9]+\.[0-9]+\.[0-9]+([.-][A-Za-z0-9._-]+)?$ ]]; then _classify_type=version
+      elif [[ "$value" == /* || "$value" == "$CONFIG_LITERAL_HOME"* || "$value" == "$CONFIG_LITERAL_BRACED_HOME"* ]]; then _classify_type=path
+      else _classify_type=string
+      fi
+      ;;
   esac
-  case "$value" in true|false) printf 'bool\n'; return 0 ;; esac
-  if [[ "$value" =~ ^[0-9a-fA-F]{64}$ ]]; then printf 'sha256\n'; return 0; fi
-  if [[ "$value" == https://* ]]; then printf 'https_url\n'; return 0; fi
-  if [[ "$value" == */* ]]; then
-    ip="${value%/*}"; prefix="${value##*/}"
-    if is_ipv4 "$ip" && [[ "$prefix" =~ ^[0-9]+$ ]] && ((10#$prefix <= 32)); then printf 'cidr4\n'; return 0; fi
-  fi
-  if is_ipv4 "$value" 2>/dev/null; then printf 'ipv4\n'; return 0; fi
-  if [[ "$value" =~ ^[0-9]+$ ]]; then printf 'uint\n'; return 0; fi
-  if [[ "$value" =~ ^[0-9]+\.[0-9]+$ ]]; then printf 'number\n'; return 0; fi
-  if [[ "$value" =~ ^[0-9]+\.[0-9]+\.[0-9]+([.-][A-Za-z0-9._-]+)?$ ]]; then printf 'version\n'; return 0; fi
-  if [[ "$value" == /* || "$value" == "$CONFIG_LITERAL_HOME"* || "$value" == "$CONFIG_LITERAL_BRACED_HOME"* ]]; then printf 'path\n'; return 0; fi
-  printf 'string\n'
+  printf -v "$_classify_out" '%s' "$_classify_type"
 }
 
 validate_class_value() {
@@ -108,7 +115,7 @@ validate_class_value() {
       [[ "$value" == auto || "$value" =~ ^/dev/dri/renderD[0-9]+$ ]] || return 1
       ;;
     *)
-      actual="$(classify_value "$key" "$value")"
+      classify_into actual "$key" "$value"
       [[ "$actual" == "$expected" ]] || return 1
       ;;
   esac
@@ -130,13 +137,13 @@ for file in "$config_dir"/*.conf "$config_dir"/gnome-extensions.lock; do
   lineno=0
   while IFS= read -r line || [[ -n "$line" ]]; do
     ((lineno+=1))
-    stripped="$(trim "$line")"
+    trim_into stripped "$line"
     [[ -z "$stripped" || "$stripped" == \#* ]] && continue
     [[ "$stripped" =~ ^([A-Za-z_][A-Za-z0-9_]*)=(.*)$ ]] || { echo "$file:$lineno: only KEY=VALUE assignments are allowed" >&2; exit 60; }
     key="${BASH_REMATCH[1]}"; raw="${BASH_REMATCH[2]}"
     [[ -z "${seen[$key]:-}" ]] || { echo "$file:$lineno: duplicate canonical key: $key" >&2; exit 60; }
-    value="$(decode_value "$raw")" || { echo "$file:$lineno: unsafe value syntax for $key" >&2; exit 60; }
-    type="$(classify_value "$key" "$value")"
+    decode_value_into value "$raw" || { echo "$file:$lineno: unsafe value syntax for $key" >&2; exit 60; }
+    classify_into type "$key" "$value"
     seen[$key]=1; canonical_type[$key]="$type"; canonical_value[$key]="$value"; all_keys+=("$key")
     if $lock_file; then locked_keys[$key]=1; fi
     type_keys[$type]+="$key"$'\n'
@@ -188,14 +195,14 @@ validate_overlay() {
   [[ -r "$file" ]] || return 0
   while IFS= read -r line || [[ -n "$line" ]]; do
     ((lineno+=1))
-    stripped="$(trim "$line")"
+    trim_into stripped "$line"
     [[ -z "$stripped" || "$stripped" == \#* ]] && continue
     [[ "$stripped" =~ ^([A-Za-z_][A-Za-z0-9_]*)=(.*)$ ]] || { echo "$file:$lineno: only KEY=VALUE assignments are allowed" >&2; return 60; }
     key="${BASH_REMATCH[1]}"; raw="${BASH_REMATCH[2]}"
     [[ -z "${locked_keys[$key]:-}" ]] || { echo "$file:$lineno: immutable extension key: $key (edit gnome-extensions.lock)" >&2; return 60; }
     [[ -n "${canonical_type[$key]:-}" ]] || { echo "$file:$lineno: unknown config key: $key" >&2; return 60; }
     [[ -z "${local_seen[$key]:-}" ]] || { echo "$file:$lineno: duplicate override key: $key" >&2; return 60; }
-    value="$(decode_value "$raw")" || { echo "$file:$lineno: unsafe value syntax for $key" >&2; return 60; }
+    decode_value_into value "$raw" || { echo "$file:$lineno: unsafe value syntax for $key" >&2; return 60; }
     expected="${canonical_type[$key]}"
     validate_class_value "$key" "$expected" "$value" || { echo "$file:$lineno: invalid $expected value for $key" >&2; return 60; }
     if [[ -r "$enum_file" ]]; then

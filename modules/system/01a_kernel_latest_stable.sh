@@ -36,7 +36,7 @@ system_kernel_precheck() {
 }
 
 system_kernel_plan() {
-  echo "Install the latest stable $(kernel_channel_label) kernel from $(kernel_channel_copr) directly (minimum ${KERNEL_MIN_VERSION:-7.2.9}), set it as GRUB default, retain only N/N-1 of that channel plus one signed Fedora kernel as a non-default boot fallback, and disable Fedora's separate rescue boot entry."
+  echo "Install the latest stable $(kernel_channel_label) kernel from $(kernel_channel_copr) directly (minimum ${KERNEL_MIN_VERSION:-7.3.8}), set it as GRUB default, retain only N/N-1 of that channel plus one signed Fedora kernel as a non-default boot fallback, and disable Fedora's separate rescue boot entry."
 }
 
 system_kernel_apply() {
@@ -56,7 +56,7 @@ system_kernel_postcheck() {
   default="$(kernel_lifecycle_default_release)"
   [[ -n "$latest" ]] || { log_error SYSTEM "No installed $(kernel_channel_core_package) found after $(kernel_channel_label) APPLY"; return "$EXIT_POSTCHECK_FAILED"; }
   kernel_lifecycle_release_is_stable "$latest" || { log_error SYSTEM "Latest installed kernel is not stable: $latest"; return "$EXIT_POSTCHECK_FAILED"; }
-  kernel_lifecycle_version_at_least "$latest" || { log_error SYSTEM "Latest installed kernel is below ${KERNEL_MIN_VERSION:-7.2.9}: $latest"; return "$EXIT_POSTCHECK_FAILED"; }
+  kernel_lifecycle_version_at_least "$latest" || { log_error SYSTEM "Latest installed kernel is below ${KERNEL_MIN_VERSION:-7.3.8}: $latest"; return "$EXIT_POSTCHECK_FAILED"; }
   kernel_channel_release_matches "$latest" || { log_error SYSTEM "Latest installed kernel is not a $(kernel_channel_label) build: $latest"; return "$EXIT_POSTCHECK_FAILED"; }
   (( count <= limit && limit == 2 )) || { log_error SYSTEM "Kernel retention mismatch: installed=$count max=$limit"; return "$EXIT_POSTCHECK_FAILED"; }
   [[ "$default" == "$latest" ]] || { log_error SYSTEM "GRUB default mismatch: default=$default latest=$latest"; return "$EXIT_POSTCHECK_FAILED"; }

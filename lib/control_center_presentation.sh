@@ -84,28 +84,8 @@ cc_performance_detail() {
   printf 'TuneD %s' "${active:-à vérifier}"
 }
 cc_header() {
-  local version fedora runtime kernel sha gpu
-  local git_state backup_state backup_detail cert_state kvm_state reboot_state
-  local data_state data_detail gaming_state gaming_detail performance_state performance_detail
-
-  version="$(cc_version)"
-  fedora="$(cc_fedora_version)"
-  runtime="${RUNTIME_ENVIRONMENT^^}"
-  kernel="$(uname -r 2>/dev/null || printf unknown)"
-  sha="$(cc_project_sha)"
-  gpu="$(cc_gpu_detail)"
-  git_state="$(cc_git_state)"
-  backup_state="$(cc_backup_state)"
-  backup_detail="$(cc_backup_detail)"
-  cert_state="$(cc_cert_state)"
-  kvm_state="$(cc_kvm_state)"
-  reboot_state="$(cc_reboot_state)"
-  data_state="$(cc_data_state)"
-  data_detail="$(cc_data_detail)"
-  gaming_state="$(cc_gaming_state)"
-  gaming_detail="$(cc_gaming_detail)"
-  performance_state="$(cc_performance_state)"
-  performance_detail="$(cc_performance_detail)"
+  local runtime="${RUNTIME_ENVIRONMENT^^}"
+  cc_dashboard_refresh
 
   printf '%s%s' "$CC_BLUE" "$CC_BOLD"
   cc_double_rule
@@ -114,28 +94,28 @@ cc_header() {
   printf '%s' "$CC_BLUE"
   cc_double_rule
   printf '%s' "$CC_RESET"
-  printf '  Projet      %-10s  SHA %-10s  Fedora %-6s  Runtime %-10s\n' "$version" "$sha" "$fedora" "$runtime"
-  printf '  Kernel      %-32s Politique N / N-1 · max 2\n' "$kernel"
-  printf '  GPU         %-32s Git      ' "$gpu"
-  cc_badge "$git_state"
+  printf '  Projet      %-10s  SHA %-10s  Fedora %-6s  Runtime %-10s\n' "${CC_DASHBOARD[version]}" "${CC_DASHBOARD[sha]}" "${CC_DASHBOARD[fedora]}" "$runtime"
+  printf '  Kernel      %-32s Politique N / N-1 · max 2\n' "${CC_DASHBOARD[kernel]}"
+  printf '  GPU         %-32s Git      ' "${CC_DASHBOARD[gpu]}"
+  cc_badge "${CC_DASHBOARD[git]}"
   printf '\n'
   printf '  Data        '
-  cc_badge "$data_state"
-  printf ' %-24s Gaming   ' "$data_detail"
-  cc_badge "$gaming_state"
-  printf ' %s\n' "$gaming_detail"
+  cc_badge "${CC_DASHBOARD[data]}"
+  printf ' %-24s Gaming   ' "${CC_DASHBOARD[data_detail]}"
+  cc_badge "${CC_DASHBOARD[gaming]}"
+  printf ' %s\n' "${CC_DASHBOARD[gaming_detail]}"
   printf '  Performance '
-  cc_badge "$performance_state"
-  printf ' %s\n' "$performance_detail"
+  cc_badge "${CC_DASHBOARD[performance]}"
+  printf ' %s\n' "${CC_DASHBOARD[performance_detail]}"
   printf '  Backup      '
-  cc_badge "$backup_state"
-  printf ' %-24s Certif.  ' "$backup_detail"
-  cc_badge "$cert_state"
+  cc_badge "${CC_DASHBOARD[backup]}"
+  printf ' %-24s Certif.  ' "${CC_DASHBOARD[backup_detail]}"
+  cc_badge "${CC_DASHBOARD[cert]}"
   printf '\n'
   printf '  KVM         '
-  cc_badge "$kvm_state"
+  cc_badge "${CC_DASHBOARD[kvm]}"
   printf ' %-24s Reboot   ' "${KVM_NETWORK_NAME:-devops-nat}"
-  cc_badge "$reboot_state"
+  cc_badge "${CC_DASHBOARD[reboot]}"
   printf '\n'
   printf '%s' "$CC_BLUE"
   cc_double_rule
@@ -219,6 +199,9 @@ cc_doctor_menu() {
     cc_option 11 'Gaming / Steam / Vulkan' 'profil Golden obligatoire'
     cc_option 12 'Virtualisation / KVM'
     cc_option 13 'Backup / recovery'
+    cc_option 14 'Finitions du bureau' 'réglages GNOME de finition'
+    cc_option 15 'Accès distant' 'Tailscale / SSH / Wake-on-LAN'
+    cc_option 16 'Infos Wake-on-LAN' 'MAC / diffusion / Tailscale'
     cc_option 0 'Retour'
     read -r -p 'Choix : ' choice
     case "$choice" in
@@ -235,6 +218,9 @@ cc_doctor_menu() {
       11) cc_interactive_exec 'GAMING DOCTOR' "$REPO_ROOT/diagnostics/gaming-doctor" ;;
       12) cc_interactive_exec 'VIRTUALIZATION DOCTOR' "$REPO_ROOT/diagnostics/virtualization-doctor" ;;
       13) cc_interactive_exec 'BACKUP DOCTOR' "$REPO_ROOT/diagnostics/backup-doctor" ;;
+      14) cc_interactive_exec 'POLISH DOCTOR' "$REPO_ROOT/diagnostics/polish-doctor" ;;
+      15) cc_interactive_exec 'ACCÈS DISTANT' "$REPO_ROOT/diagnostics/remote-doctor" ;;
+      16) cc_interactive_view 'INFOS WAKE-ON-LAN' "$REPO_ROOT/diagnostics/remote-doctor" --info ;;
       0) return 0 ;;
       *) printf 'Choix invalide.\n'; sleep 1 ;;
     esac
@@ -257,6 +243,7 @@ cc_main_menu() {
     cc_option 8 'Maintenance' 'état et réparations ciblées'
     cc_option 9 'Certification' 'baseline / preuves / Golden'
     cc_option 10 'Logs & preuves' 'traçabilité opérateur'
+    cc_option 11 'Validation Live & Gate 3' 'clé Live / PC installé'
     cc_option 0 'Quitter'
     printf '\n%sLes opérations critiques conservent leurs garde-fous natifs.%s\n' "$CC_DIM" "$CC_RESET"
     read -r -p 'Choix : ' choice
@@ -271,6 +258,7 @@ cc_main_menu() {
       8) cc_maintenance_menu ;;
       9) cc_cert_menu ;;
       10) cc_logs_menu ;;
+      11) cc_validation_menu ;;
       0) return 0 ;;
       *) printf 'Choix invalide.\n'; sleep 1 ;;
     esac

@@ -27,6 +27,9 @@ export PATH="$tmp/bin:$PATH"
 source "$ROOT/lib/constants.sh"
 REPO_ROOT="$ROOT"
 source "$ROOT/lib/kernel_lifecycle.sh"
+# The fixture kernels are 7.2.x: their own floor, below them, keeps this test
+# about the selection logic rather than the configured floor.
+KERNEL_MIN_VERSION=7.2.2
 command_exists() { command -v "$1" >/dev/null; }
 ui_error() { printf '%s\n' "$*" >&2; }
 unset KERNEL_CHANNEL

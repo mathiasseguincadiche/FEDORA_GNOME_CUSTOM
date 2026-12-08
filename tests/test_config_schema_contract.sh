@@ -76,4 +76,10 @@ if bash "$validator" "$tmp/config" >/dev/null 2>&1; then
   exit 1
 fi
 
+# Comments are written in plain UTF-8, never as JSON-style \uXXXX escapes.
+if grep -nE '\\u[0-9a-fA-F]{4}' "$ROOT"/config/*.conf "$ROOT"/config/*.lock "$ROOT"/config/*.policy; then
+  echo 'escaped \uXXXX characters in config/ (write the accented letters directly)' >&2
+  exit 1
+fi
+
 echo 'config schema contract: PASS'

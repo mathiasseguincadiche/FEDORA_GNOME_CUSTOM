@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # Core Control Center actions and CLI dispatch. Interactive presentation
 # (cc_header, cc_doctor_menu, cc_kvm_menu, cc_main_menu, cc_help) has one
-# authoritative definition in lib/control_center_presentation.sh.
+# authoritative definition in lib/control_center_presentation.sh, and the
+# kernel menu and inventory (cc_kernel_menu, cc_show_kernel_inventory) in
+# lib/control_center_kernel_rolling.sh.
 # Workstation Control Center — operator UI and dispatcher only.
 # Business logic remains in install.sh, diagnostics/* and scripts/*.
 # REPO_ROOT, STATE_ROOT, LOG_ROOT, REPORT_ROOT and versioned config are loaded by bootstrap.
@@ -227,6 +229,44 @@ cc_reboot_state() {
   fi
 }
 
+# The dashboard runs about ten probes (performance doctor, needs-restarting,
+# virsh, Git, proof checks). In the interactive menu they are computed once and
+# reused while the operator moves between screens; every menu action discards
+# them, and they expire after CC_DASHBOARD_TTL seconds.
+CC_DASHBOARD_TTL="${CC_DASHBOARD_TTL:-60}"
+CC_DASHBOARD_AT=-1
+declare -gA CC_DASHBOARD=()
+
+cc_dashboard_invalidate() { CC_DASHBOARD_AT=-1; }
+
+cc_dashboard_refresh() {
+  if ((CC_DASHBOARD_AT >= 0 && SECONDS - CC_DASHBOARD_AT < CC_DASHBOARD_TTL)); then
+    return 0
+  fi
+  # CC_DASHBOARD is read by cc_header in the presentation layer.
+  # shellcheck disable=SC2034
+  CC_DASHBOARD=(
+    [version]="$(cc_version)"
+    [fedora]="$(cc_fedora_version)"
+    [kernel]="$(uname -r 2>/dev/null || printf unknown)"
+    [sha]="$(cc_project_sha)"
+    [gpu]="$(cc_gpu_detail)"
+    [git]="$(cc_git_state)"
+    [backup]="$(cc_backup_state)"
+    [backup_detail]="$(cc_backup_detail)"
+    [cert]="$(cc_cert_state)"
+    [kvm]="$(cc_kvm_state)"
+    [reboot]="$(cc_reboot_state)"
+    [data]="$(cc_data_state)"
+    [data_detail]="$(cc_data_detail)"
+    [gaming]="$(cc_gaming_state)"
+    [gaming_detail]="$(cc_gaming_detail)"
+    [performance]="$(cc_performance_state)"
+    [performance_detail]="$(cc_performance_detail)"
+  )
+  CC_DASHBOARD_AT=$SECONDS
+}
+
 cc_section() {
   printf '\n%s%s%s%s\n' "$CC_BOLD" "$CC_MAGENTA" "$1" "$CC_RESET"
   cc_rule
@@ -262,6 +302,8 @@ cc_interactive_exec() {
     rc=$?
   fi
   cc_result "$rc"
+  # The action may have changed what the dashboard shows.
+  cc_dashboard_invalidate
   cc_pause
   return 0
 }
@@ -278,20 +320,6 @@ cc_confirm() {
 
 cc_show_module_plan() {
   awk -F'|' 'BEGIN {printf "%-22s %-14s %s\n", "MODULE", "SCOPE", "SCRIPT"} /^[[:space:]]*#/ || NF<4 {next} {printf "%-22s %-14s %s\n", $1, $2, $4}' "$REPO_ROOT/manifests/module-plan.conf"
-}
-
-cc_show_kernel_inventory() {
-  printf 'Kernel actif : %s\n\n' "$(uname -r)"
-  if command_exists rpm; then
-    rpm -qa 'kernel*' 2>/dev/null | sort -V || true
-  else
-    printf 'rpm indisponible dans cet environnement.\n'
-  fi
-  printf '\nPolitique versionnée :\n'
-  printf '  Golden             canal %s\n' "${KERNEL_CHANNEL:-vanilla}"
-  printf '  Cible              latest stable upstream\n'
-  printf '  Minimum actuel     %s\n' "${KERNEL_MIN_VERSION:-non défini}"
-  printf '  Fedora fallback    %s\n' "${KERNEL_KEEP_FEDORA_FALLBACK:-true}"
 }
 
 cc_show_logs() {
@@ -333,12 +361,18 @@ cc_tail_latest_log() {
 cc_interactive_view() {
   # Read-only views must not manufacture the newest "useful" log event by
   # recording their own launch or success before showing previous operations.
+  # A view that ends in error (no transaction yet, profile disabled) reports
+  # its code and returns to the menu instead of closing the Control Center.
   local title="$1"
+  local rc=0
   shift
   cc_clear
   cc_header
   cc_section "$title"
-  "$@"
+  "$@" || rc=$?
+  if ((rc != 0)); then
+    printf '\n%sConsultation terminée avec rc=%s.%s\n' "$CC_YELLOW" "$rc" "$CC_RESET"
+  fi
   cc_pause
 }
 
@@ -480,35 +514,6 @@ cc_backup_menu() {
   done
 }
 
-cc_kernel_menu() {
-  local choice=''
-  while true; do
-    cc_clear
-    cc_header
-    cc_section '5 — KERNEL & BOOT'
-    cc_option 1 'Inventaire kernels' 'actif + paquets installés'
-    cc_option 2 'Kernel doctor' "Golden canal ${KERNEL_CHANNEL:-vanilla}"
-    cc_option 3 'Vérifier mises à jour kernel' 'via DNF check'
-    cc_option 4 'Rollback noyau Fedora' 'fallback de récupération'
-    cc_option 5 'Collecter panne de boot'
-    cc_option 0 'Retour'
-    read -r -p 'Choix : ' choice
-    case "$choice" in
-      1) cc_interactive_exec 'INVENTAIRE KERNEL' cc_show_kernel_inventory ;;
-      2) cc_interactive_exec 'KERNEL DOCTOR' "$REPO_ROOT/diagnostics/kernel-doctor" ;;
-      3) cc_interactive_exec 'RECHERCHE MISES À JOUR KERNEL' "$REPO_ROOT/scripts/maintenance/update-system.sh" --check ;;
-      4)
-        if cc_confirm 'Basculer les paquets vers le noyau Fedora fallback ?'; then
-          cc_interactive_exec 'ROLLBACK KERNEL FEDORA' "$REPO_ROOT/scripts/kernel/rollback-to-fedora.sh"
-        fi
-        ;;
-      5) cc_interactive_exec 'COLLECTE PANNE DE BOOT' "$REPO_ROOT/scripts/collect-boot-failure.sh" ;;
-      0) return 0 ;;
-      *) printf 'Choix invalide.\n'; sleep 1 ;;
-    esac
-  done
-}
-
 cc_performance_menu() {
   local choice=''
   local frametime_log=''
@@ -605,6 +610,95 @@ cc_cert_menu() {
         ;;
       4) cc_interactive_exec 'BASELINE STATUS' "$REPO_ROOT/diagnostics/baseline-doctor" status ;;
       5) cc_interactive_exec 'CERTIFICATION BASELINE' "$REPO_ROOT/diagnostics/baseline-doctor" certify ;;
+      0) return 0 ;;
+      *) printf 'Choix invalide.\n'; sleep 1 ;;
+    esac
+  done
+}
+
+cc_validation_export_interactive() {
+  local destination=''
+  read -r -p 'Dossier sur le support externe : ' destination
+  if [[ -z "$destination" ]]; then
+    printf 'Dossier obligatoire.\n'
+    cc_pause
+    return 0
+  fi
+  cc_interactive_exec 'EXPORT DE LA PREUVE LIVE' "$REPO_ROOT/scripts/validation/export-proof.sh" 2 "$destination"
+}
+
+cc_validation_import_interactive() {
+  local proof=''
+  read -r -p 'Fichier de preuve Live (.json) : ' proof
+  if [[ -z "$proof" ]]; then
+    printf 'Fichier obligatoire.\n'
+    cc_pause
+    return 0
+  fi
+  cc_interactive_exec 'IMPORT DE LA PREUVE LIVE' "$REPO_ROOT/scripts/validation/import-proof.sh" "$proof"
+}
+
+# Same routes as ./control.sh validate, in the order of the installation path:
+# Live USB (Gate 2), then the installed PC (Gate 3). Final certification stays
+# in the Certification menu.
+cc_validation_menu() {
+  local choice=''
+  local gate3="$REPO_ROOT/scripts/validation/gate3-baremetal.sh"
+  while true; do
+    cc_clear
+    cc_header
+    cc_section '11 — VALIDATION LIVE & GATE 3'
+    cc_option 1 'État de la validation' 'preuves Live et Gate 3'
+    cc_option 2 'Plan Live USB' 'Gate 2, sans rien exécuter'
+    cc_option 3 'Contrôle Live USB' 'Gate 2, depuis la clé Live'
+    cc_option 4 'Exporter la preuve Live' 'vers un support externe'
+    cc_option 5 'Importer la preuve Live' "après l'installation"
+    cc_option 6 'État Gate 3' 'PC installé'
+    cc_option 7 'Essais physiques' 'état des preuves'
+    cc_option 8 'Essai GPU Vulkan' '15 min minimum'
+    cc_option 9 'Essai réseau filaire'
+    cc_option 10 'Essai Wi-Fi'
+    cc_option 11 'Essai audio'
+    cc_option 12 'Essai affichage' 'capacités EDID / VRR / HDR'
+    cc_option 0 'Retour'
+    read -r -p 'Choix : ' choice
+    case "$choice" in
+      1) cc_interactive_view 'ÉTAT DE LA VALIDATION' "$REPO_ROOT/scripts/validation/status.sh" ;;
+      2) cc_interactive_view 'PLAN LIVE USB' "$REPO_ROOT/scripts/validation/live-usb.sh" plan ;;
+      3)
+        if cc_confirm 'Lancer le contrôle Live USB (observations et questions) ?'; then
+          cc_interactive_exec 'CONTRÔLE LIVE USB' "$REPO_ROOT/scripts/validation/live-usb.sh" run
+        fi
+        ;;
+      4) cc_validation_export_interactive ;;
+      5) cc_validation_import_interactive ;;
+      6) cc_interactive_exec 'GATE 3 — ÉTAT' "$gate3" status ;;
+      7) cc_interactive_exec 'GATE 3 — ESSAIS PHYSIQUES' "$gate3" physical-status ;;
+      8)
+        if cc_confirm "Lancer l'essai GPU Vulkan (15 minutes minimum) ?"; then
+          cc_interactive_exec 'GATE 3 — ESSAI GPU' "$gate3" gpu-soak
+        fi
+        ;;
+      9)
+        if cc_confirm "Lancer l'essai du réseau filaire ?"; then
+          cc_interactive_exec 'GATE 3 — RÉSEAU FILAIRE' "$gate3" network-lan
+        fi
+        ;;
+      10)
+        if cc_confirm "Lancer l'essai Wi-Fi ?"; then
+          cc_interactive_exec 'GATE 3 — WI-FI' "$gate3" network-wifi
+        fi
+        ;;
+      11)
+        if cc_confirm "Lancer l'essai audio ?"; then
+          cc_interactive_exec 'GATE 3 — AUDIO' "$gate3" audio-cert
+        fi
+        ;;
+      12)
+        if cc_confirm "Lancer l'essai d'affichage ?"; then
+          cc_interactive_exec 'GATE 3 — AFFICHAGE' "$gate3" display-cert
+        fi
+        ;;
       0) return 0 ;;
       *) printf 'Choix invalide.\n'; sleep 1 ;;
     esac

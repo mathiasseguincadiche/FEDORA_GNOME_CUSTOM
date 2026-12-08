@@ -4,9 +4,22 @@ set -Eeuo pipefail
 # Extensions : Dash to Dock et AppIndicator depuis les RPM Fedora ; Desktop Icons NG et Show Desktop depuis les artefacts relus GNOME, aux versions épinglées.
 # Contrat de module : precheck, plan, apply, postcheck (docs/ARCHITECTURE.md, section « Contrat d'exécution »).
 
+# Dash to Dock and AppIndicator are installed at the exact reviewed RPM build
+# (profiles/fedora45/gnome-rpms.json). Fedora removes an update from its
+# mirrors once a newer build is published: prove, read-only, that both builds
+# are still available, so the dry-run fails instead of APPLY at this module.
+gnome_extensions_rpm_pins_available() {
+  bash "$REPO_ROOT/scripts/gnome/install-fedora45-rpm-extensions.sh" --stable-check
+}
+
 gnome_extensions_precheck() {
   is_true "${ENABLE_GNOME_EXTENSIONS:-false}" || return 0
   command_exists dnf || return "$EXIT_PRECHECK_FAILED"
+
+  if [[ "${HOST_RELEASE:-45}" == 45 ]] && ! gnome_extensions_rpm_pins_available; then
+    log_error GNOME 'The reviewed Fedora RPM builds of Dash to Dock or AppIndicator (profiles/fedora45/gnome-rpms.json) are not available in fedora/updates, or the repositories cannot be read. Review the pins before APPLY.'
+    return "$EXIT_PRECHECK_FAILED"
+  fi
 
   if is_true "${ENABLE_DASH_TO_DOCK:-false}"; then
     [[ "${DASH_TO_DOCK_PACKAGE:-}" == "gnome-shell-extension-dash-to-dock" ]] || return "$EXIT_PRECHECK_FAILED"

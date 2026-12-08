@@ -121,7 +121,7 @@ kernel_lifecycle_release_is_stable() {
 }
 
 kernel_lifecycle_version_at_least() {
-  local release="$1" version minimum="${KERNEL_MIN_VERSION:-7.2.9}" first
+  local release="$1" version minimum="${KERNEL_MIN_VERSION:-7.3.8}" first
   version="${release%%-*}"
   [[ "$version" =~ ^[0-9]+([.][0-9]+){1,3}$ && "$minimum" =~ ^[0-9]+([.][0-9]+){1,3}$ ]] || return 1
   first="$(printf '%s\n%s\n' "$minimum" "$version" | sort -V | head -n1)"

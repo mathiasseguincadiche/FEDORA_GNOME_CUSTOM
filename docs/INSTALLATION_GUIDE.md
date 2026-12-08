@@ -1,7 +1,7 @@
 # Guide d'installation neuve — Fedora 45 Workstation / GNOME 51
 
 > Mise à jour : 2026-12-08 · Responsable : @mathiasseguincadiche
-> Dernière vérification : 2026-12-08 — audit de finalisation : sondage du RPM noyau au dry-run et à la Gate APPLY, extensions GNOME activées à la connexion suivante — matériel : non vérifié
+> Dernière vérification : 2026-12-08 — audit de finalisation : sondage du RPM noyau et des RPM d'extensions épinglés au dry-run et à la Gate APPLY, extensions GNOME activées à la connexion suivante — matériel : non vérifié
 
 Installer une workstation ne se résume pas à lancer un script. Avant chaque modification, ce projet demande de **vérifier le point de départ**, **prévoir un retour arrière** et **conserver une preuve du résultat**.
 
@@ -304,6 +304,8 @@ Le dry-run exécute precheck, plan, apply et postcheck avec toutes les mutations
 
 Il vérifie aussi, en lecture seule, que le RPM du dernier Linux stable publié sur kernel.org est déjà disponible dans le COPR Kernel Vanilla. Après une nouvelle version stable, ce paquet arrive en général dans la journée : tant qu'il manque, le dry-run échoue sur `system.kernel` sans rien modifier. Attendre puis relancer le dry-run.
 
+De la même façon, il vérifie que les versions exactes de Dash to Dock et AppIndicator choisies par le projet sont toujours disponibles dans les dépôts Fedora. Si Fedora les a remplacées par une version plus récente, le dry-run échoue sur `gnome.extensions` sans rien modifier : le verrou `profiles/fedora45/gnome-rpms.json` doit alors être mis à jour dans le dépôt avant de continuer.
+
 **Réussite :** le dry-run se termine sans module en échec. Toute modification ultérieure du commit, de `config/local.conf` ou du matériel impose de le relancer, puis de refaire la sauvegarde.
 
 ## 7. Créer la sauvegarde pré-APPLY
@@ -349,6 +351,7 @@ L'APPLY vérifie toutes les préconditions, puis demande de taper exactement `AP
 - une sauvegarde pré-APPLY absente ou inaccessible ;
 - Secure Boot actif ou indéterminé ;
 - un Linux stable plus récent publié sur kernel.org depuis le dry-run, dont le RPM n'est pas encore disponible (vérification en lecture seule, rien n'est modifié : réessayer plus tard).
+- une version épinglée de Dash to Dock ou d'AppIndicator retirée des dépôts Fedora depuis le dry-run (vérification en lecture seule, rien n'est modifié).
 
 Parmi les modules appliqués :
 

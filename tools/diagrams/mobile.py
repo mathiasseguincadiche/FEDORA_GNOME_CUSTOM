@@ -117,7 +117,7 @@ def mobile_counterpart(source):
         borg = b.card("borg")
         b.link("section1", borg)
         b.begin("02 · CONTRÔLER ET RESTAURER")
-        checks = b.card("c1")
+        b.card("c1")  # Checks: entry of the section, reached by its border.
         stage = b.card("c2")
         copy = b.card("c3")
         # End at the new section's border: an arrow across its title would
@@ -136,7 +136,7 @@ def mobile_counterpart(source):
             b.card(f"j{i}")
         b.end()
         b.begin("02 · CONTRATS ET CONTEXTES")
-        contracts = b.card("contracts")
+        b.card("contracts")  # Reached through the section link below.
         b.card("other")  # Independent gate; not an outcome of contracts.
         b.link("section1", "section2")
         b.end()

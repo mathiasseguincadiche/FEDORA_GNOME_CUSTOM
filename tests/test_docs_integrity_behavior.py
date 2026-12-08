@@ -5,7 +5,6 @@ Each case changes one thing (a Mermaid block, a metadata block, a diagram file) 
 checks that the integrity test accepts or rejects it, with the expected message.
 """
 from pathlib import Path
-import re
 import shutil
 import subprocess
 import sys
