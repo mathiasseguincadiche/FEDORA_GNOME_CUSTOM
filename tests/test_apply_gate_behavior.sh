@@ -35,6 +35,7 @@ validation_require_imported_gate() { [[ "$1" == 2 && "${T_LIVE_PROOF:-true}" == 
 apply_gate_require_baseline() { [[ "${T_BASELINE:-true}" == true ]]; }
 apply_gate_require_backup() { [[ "${T_BACKUP:-true}" == true ]]; }
 apply_gate_require_kernel_target() { [[ "${T_KERNEL:-true}" == true ]]; }
+apply_gate_require_extension_rpms() { [[ "${T_EXT_RPMS:-true}" == true ]]; }
 REAL_APPLY_FEATURE_ENABLED="${T_FEATURE:-true}"
 REAL_MACHINE_APPROVED="${T_APPROVED:-true}"
 APPLY_CONFIRMATION="${T_PHRASE-APPLY FEDORA 45 WORKSTATION}"
@@ -71,6 +72,7 @@ if grep -Fq 'Type exactly' <<<"$out"; then fail 'missing Gate 2 reached confirma
 expect_block 'hardware baseline certification missing' T_BASELINE=false
 expect_block 'pre-APPLY Borg archive is missing' T_BACKUP=false
 expect_block 'kernel.org stable RPM is not published yet' T_KERNEL=false
+expect_block 'APPLY would stop at the GNOME extensions step' T_EXT_RPMS=false
 
 # 2. The real dry-run proof is bound to commit, configuration and hardware.
 expect_block 'dry-run proof is missing/stale' T_COMMIT=2222222222222222222222222222222222222222
@@ -114,5 +116,26 @@ git -C "$tmp/checkout" add tracked && git -C "$tmp/checkout" -c user.name=t -c u
 clean_git "$tmp/checkout" || fail 'a clean checkout failed the clean-tree check'
 printf 'y\n' >> "$tmp/checkout/tracked"
 if clean_git "$tmp/checkout"; then fail 'a modified checkout passed the clean-tree check'; fi
+
+# 8. The real extension pin check: read-only, and only for the Fedora 45 RPM path.
+mkdir -p "$tmp/bin"
+cat > "$tmp/bin/dnf5" <<'SH'
+#!/usr/bin/env bash
+printf '%s\n' "$*" >> "$T_DNF5_LOG"
+printf '%s\n' ${T_PUBLISHED-gnome-shell-extension-dash-to-dock-110-1.fc45 gnome-shell-extension-appindicator-66-1.fc45}
+SH
+chmod +x "$tmp/bin/dnf5"
+pins() { (REPO_ROOT="$ROOT"; PATH="$tmp/bin:$PATH"; T_DNF5_LOG="$tmp/dnf5.log"; export T_DNF5_LOG T_PUBLISHED
+  is_true() { [[ "${1,,}" == true ]]; }; source "$ROOT/lib/apply_gate.sh"; apply_gate_require_extension_rpms) 2>/dev/null; }
+pin_profile="$(python3 "$ROOT/scripts/gnome/fedora45-rpm-extensions.py" --specs | paste -sd' ')"
+ENABLE_GNOME_EXTENSIONS=true HOST_RELEASE=45 T_PUBLISHED="$pin_profile" pins || fail 'published reviewed pins refused by the gate'
+if ENABLE_GNOME_EXTENSIONS=true HOST_RELEASE=45 T_PUBLISHED='gnome-shell-extension-appindicator-66-1.fc45' pins; then
+  fail 'gate accepted a reviewed Dash to Dock build that is no longer published'
+fi
+grep -q install "$tmp/dnf5.log" && fail 'the gate pin check installed packages'
+: > "$tmp/dnf5.log"
+ENABLE_GNOME_EXTENSIONS=false HOST_RELEASE=45 T_PUBLISHED='' pins || fail 'disabled extensions still checked at the gate'
+ENABLE_GNOME_EXTENSIONS=true HOST_RELEASE=44 T_PUBLISHED='' pins || fail 'Fedora 44 checked the Fedora 45 pins at the gate'
+[[ ! -s "$tmp/dnf5.log" ]] || fail 'pin check ran without the Fedora 45 extension path'
 
 echo 'apply gate behavior: PASS'

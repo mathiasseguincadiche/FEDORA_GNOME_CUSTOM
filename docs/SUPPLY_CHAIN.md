@@ -1,7 +1,7 @@
 # Chaîne d'approvisionnement et provenance
 
 > Mise à jour : 2026-12-08 · Responsable : @mathiasseguincadiche
-> Dernière vérification : 2026-12-08 — sources de provenance et politique Flatpak relues contre `installer/fedora45-media.lock`, les verrous, les moteurs d'installation, `modules/system/04_package_sources.sh` et `modules/desktop/27_lifecycle.sh` — matériel : non vérifié
+> Dernière vérification : 2026-12-08 — sources de provenance et politique Flatpak relues contre `installer/fedora45-media.lock`, les verrous, les moteurs d'installation, `modules/system/04_package_sources.sh`, `modules/gnome/24_gnome_extensions.sh` et `modules/desktop/27_lifecycle.sh` — matériel : non vérifié
 
 Cette page dit d'où vient chaque logiciel installé et comment le projet vérifie qu'il n'a pas été altéré. La liste complète des paquets est dans l'[inventaire logiciel](SOFTWARE_INVENTORY.md).
 
@@ -26,7 +26,7 @@ Le noyau vient du COPR `@kernel-vanilla/stable` (`config/kernel.conf`). Seule la
 
 ## Extensions GNOME
 
-Dash to Dock et AppIndicator viennent des dépôts Fedora, aux versions exactes de `profiles/fedora45/gnome-rpms.json`. Les quatre autres sont téléchargées et verrouillées par version et SHA-256 dans `config/gnome-extensions.lock`, identique à `profiles/fedora45/gnome-extensions.lock` :
+Dash to Dock et AppIndicator viennent des dépôts Fedora, aux versions exactes de `profiles/fedora45/gnome-rpms.json`. Fedora retire une mise à jour de ses miroirs quand une version plus récente est publiée : le dry-run (module `gnome.extensions`) et la Gate APPLY vérifient donc, en lecture seule et sans `updates-testing`, que ces deux versions sont toujours disponibles. Sinon, ils s'arrêtent avant toute modification et demandent de revoir le verrou ; la CI fait la même vérification chaque semaine. Les quatre autres sont téléchargées et verrouillées par version et SHA-256 dans `config/gnome-extensions.lock`, identique à `profiles/fedora45/gnome-extensions.lock` :
 
 | Extension | Source | SHA-256 |
 |---|---|---|

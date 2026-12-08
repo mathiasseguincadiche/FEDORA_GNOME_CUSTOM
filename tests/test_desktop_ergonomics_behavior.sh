@@ -49,6 +49,10 @@ fake rpm 'for missing in ${T_MISSING:-}; do [[ "$2" != "$missing" ]] || exit 1; 
 fake flatpak 'printf "flatpak %s\n" "$*" >> "$T_LOG"'
 fake systemctl 'exit 0'
 fake dnf ':'
+# Read-only repoquery of the pinned extension RPMs: prints the published builds.
+fake dnf5 'printf "%s\n" "$*" > "$T_TMP/dnf5-args"
+[[ "${T_DNF5_RC:-0}" == 0 ]] || exit "$T_DNF5_RC"
+printf "%s\n" ${T_PUBLISHED-gnome-shell-extension-dash-to-dock-110-1.fc45 gnome-shell-extension-appindicator-66-1.fc45}'
 export PATH="$tmp/bin:$PATH"
 
 cd "$fixture"
@@ -74,6 +78,26 @@ for override in DING_DESKTOP_DIR_NAME=Desktop DING_SHOW_TRASH=false DING_SHOW_HO
 done
 (ENABLE_DESKTOP_ICONS_NG=false DING_SHOW_HOME=true ENABLE_SHOW_DESKTOP_PLUS=false SHOW_DESKTOP_PLUS_HOTKEY=x; gnome_extensions_precheck) \
   || fail 'disabled DING/Show Desktop values still checked'
+
+# The dry-run proves, read-only and without updates-testing, that the reviewed
+# Dash to Dock and AppIndicator builds are still published.
+pin_query="$(cat "$tmp/dnf5-args")"
+[[ "$pin_query" == *'--enablerepo=fedora --enablerepo=updates'* && "$pin_query" == *repoquery* && "$pin_query" != *testing* && "$pin_query" != *install* ]] ||
+  fail "pinned RPM check is not a read-only stable repoquery: $pin_query"
+pin_refused() { # pin_refused WHY VAR=value... : the precheck must refuse
+  local why="$1" rc=0; shift
+  (export "$@"; gnome_extensions_precheck) 2>"$tmp/pin-err" || rc=$?
+  [[ "$rc" == "$EXIT_PRECHECK_FAILED" ]] || fail "extension precheck accepted $why (rc=$rc)"
+}
+pin_refused 'a removed Dash to Dock build' T_PUBLISHED='gnome-shell-extension-dash-to-dock-111-1.fc45 gnome-shell-extension-appindicator-66-1.fc45'
+grep -Fq 'no longer published in fedora/updates: gnome-shell-extension-dash-to-dock-110-1.fc45' "$tmp/pin-err" || fail 'missing pin not named'
+pin_refused 'a removed AppIndicator build' T_PUBLISHED='gnome-shell-extension-dash-to-dock-110-1.fc45'
+pin_refused 'an empty repoquery' T_PUBLISHED=
+pin_refused 'unreadable repositories' T_DNF5_RC=1
+rm -f "$tmp/dnf5-args"
+(HOST_RELEASE=44; gnome_extensions_precheck) || fail 'Fedora 44 extension precheck failed'
+[[ ! -e "$tmp/dnf5-args" ]] || fail 'Fedora 44 checked the Fedora 45 RPM pins'
+(export ENABLE_GNOME_EXTENSIONS=false T_DNF5_RC=1; gnome_extensions_precheck) || fail 'disabled extensions still checked the RPM pins'
 
 # Preflight changes nothing.
 DRY_RUN=true gnome_extensions_apply || fail 'preflight extension apply failed'
