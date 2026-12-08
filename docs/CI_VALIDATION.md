@@ -1,7 +1,7 @@
 # CI et validation
 
-> Mise à jour : 2026-11-25 · Responsable : @mathiasseguincadiche
-> Dernière vérification : 2026-11-25 — déclencheurs release, dépendances CI et contrôle exact main relus — matériel : non vérifié
+> Mise à jour : 2026-12-08 · Responsable : @mathiasseguincadiche
+> Dernière vérification : 2026-12-08 — déclencheurs release, dépendances CI et contrôle exact main relus ; laboratoire Fedora 44 retiré — matériel : non vérifié
 
 La CI de GitHub vérifie le logiciel : contrats statiques, paquets Fedora 45 réels, sessions GNOME 51 et VM Rocky dans des machines jetables. Elle ne touche jamais le PC et ne le certifie pas : seule la [Gate 3](QUALIFICATION.md) le fait.
 
@@ -150,7 +150,6 @@ Ces workflows ne sont pas des contextes obligatoires. Un échec reste à corrige
 | `weekly-log-retention.yml` | push, PR | purge prudente des journaux (`scripts/maintenance/weekly-log-cleanup.py`) |
 | `security-scanning.yml` | push, PR, hebdomadaire | CodeQL pour Python, Gitleaks sur chaque commit de la PR |
 | `release.yml` | push sur `main` modifiant le manifeste de release | publication de la préversion, seulement si les huit workflows requis sont verts sur ce commit |
-| `fedora44-legacy-lab.yml` | manuel | laboratoire Fedora 44 historique |
 
 ## Fournisseurs externes
 
