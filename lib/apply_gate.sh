@@ -106,7 +106,6 @@ apply_gate_require_kernel_target() {
 # builds may have left the mirrors since the dry-run.
 apply_gate_require_extension_rpms() {
   is_true "${ENABLE_GNOME_EXTENSIONS:-false}" || return 0
-  [[ "${HOST_RELEASE:-45}" == 45 ]] || return 0
   bash "$REPO_ROOT/scripts/gnome/install-fedora45-rpm-extensions.sh" --stable-check >/dev/null
 }
 
@@ -116,7 +115,7 @@ apply_gate_open() {
     return "$EXIT_SECURITY_BLOCK"
   }
   fedora_require_install_target || {
-    ui_error 'Production APPLY requires running Fedora 45 with HOST_RELEASE=45 and a promoted, authenticated Fedora 45 profile; Fedora 44 and pending Fedora 45 are blocked.'
+    ui_error 'Production APPLY requires running Fedora 45 with HOST_RELEASE=45 and a promoted, authenticated Fedora 45 profile; any other release is blocked.'
     return "$EXIT_SECURITY_BLOCK"
   }
   is_true "${REAL_APPLY_FEATURE_ENABLED:-false}" || { ui_error 'REAL APPLY feature disabled'; return "$EXIT_SECURITY_BLOCK"; }

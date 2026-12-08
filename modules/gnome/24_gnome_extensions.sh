@@ -16,7 +16,7 @@ gnome_extensions_precheck() {
   is_true "${ENABLE_GNOME_EXTENSIONS:-false}" || return 0
   command_exists dnf || return "$EXIT_PRECHECK_FAILED"
 
-  if [[ "${HOST_RELEASE:-45}" == 45 ]] && ! gnome_extensions_rpm_pins_available; then
+  if ! gnome_extensions_rpm_pins_available; then
     log_error GNOME 'The reviewed Fedora RPM builds of Dash to Dock or AppIndicator (profiles/fedora45/gnome-rpms.json) are not available in fedora/updates, or the repositories cannot be read. Review the pins before APPLY.'
     return "$EXIT_PRECHECK_FAILED"
   fi
@@ -158,18 +158,14 @@ gnome_show_desktop_plus_settings_apply() {
   run_mutating GNOME gsettings --schemadir "$schema_dir" set "$schema" show-hidden-count "${SHOW_DESKTOP_PLUS_SHOW_HIDDEN_COUNT:-false}" || return "$EXIT_APPLY_FAILED"
 }
 
-# Fedora 45 must enter the reviewed RPM transaction directly: installing the
-# unversioned manifest first can load an unqualified newer extension.
+# Enter the reviewed RPM transaction directly: installing the unversioned
+# manifest first can load an unqualified newer extension.
 gnome_extensions_install_rpms() {
-  if [[ "${HOST_RELEASE:-45}" == 45 ]]; then
-    run_mutating GNOME sudo bash "$REPO_ROOT/scripts/gnome/install-fedora45-rpm-extensions.sh" || return "$EXIT_APPLY_FAILED"
-    if is_true "${ENABLE_BLUR_MY_SHELL:-false}"; then
-      run_mutating GNOME sudo dnf -y --repo=fedora --repo=updates --setopt=gpgcheck=1 install "${BLUR_MY_SHELL_PACKAGE:-gnome-shell-extension-blur-my-shell}" || return "$EXIT_APPLY_FAILED"
-      # An optional package transaction must not change the qualified versions.
-      run_mutating GNOME python3 "$REPO_ROOT/scripts/gnome/fedora45-rpm-extensions.py" --verify || return "$EXIT_APPLY_FAILED"
-    fi
-  elif is_true "${ENABLE_DASH_TO_DOCK:-false}" || is_true "${ENABLE_BLUR_MY_SHELL:-false}" || is_true "${ENABLE_APPINDICATOR:-false}"; then
-    install_manifest_packages GNOME "$REPO_ROOT/manifests/packages-gnome-extensions.txt" || return "$EXIT_APPLY_FAILED"
+  run_mutating GNOME sudo bash "$REPO_ROOT/scripts/gnome/install-fedora45-rpm-extensions.sh" || return "$EXIT_APPLY_FAILED"
+  if is_true "${ENABLE_BLUR_MY_SHELL:-false}"; then
+    run_mutating GNOME sudo dnf -y --repo=fedora --repo=updates --setopt=gpgcheck=1 install "${BLUR_MY_SHELL_PACKAGE:-gnome-shell-extension-blur-my-shell}" || return "$EXIT_APPLY_FAILED"
+    # An optional package transaction must not change the qualified versions.
+    run_mutating GNOME python3 "$REPO_ROOT/scripts/gnome/fedora45-rpm-extensions.py" --verify || return "$EXIT_APPLY_FAILED"
   fi
 }
 

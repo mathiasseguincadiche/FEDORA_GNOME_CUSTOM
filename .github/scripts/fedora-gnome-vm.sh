@@ -9,7 +9,7 @@ ROOT="$GITHUB_WORKSPACE"
 bash -n "$ROOT/.github/scripts/fedora-gnome-guest.sh"
 LAB_RELEASE="${FGC_LAB_RELEASE:-45}"
 LAB_EXTENSION_MODE="${FGC_LAB_EXTENSION_MODE:-curated}"
-case "$LAB_RELEASE:$LAB_EXTENSION_MODE" in 44:curated|45:native|45:curated) ;; *) echo 'Unsupported lab profile' >&2; exit 50;; esac
+case "$LAB_RELEASE:$LAB_EXTENSION_MODE" in 45:native|45:curated) ;; *) echo 'Unsupported lab profile' >&2; exit 50;; esac
 
 LAB="$ROOT/.fedora-gnome-lab"
 [[ ! -e "$LAB" ]] || { echo 'Refusing to reuse an existing lab directory.' >&2; exit 50; }
@@ -18,14 +18,9 @@ REPORT="$LAB/report.json"
 REPORTER="$ROOT/.github/scripts/fedora-lab-report.py"
 COMMIT="$(git -C "$ROOT" rev-parse HEAD)"
 python3 "$REPORTER" "$REPORT" init "$COMMIT" "$LAB_RELEASE:$LAB_EXTENSION_MODE"
-# shellcheck source=.github/fedora44-cloud.lock
-if [[ "$LAB_RELEASE" == 44 ]]; then
-  source "$ROOT/.github/fedora44-cloud.lock"
-else
-  # Created only from the verified, independently pinned signed Cloud CHECKSUM.
-  # shellcheck disable=SC1091
-  source "$ROOT/.fedora45-preview/fedora45-cloud.lock"
-fi
+# Created only from the verified, independently pinned signed Cloud CHECKSUM.
+# shellcheck disable=SC1091
+source "$ROOT/.fedora45-preview/fedora45-cloud.lock"
 # shellcheck source=lib/backup_runtime.sh
 source "$ROOT/lib/backup_runtime.sh"
 SSH_KEY="$LAB/id_ed25519"
@@ -115,8 +110,6 @@ if [[ "$LAB_RELEASE:$LAB_EXTENSION_MODE" == 45:curated ]]; then
   # native GNOME 51 preview must remain independent from curated ZIPs.
   python3 "$ROOT/.github/scripts/fedora45-ci-validate-candidate.py" "$ROOT"
   source "$ROOT/profiles/fedora45/gnome-extensions.lock"
-elif [[ "$LAB_RELEASE" == 44 ]]; then
-  source "$ROOT/profiles/fedora44/gnome-extensions.lock"
 fi
 download_reviewed_extension() {
   local label="$1" url="$2" destination="$3" fallback_url="${4:-}" rc
@@ -154,7 +147,7 @@ for prefix in DING SHOW_DESKTOP_PLUS RESOURCE_MONITOR TILING_ASSISTANT; do
   fallback_url=''
   # Official GitHub release asset ID is tied to the reviewed Fedora 45 lock.
   # Never use it for another Tiling Assistant version or a different SHA-256.
-  if [[ "$LAB_RELEASE" == 45 && "$prefix" == TILING_ASSISTANT &&
+  if [[ "$prefix" == TILING_ASSISTANT &&
         "${!sha_key}" == 961da0c6b8e5960770e68a06d71205765870435dbe8fe0ccc1ec50d4cc78265a ]]; then
     fallback_url='https://api.github.com/repos/ubuntu/Tiling-Assistant/releases/assets/622961643'
   fi
@@ -261,22 +254,20 @@ provision() {
   guest "printf '%s\n' '$COMMIT' | sudo tee /opt/fgc-lab/repo/CI_COMMIT >/dev/null"
   scp "${SCP_OPTS[@]}" extensions.tar.gz lab@127.0.0.1:/tmp/
   guest 'sudo tar -C /opt/fgc-lab -xzf /tmp/extensions.tar.gz && sudo chown -R lab:lab /opt/fgc-lab/extensions'
-  if [[ "$LAB_RELEASE" == 45 ]]; then
-    guest_action prepare-base
-    local maintenance_boot maintenance_after
-    maintenance_boot="$(boot_id)"
-    guest 'sudo journalctl --no-pager -b' > "$LAB/evidence/$PHASE-maintenance-journal.log"
-    # No graphical session exists yet. Observe a normal QMP reboot, then prove
-    # both a new boot identity and the updated Fedora kernel in install().
-    # A delayed, detached reboot lets sshd close this command cleanly first;
-    # its fatal connection-reset journal was otherwise caught by previous-health.
-    python3 "$ROOT/.github/scripts/fedora-qmp-reboot.py" "$LAB/qmp.sock" \
-      ssh "${SSH_OPTS[@]}" lab@127.0.0.1 'sudo systemd-run --on-active=5s --unit=fgc-lab-reboot /usr/bin/systemctl reboot'
-    wait_ssh
-    maintenance_after="$(boot_id)"
-    [[ -n "$maintenance_after" && "$maintenance_after" != "$maintenance_boot" ]]
-    printf 'PASS: base maintenance reboot %s -> %s\n' "$maintenance_boot" "$maintenance_after"
-  fi
+  guest_action prepare-base
+  local maintenance_boot maintenance_after
+  maintenance_boot="$(boot_id)"
+  guest 'sudo journalctl --no-pager -b' > "$LAB/evidence/$PHASE-maintenance-journal.log"
+  # No graphical session exists yet. Observe a normal QMP reboot, then prove
+  # both a new boot identity and the updated Fedora kernel in install().
+  # A delayed, detached reboot lets sshd close this command cleanly first;
+  # its fatal connection-reset journal was otherwise caught by previous-health.
+  python3 "$ROOT/.github/scripts/fedora-qmp-reboot.py" "$LAB/qmp.sock" \
+    ssh "${SSH_OPTS[@]}" lab@127.0.0.1 'sudo systemd-run --on-active=5s --unit=fgc-lab-reboot /usr/bin/systemctl reboot'
+  wait_ssh
+  maintenance_after="$(boot_id)"
+  [[ -n "$maintenance_after" && "$maintenance_after" != "$maintenance_boot" ]]
+  printf 'PASS: base maintenance reboot %s -> %s\n' "$maintenance_boot" "$maintenance_after"
   guest_action install
   wait_session
 }

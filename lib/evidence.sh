@@ -36,7 +36,6 @@ effective_config_payload() {
       find "$REPO_ROOT/profiles" -type f \
         \( -name '*.json' -o -name '*.lock' -o -name '*.txt' \) -print 2>/dev/null || true
       [[ ! -r "$REPO_ROOT/installer/fedora45-media.lock" ]] || printf '%s\n' "$REPO_ROOT/installer/fedora45-media.lock"
-      [[ -r "$REPO_ROOT/installer/fedora44-media.lock" ]] && printf '%s\n' "$REPO_ROOT/installer/fedora44-media.lock"
     } | sort -u
   )
 }

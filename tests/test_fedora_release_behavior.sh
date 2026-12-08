@@ -10,10 +10,11 @@ source "$ROOT/lib/fedora_release.sh"
 [[ "$(fedora_install_target_release)" == 45 ]] || { echo "wrong production target" >&2; exit 1; }
 FEDORA_OS_RELEASE_FILE="$tmp/os-release"
 printf 'ID=fedora\nVERSION_ID="44"\n' > "$FEDORA_OS_RELEASE_FILE"
+# Fedora 44 is removed (ADR 0023): no helper selects or accepts it any more.
 HOST_RELEASE=44
-fedora_require_selected
+if fedora_require_selected; then echo 'Fedora 44 still selectable' >&2; exit 1; fi
 if fedora_require_install_target; then echo 'Fedora 44 accepted as production target' >&2; exit 1; fi
-fedora_shell_matches 'GNOME Shell 50.4'
+if fedora_shell_matches 'GNOME Shell 50.4'; then echo 'GNOME 50 still matched' >&2; exit 1; fi
 if fedora_shell_matches 'GNOME Shell 51.0'; then exit 1; fi
 HOST_RELEASE=45
 if fedora_require_selected; then echo 'pending Fedora 45 accepted' >&2; exit 1; fi
@@ -31,7 +32,6 @@ packages.write_bytes((root/"profiles/fedora45/packages-nautilus.txt").read_bytes
 (work/"manifests/packages-nautilus.txt").write_bytes(packages.read_bytes())
 canonical=(root/"config/gnome-extensions.lock").read_text()
 (work/"config/gnome-extensions.lock").write_text(canonical)
-(work/"installer/fedora44-media.lock").write_bytes((root/"installer/fedora44-media.lock").read_bytes())
 extensions=work/"profiles/fedora45/gnome-extensions.lock"
 reviewed=(root/"profiles/fedora45/gnome-extensions.lock").read_text()
 extensions.write_text(reviewed)
@@ -61,8 +61,7 @@ media.write_text(media.read_text().replace("RELEASE_STATUS=beta","RELEASE_STATUS
 extensions.write_text(extensions.read_text().replace('DING_SHELL_VERSION="51"','DING_SHELL_VERSION="50"'));seal();rejected()
 extensions.write_text(reviewed);seal()
 # A historical identity is refused until its complete GNOME 51 artifact is reviewed.
-original=(root/"profiles/fedora44/gnome-extensions.lock").read_text().replace('_SHELL_VERSION="50"','_SHELL_VERSION="51"')
-extensions.write_text(original);seal();rejected()
+extensions.write_text(reviewed.replace("gtk4-ding@smedius.gitlab.com","ding@rastersoft.com"));seal();rejected()
 extensions.write_text(reviewed.replace("gtk4-ding@smedius.gitlab.com","evil@example.com"));seal();rejected()
 extensions.write_text(reviewed.replace('DING_SCHEMA="org.gnome.shell.extensions.gtk4-ding"','DING_SCHEMA="org.gnome.shell.extensions.ding"'));seal();rejected()
 extensions.write_text(reviewed);seal()

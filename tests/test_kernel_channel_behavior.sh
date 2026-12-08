@@ -14,13 +14,13 @@ if [[ "$*" == *'repo list'* ]]; then
   printf 'repo id repo name\nfedora Fedora\ncopr:copr.fedorainfracloud.org:group_kernel-vanilla:stable Stable\ncopr:copr.fedorainfracloud.org:group_kernel-vanilla:stable-rc RC\n'
 elif [[ "$*" == *repoquery* ]]; then
   [[ "$*" == *fgc-probe-kernel-vanilla-fedora* ]] && exit 1   # missing chroot must not hide the other repo
-  [[ "$*" == *'--repofrompath='*'@kernel-vanilla/stable/fedora-44-x86_64/'* || "$*" != *repofrompath* ]] || exit 1
-  printf '%s\n' "${FAKE_CANDIDATE:-7.2.9-200.vanilla.fc44.x86_64}"
+  [[ "$*" == *'--repofrompath='*'@kernel-vanilla/stable/fedora-45-x86_64/'* || "$*" != *repofrompath* ]] || exit 1
+  printf '%s\n' "${FAKE_CANDIDATE:-7.2.9-200.vanilla.fc45.x86_64}"
 fi
 SH
 cat > "$tmp/bin/rpm" <<'SH'
 #!/usr/bin/env bash
-printf '7.2.8-200.vanilla.fc44.x86_64\n7.2.9-200.vanilla.fc44.x86_64\n'
+printf '7.2.8-200.vanilla.fc45.x86_64\n7.2.9-200.vanilla.fc45.x86_64\n'
 SH
 chmod +x "$tmp/bin/"*
 export PATH="$tmp/bin:$PATH"
@@ -42,42 +42,42 @@ KERNEL_VANILLA_COPR=@kernel-vanilla/stable
 kernel_channel_require_platform
 [[ "$(kernel_lifecycle_channel_repo_id)" == copr:copr.fedorainfracloud.org:group_kernel-vanilla:stable ]]
 [[ "$(kernel_lifecycle_expected_nevra_count)" == 5 ]]
-[[ "$(kernel_lifecycle_latest_installed)" == 7.2.9-200.vanilla.fc44.x86_64 ]]
-[[ "$(kernel_lifecycle_previous_installed)" == 7.2.8-200.vanilla.fc44.x86_64 ]]
+[[ "$(kernel_lifecycle_latest_installed)" == 7.2.9-200.vanilla.fc45.x86_64 ]]
+[[ "$(kernel_lifecycle_previous_installed)" == 7.2.8-200.vanilla.fc45.x86_64 ]]
 kernel_lifecycle_upstream_latest() { printf '7.2.9\n'; }
-[[ "$(kernel_lifecycle_resolve_latest_stable)" == 7.2.9-200.vanilla.fc44.x86_64 ]]
+[[ "$(kernel_lifecycle_resolve_latest_stable)" == 7.2.9-200.vanilla.fc45.x86_64 ]]
 # The repo can publish a numerically higher 7.3.0 (pre-release) before
 # kernel.org declares 7.3 stable. Select exact stable 7.2.9, not max-version.
-export FAKE_CANDIDATE=$'7.3.0-363.vanilla.fc44.x86_64\n7.2.9-201.vanilla.fc44.x86_64\n7.2.9-200.vanilla.fc44.x86_64'
-[[ "$(kernel_lifecycle_resolve_latest_stable)" == 7.2.9-201.vanilla.fc44.x86_64 ]]
+export FAKE_CANDIDATE=$'7.3.0-363.vanilla.fc45.x86_64\n7.2.9-201.vanilla.fc45.x86_64\n7.2.9-200.vanilla.fc45.x86_64'
+[[ "$(kernel_lifecycle_resolve_latest_stable)" == 7.2.9-201.vanilla.fc45.x86_64 ]]
 # If no exact stable RPM is available, defer and preserve fail-closed policy.
-export FAKE_CANDIDATE=7.3.0-363.vanilla.fc44.x86_64
+export FAKE_CANDIDATE=7.3.0-363.vanilla.fc45.x86_64
 kernel_rc=0
 kernel_lifecycle_resolve_latest_stable >"$tmp/deferred.out" 2>"$tmp/deferred.err" || kernel_rc=$?
 [[ "$kernel_rc" == "$EXIT_KERNEL_DEFERRED" ]]
 [[ ! -s "$tmp/deferred.out" ]]
 grep -Fq 'exact stable RPM unavailable' "$tmp/deferred.err"
 KERNEL_MIN_VERSION=7.2.2
-export FAKE_CANDIDATE=7.2.8-200.vanilla.fc44.x86_64
+export FAKE_CANDIDATE=7.2.8-200.vanilla.fc45.x86_64
 if kernel_lifecycle_resolve_latest_stable; then exit 1; fi
-export FAKE_CANDIDATE=7.3.0-0.rc6.vanilla.fc44.x86_64
+export FAKE_CANDIDATE=7.3.0-0.rc6.vanilla.fc45.x86_64
 if kernel_lifecycle_resolve_latest_stable; then exit 1; fi
 kernel_lifecycle_upstream_latest() { printf '7.3\n'; }
-export FAKE_CANDIDATE=7.3.0-200.vanilla.fc44.x86_64
+export FAKE_CANDIDATE=7.3.0-200.vanilla.fc45.x86_64
 [[ "$(kernel_lifecycle_resolve_latest_stable)" == "$FAKE_CANDIDATE" ]]
 # Read-only probe for the dry-run and the APPLY gate.
 kernel_lifecycle_upstream_latest() { printf '7.2.9\n'; }
-export FAKE_CANDIDATE=$'7.3.0-363.vanilla.fc44.x86_64\n7.2.9-200.vanilla.fc44.x86_64'
-[[ "$(kernel_lifecycle_probe_latest_stable)" == 7.2.9-200.vanilla.fc44.x86_64 ]]
+export FAKE_CANDIDATE=$'7.3.0-363.vanilla.fc45.x86_64\n7.2.9-200.vanilla.fc45.x86_64'
+[[ "$(kernel_lifecycle_probe_latest_stable)" == 7.2.9-200.vanilla.fc45.x86_64 ]]
 # First APPLY: COPR not configured yet. Public repositories are read through
 # --repofrompath; the COPR is never enabled and no install is attempted.
 export FAKE_DNF_LOG="$tmp/dnf.log"; : > "$FAKE_DNF_LOG"
-[[ "$(FAKE_NO_COPR=1 KERNEL_DNF_RELEASE=44 kernel_lifecycle_probe_latest_stable)" == 7.2.9-200.vanilla.fc44.x86_64 ]]
-grep -Fq -- '--repofrompath=fgc-probe-kernel-vanilla-stable,https://download.copr.fedorainfracloud.org/results/@kernel-vanilla/stable/fedora-44-x86_64/' "$FAKE_DNF_LOG"
+[[ "$(FAKE_NO_COPR=1 KERNEL_DNF_RELEASE=45 kernel_lifecycle_probe_latest_stable)" == 7.2.9-200.vanilla.fc45.x86_64 ]]
+grep -Fq -- '--repofrompath=fgc-probe-kernel-vanilla-stable,https://download.copr.fedorainfracloud.org/results/@kernel-vanilla/stable/fedora-45-x86_64/' "$FAKE_DNF_LOG"
 if grep -Eq 'copr enable|(^| )install( |$)|config-manager' "$FAKE_DNF_LOG"; then exit 1; fi
 # kernel.org ahead of the COPR: deferred, explicit message, nothing printed.
-export FAKE_CANDIDATE=7.2.8-200.vanilla.fc44.x86_64
-probe_rc=0; FAKE_NO_COPR=1 KERNEL_DNF_RELEASE=44 kernel_lifecycle_probe_latest_stable >"$tmp/probe.out" 2>"$tmp/probe.err" || probe_rc=$?
+export FAKE_CANDIDATE=7.2.8-200.vanilla.fc45.x86_64
+probe_rc=0; FAKE_NO_COPR=1 KERNEL_DNF_RELEASE=45 kernel_lifecycle_probe_latest_stable >"$tmp/probe.out" 2>"$tmp/probe.err" || probe_rc=$?
 [[ "$probe_rc" == "$EXIT_KERNEL_DEFERRED" && ! -s "$tmp/probe.out" ]]
 grep -Fq 'is not yet published' "$tmp/probe.err"
 # An unreadable kernel.org feed is never treated as available.

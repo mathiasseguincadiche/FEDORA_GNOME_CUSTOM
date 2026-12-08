@@ -44,10 +44,9 @@ gnome_core_apply
 gnome_core_postcheck
 
 DRY_RUN=false
-HOST_RELEASE=44
-gnome_core_apply
-[[ ! -e "$target" ]] || fail 'historical release was changed'
-HOST_RELEASE=45
+# The lifecycle helper still refuses another release on its own.
+if HOST_RELEASE=44 bash "$ROOT/scripts/gnome/configure-shell-lifecycle.sh" apply >/dev/null 2>&1; then fail 'Fedora 44 accepted by the Shell lifecycle helper'; fi
+[[ ! -e "$target" ]] || fail 'another release was changed'
 
 FGC_FIXTURE_PACKAGE_FAILURE=true
 rc=0; gnome_core_apply || rc=$?

@@ -10,7 +10,7 @@ TEMP="$(mktemp -d)"
 trap 'rm -rf -- "$TEMP"' EXIT
 STATE_FILE="$TEMP/count"
 LOG="$TEMP/output"
-export LAB_EXTENSION_MODE=curated LAB_RELEASE=44 LAB_DING_VARIANT=production
+export LAB_EXTENSION_MODE=curated LAB_RELEASE=45 LAB_DING_VARIANT=production
 export DASH_TO_DOCK_UUID='dash@test' APPINDICATOR_UUID='indicator@test'
 export DING_UUID='ding@test' SHOW_DESKTOP_PLUS_UUID='desktop@test'
 export RESOURCE_MONITOR_UUID='vitals@test' TILING_ASSISTANT_UUID='tiling@test'
@@ -18,7 +18,16 @@ export RESOURCE_MONITOR_UUID='vitals@test' TILING_ASSISTANT_UUID='tiling@test'
 check_extension_settings() { :; }
 sleep() { :; } # Remove 2-second waits in the isolated negative fixture.
 
+# Fedora 45 tail of check_extensions: DING settings, Desktop folder, runtime audit.
+export LAB_HOME="$TEMP/home" DING_SCHEMA=org.gnome.shell.extensions.gtk4-ding REPO="$TEMP/repo"
+require_session() { :; }
+tee() { cat > /dev/null; }
 as_user() {
+  case "${1:-}" in
+    gsettings) [[ "${6:-}" == show-trash ]] && echo true || echo false; return 0 ;;
+    xdg-user-dir) echo "$LAB_HOME/Bureau"; return 0 ;;
+    python3) echo '{}'; return 0 ;;
+  esac
   [[ "${1:-}" == timeout && "${2:-}" == --signal=TERM &&
      "${3:-}" == --kill-after=5s && "${4:-}" == 20s &&
      "${5:-}" == gnome-extensions && "${6:-}" == info ]] || return 90

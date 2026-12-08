@@ -117,7 +117,7 @@ clean_git "$tmp/checkout" || fail 'a clean checkout failed the clean-tree check'
 printf 'y\n' >> "$tmp/checkout/tracked"
 if clean_git "$tmp/checkout"; then fail 'a modified checkout passed the clean-tree check'; fi
 
-# 8. The real extension pin check: read-only, and only for the Fedora 45 RPM path.
+# 8. The real extension pin check: read-only, skipped when the extensions are disabled.
 mkdir -p "$tmp/bin"
 cat > "$tmp/bin/dnf5" <<'SH'
 #!/usr/bin/env bash
@@ -135,7 +135,6 @@ fi
 grep -q install "$tmp/dnf5.log" && fail 'the gate pin check installed packages'
 : > "$tmp/dnf5.log"
 ENABLE_GNOME_EXTENSIONS=false HOST_RELEASE=45 T_PUBLISHED='' pins || fail 'disabled extensions still checked at the gate'
-ENABLE_GNOME_EXTENSIONS=true HOST_RELEASE=44 T_PUBLISHED='' pins || fail 'Fedora 44 checked the Fedora 45 pins at the gate'
-[[ ! -s "$tmp/dnf5.log" ]] || fail 'pin check ran without the Fedora 45 extension path'
+[[ ! -s "$tmp/dnf5.log" ]] || fail 'pin check ran with the GNOME extensions disabled'
 
 echo 'apply gate behavior: PASS'

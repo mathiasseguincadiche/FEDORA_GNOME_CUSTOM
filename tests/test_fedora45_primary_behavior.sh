@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Real read-only selection, explicit legacy selection and fail-closed pending installs.
+# Real read-only selection, Fedora 44 refused everywhere, fail-closed pending installs.
 # shellcheck disable=SC2034
 set -Eeuo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -22,7 +22,6 @@ config_load
 fedora_shell_matches 'GNOME Shell 51.0' || fail 'GNOME 51 refused'
 if fedora_shell_matches 'GNOME Shell 50.5'; then fail 'GNOME 50 accepted for primary'; fi
 python3 "$REPO_ROOT/scripts/development/fedora-profile.py" candidate "$REPO_ROOT" 45
-[[ "$(fedora_manifest_path "$REPO_ROOT/manifests/packages-nautilus.txt")" == "$REPO_ROOT/manifests/packages-nautilus.txt" ]] || fail 'primary manifest not selected'
 if fedora_require_profile "$HOST_RELEASE"; then fail 'pending profile accepted for production'; fi
 # Installer refuses before a download or activation, even when called outside install.sh.
 cat > "$tmp/bin/curl" <<'STUB'
@@ -35,12 +34,17 @@ export FGC_DOWNLOAD_TRACE="$tmp/download"
 if PATH="$tmp/bin:$PATH" bash "$REPO_ROOT/scripts/gnome/install-pinned-extension.sh" DING > "$tmp/install.log" 2>&1; then fail 'pending installer succeeded'; fi
 grep -qi pending "$tmp/install.log" || fail 'installer failed for a different reason'
 [[ ! -e "$FGC_DOWNLOAD_TRACE" ]] || fail 'installer downloaded while pending'
-# Only an explicit local override selects the archived identities and manifest.
+# Fedora 44 is removed (ADR 0023): a local override is refused by the schema,
+# and no release helper knows it any more.
 printf 'HOST_RELEASE="44"\n' > "$REPO_ROOT/config/local.conf"
-config_load
-[[ "$HOST_RELEASE" == 44 && "$DING_UUID" == ding@rastersoft.com && "$(fedora_expected_gnome_major)" == 50 ]] || fail 'explicit legacy selection broken'
-[[ "$(fedora_manifest_path "$REPO_ROOT/manifests/packages-nautilus.txt")" == "$REPO_ROOT/profiles/fedora44/packages-nautilus.txt" ]] || fail 'legacy manifest not selected'
-if fedora_require_install_target; then fail 'legacy selected for production'; fi
+if (config_load) >/dev/null 2>&1; then fail 'HOST_RELEASE=44 accepted by the configuration'; fi
+rm -f "$REPO_ROOT/config/local.conf"
+[[ ! -e "$ROOT/profiles/fedora44" ]] || fail 'the Fedora 44 profile is still present'
+(HOST_RELEASE=44
+ if fedora_expected_gnome_major >/dev/null; then fail 'Fedora 44 still maps to a GNOME version'; fi
+ if fedora_require_profile 44; then fail 'Fedora 44 profile accepted'; fi
+ if fedora_load_profile_extensions 2>/dev/null; then fail 'Fedora 44 extension lock still loadable'; fi
+ if fedora_require_install_target; then fail 'Fedora 44 selected for production'; fi)
 # Candidate parity failures are errors, never an implicit promotion.
 printf '\nfile-roller\n' >> "$REPO_ROOT/manifests/packages-nautilus.txt"
 if python3 "$REPO_ROOT/scripts/development/fedora-profile.py" candidate "$REPO_ROOT" 45 >/dev/null 2>&1; then fail 'divergent manifests accepted'; fi
@@ -62,9 +66,9 @@ for name in ('tests', 'fedora-host-pretest', 'fedora-package-preflight', 'deskto
     workflow = (root / '.github/workflows' / (name + '.yml')).read_text()
     assert 'container: registry.fedoraproject.org/fedora:45' in workflow, name
     assert workflow.count('uses: actions/checkout@') == workflow.count('ref: ${{ github.event.pull_request.head.sha || github.sha }}'), name
-legacy = (root / '.github/workflows/fedora44-legacy-lab.yml').read_text()
-assert 'workflow_dispatch:' in legacy and 'pull_request:' not in legacy and 'workflow_call:' not in legacy
-assert 'fedora44-legacy-lab.yml' not in (root / '.github/workflows/tests.yml').read_text()
+assert not (root / '.github/workflows/fedora44-legacy-lab.yml').exists()
+for workflow in (root / '.github/workflows').glob('*.yml'):
+    assert "FGC_LAB_RELEASE: '44'" not in workflow.read_text(), workflow.name
 assert "FGC_LAB_RELEASE: '45'" in (root / '.github/workflows/fedora-gnome-vm.yml').read_text()
 PY_CI
 echo 'Fedora 45 primary behavior: PASS'

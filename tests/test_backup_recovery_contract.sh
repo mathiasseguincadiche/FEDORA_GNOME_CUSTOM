@@ -42,9 +42,6 @@ done
 if grep -Fq 'now-with-vms' "$ROOT/lib/control_center.sh" "$ROOT/lib/control_center_presentation.sh"; then
   fail 'the Control Center exposes automatic VM backups'
 fi
-if grep -Fq -- '--include-vms' "$ROOT/scripts/maintenance/upgrade-fedora.sh"; then
-  fail 'the Fedora upgrade forces VM backups'
-fi
 
 # Backup and recovery never format, wipe, repartition, convert VM disks or relax SELinux.
 if grep -RInE '(mkfs\.|wipefs|parted[[:space:]]|sgdisk[[:space:]]|setenforce[[:space:]]+0|qemu-img[[:space:]]+convert)' \

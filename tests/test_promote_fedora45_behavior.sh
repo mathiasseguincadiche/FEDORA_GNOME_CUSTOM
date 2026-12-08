@@ -29,7 +29,6 @@ cp "$ROOT/scripts/development/promote-fedora45.py" "$ROOT/scripts/development/fe
 cp "$ROOT/profiles/fedora45/gnome-extensions.lock" "$ROOT/profiles/fedora45/packages-nautilus.txt" "$repo/profiles/fedora45/"
 cp "$ROOT/scripts/gnome/verify-ding-source.py" "$ROOT/scripts/gnome/fedora45-rpm-extensions.py" "$ROOT/scripts/gnome/install-fedora45-rpm-extensions.sh" "$repo/scripts/gnome/"
 cp "$ROOT/profiles/fedora45/gnome-rpms.json" "$repo/profiles/fedora45/"
-cp "$ROOT/installer/fedora44-media.lock" "$repo/installer/"
 cp "$ROOT/config/gnome-extensions.lock" "$repo/config/"
 cp "$ROOT/manifests/packages-nautilus.txt" "$repo/manifests/"
 real='4F50A6114CD5C6976A7F1179655A4B02F577861E'

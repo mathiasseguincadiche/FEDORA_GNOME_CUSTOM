@@ -68,8 +68,8 @@ run_update() {
     # Identity is pinned so the finalize step can use a stub diagnostic root.
     repo_commit() { echo 0123456789abcdef0123456789abcdef01234567; }
     effective_config_sha256() { echo fixture-config; }
-    kernel_lifecycle_latest_installed() { echo '7.2.9-200.vanilla.fc44.x86_64'; }
-    kernel_lifecycle_previous_installed() { echo '7.2.8-200.vanilla.fc44.x86_64'; }
+    kernel_lifecycle_latest_installed() { echo '7.2.9-200.vanilla.fc45.x86_64'; }
+    kernel_lifecycle_previous_installed() { echo '7.2.8-200.vanilla.fc45.x86_64'; }
     kernel_lifecycle_lock_hash() { echo lockhash; }
     kernel_lifecycle_pin_target() { echo "$1" > "$tmp/pinned"; }
     kernel_lifecycle_finalize_update() { [[ "$1" == none ]] || echo "$1" > "$tmp/finalized"; }
@@ -78,7 +78,7 @@ run_update() {
         if [[ "${T_NO_PLAN:-false}" == true ]]; then
           kernel_lifecycle_latest_installed
         else
-          echo '7.2.10-200.vanilla.fc44.x86_64'
+          echo '7.2.10-200.vanilla.fc45.x86_64'
         fi
         return 0
       fi
@@ -134,7 +134,7 @@ rc=0; run_update 50 prepare || rc=$?
 reset
 run_update 0 prepare || fail "normal update failed: $(tail -5 "$tmp/out.log")"
 grep -Eq -- '^--refresh upgrade --offline -y --comment=fgc-offline-[0-9a-f-]{36}$' "$tmp/dnf.log" || fail "unexpected transaction: $(cat "$tmp/dnf.log")"
-[[ "$(cat "$tmp/pinned")" == 7.2.10-200.vanilla.fc44.x86_64 && "$(state kernel_deferred)" == false ]] || fail 'normal kernel target not pinned'
+[[ "$(cat "$tmp/pinned")" == 7.2.10-200.vanilla.fc45.x86_64 && "$(state kernel_deferred)" == false ]] || fail 'normal kernel target not pinned'
 
 # An installed RPM Steam is updated from its Fedora-owned repository, which is
 # disabled for ordinary DNF transactions after installation.

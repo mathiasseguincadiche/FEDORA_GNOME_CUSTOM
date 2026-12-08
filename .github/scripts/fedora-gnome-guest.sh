@@ -13,7 +13,7 @@ EXPECTED_COMMIT="${2:-}"
 LAB_RELEASE="${3:-45}"
 LAB_EXTENSION_MODE="${4:-curated}"
 printf 'Guest profile release=%s extensions=%s action=%s\n' "$LAB_RELEASE" "$LAB_EXTENSION_MODE" "${1:-missing}"
-case "$LAB_RELEASE:$LAB_EXTENSION_MODE" in 44:curated|45:native|45:curated) ;; *) echo 'Unsupported guest profile' >&2; exit 50;; esac
+case "$LAB_RELEASE:$LAB_EXTENSION_MODE" in 45:native|45:curated) ;; *) echo 'Unsupported guest profile' >&2; exit 50;; esac
 EXPECTED_GNOME_MAJOR="$((LAB_RELEASE+6))"
 [[ "$EXPECTED_COMMIT" =~ ^[0-9a-f]{40}$ && "$(cat "$REPO/CI_COMMIT")" == "$EXPECTED_COMMIT" ]] || { echo "Guest commit guard failed: expected=$EXPECTED_COMMIT actual=$(cat "$REPO/CI_COMMIT")" >&2; exit 50; }
 # shellcheck source=lib/backup_runtime.sh
@@ -27,8 +27,6 @@ if [[ "$LAB_RELEASE:$LAB_EXTENSION_MODE" == 45:curated ]]; then
   # Reviewed GNOME 51 candidate is read only for the isolated curated lab.
   # The native preview intentionally has no candidate dependency.
   source "$REPO/profiles/fedora45/gnome-extensions.lock"
-elif [[ "$LAB_RELEASE" == 44 ]]; then
-  source "$REPO/profiles/fedora44/gnome-extensions.lock"
 fi
 # shellcheck source=config/gnome.conf
 source "$REPO/config/gnome.conf"
@@ -101,9 +99,7 @@ require_session() {
   as_user systemctl --user is-active --quiet graphical-session.target
   as_user gdbus call --session --dest org.gnome.Shell --object-path /org/gnome/Shell \
     --method org.freedesktop.DBus.Peer.Ping
-  if [[ "$LAB_RELEASE" == 45 ]]; then
-    as_user env HOST_RELEASE=45 bash "$REPO/scripts/gnome/configure-shell-lifecycle.sh" verify
-  fi
+  as_user env HOST_RELEASE=45 bash "$REPO/scripts/gnome/configure-shell-lifecycle.sh" verify
 }
 extension_settings() {
   for key in enabled-extensions disabled-extensions disable-user-extensions; do
@@ -153,16 +149,14 @@ check_extensions() {
       return 1
     fi
   done
-  if [[ "$LAB_RELEASE" == 45 ]]; then
-    local schema_dir="$LAB_HOME/.local/share/gnome-shell/extensions/$DING_UUID/schemas" pair
-    for pair in show-trash:true show-home:false show-volumes:false show-network-volumes:false; do
-      [[ "$(as_user gsettings --schemadir "$schema_dir" get "$DING_SCHEMA" "${pair%:*}")" == "${pair#*:}" ]] || return 1
-    done
-    [[ "$(as_user xdg-user-dir DESKTOP)" == "$LAB_HOME/Bureau" ]] || return 1
-    require_session
-    as_user python3 "$REPO/.github/scripts/fedora45-ci-extension-audit.py" \
-      | tee /var/lib/fgc-lab/gnome51-curated-runtime.json
-  fi
+  local schema_dir="$LAB_HOME/.local/share/gnome-shell/extensions/$DING_UUID/schemas" pair
+  for pair in show-trash:true show-home:false show-volumes:false show-network-volumes:false; do
+    [[ "$(as_user gsettings --schemadir "$schema_dir" get "$DING_SCHEMA" "${pair%:*}")" == "${pair#*:}" ]] || return 1
+  done
+  [[ "$(as_user xdg-user-dir DESKTOP)" == "$LAB_HOME/Bureau" ]] || return 1
+  require_session
+  as_user python3 "$REPO/.github/scripts/fedora45-ci-extension-audit.py" \
+    | tee /var/lib/fgc-lab/gnome51-curated-runtime.json
 }
 settle_session() {
   require_session
@@ -193,7 +187,6 @@ case "${1:-}" in
     require_session
     ;;
   prepare-base)
-    [[ "$LAB_RELEASE" == 45 ]]
     grep -Eq '^VERSION_ID="?45"?$' /etc/os-release
     [[ "$(getenforce)" == Enforcing ]]
     # The released Cloud image can predate its current GNOME/systemd/kernel packages.
@@ -206,10 +199,8 @@ case "${1:-}" in
     [[ -s /var/lib/fgc-lab/maintenance-kernel ]]
     ;;
   install)
-    if [[ "$LAB_RELEASE" == 45 ]]; then
-      [[ "$(uname -r)" == "$(cat /var/lib/fgc-lab/maintenance-kernel)" ]]
-      printf 'PASS: updated Fedora base booted kernel=%s\n' "$(uname -r)"
-    fi
+    [[ "$(uname -r)" == "$(cat /var/lib/fgc-lab/maintenance-kernel)" ]]
+    printf 'PASS: updated Fedora base booted kernel=%s\n' "$(uname -r)"
     grep -Eq "^VERSION_ID=\"?$LAB_RELEASE\"?$" /etc/os-release
     [[ "$(getenforce)" == Enforcing ]]
     mkdir -p /etc/systemd/journald.conf.d /var/log/journal
@@ -231,12 +222,10 @@ case "${1:-}" in
       # stays an explicit QEMU-only input; production installs from stable only.
       bash "$REPO/scripts/gnome/install-fedora45-rpm-extensions.sh" --lab-testing
     fi
-    if [[ "$LAB_RELEASE" == 45 ]]; then
-      rpm -q gsettings-desktop-schemas gnome-shell mutter
-      # Read the complete gsettings output under pipefail. grep -q exits early,
-      # making gsettings receive SIGPIPE (exit=141) despite a matching key.
-      gsettings list-keys org.gnome.desktop.peripherals.mouse | grep -Fx -- custom-accel-config >/dev/null
-    fi
+    rpm -q gsettings-desktop-schemas gnome-shell mutter
+    # Read the complete gsettings output under pipefail. grep -q exits early,
+    # making gsettings receive SIGPIPE (exit=141) despite a matching key.
+    gsettings list-keys org.gnome.desktop.peripherals.mouse | grep -Fx -- custom-accel-config >/dev/null
     # Exercise the production lifecycle writer in this disposable Fedora only.
     (
       # shellcheck source=modules/desktop/27_lifecycle.sh
@@ -273,24 +262,17 @@ CONF
     # Use the reviewed production artifact installer, without loosening gates.
     if [[ "$LAB_EXTENSION_MODE" == curated ]]; then
     for prefix in DING SHOW_DESKTOP_PLUS RESOURCE_MONITOR TILING_ASSISTANT; do
-      if [[ "$LAB_RELEASE" == 45 ]]; then
-        as_user bash "$REPO/.github/scripts/fedora45-ci-install-extension.sh" "$prefix"
-      else
-        as_user env HOST_RELEASE="$LAB_RELEASE" FGC_EXTENSION_ARTIFACT_CACHE=/opt/fgc-lab/extensions \
-          bash "$REPO/scripts/gnome/install-pinned-extension.sh" "$prefix"
-      fi
+      as_user bash "$REPO/.github/scripts/fedora45-ci-install-extension.sh" "$prefix"
     done
     fi
     # Use the persistent user bus: multiple private dconf daemons can race.
     as_user systemctl --user daemon-reload
-    if [[ "$LAB_RELEASE" == 45 ]]; then
-      # Same owned-child shutdown policy as production, with real systemd
-      # negative/positive controls before the complete GNOME logout exercises.
-      as_user env HOST_RELEASE=45 bash "$REPO/scripts/gnome/configure-shell-lifecycle.sh" apply
-      as_user python3 "$REPO/tests/integration/gnome-shell-child-lifecycle.py" \
-        "$REPO/systemd/user/org.gnome.Shell@user.service.d/50-fgc-child-lifecycle.conf" \
-        | tee /var/lib/fgc-lab/shell-child-lifecycle-test.txt
-    fi
+    # Same owned-child shutdown policy as production, with real systemd
+    # negative/positive controls before the complete GNOME logout exercises.
+    as_user env HOST_RELEASE=45 bash "$REPO/scripts/gnome/configure-shell-lifecycle.sh" apply
+    as_user python3 "$REPO/tests/integration/gnome-shell-child-lifecycle.py" \
+      "$REPO/systemd/user/org.gnome.Shell@user.service.d/50-fgc-child-lifecycle.conf" \
+      | tee /var/lib/fgc-lab/shell-child-lifecycle-test.txt
     as_user gsettings set org.gnome.desktop.session idle-delay 0
     as_user gsettings set org.gnome.desktop.screensaver lock-enabled false
     as_user gsettings set org.gnome.settings-daemon.plugins.power sleep-inactive-ac-type "'nothing'"

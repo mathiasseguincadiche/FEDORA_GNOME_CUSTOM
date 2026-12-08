@@ -94,9 +94,6 @@ grep -Fq 'no longer published in fedora/updates: gnome-shell-extension-dash-to-d
 pin_refused 'a removed AppIndicator build' T_PUBLISHED='gnome-shell-extension-dash-to-dock-110-1.fc45'
 pin_refused 'an empty repoquery' T_PUBLISHED=
 pin_refused 'unreadable repositories' T_DNF5_RC=1
-rm -f "$tmp/dnf5-args"
-(HOST_RELEASE=44; gnome_extensions_precheck) || fail 'Fedora 44 extension precheck failed'
-[[ ! -e "$tmp/dnf5-args" ]] || fail 'Fedora 44 checked the Fedora 45 RPM pins'
 (export ENABLE_GNOME_EXTENSIONS=false T_DNF5_RC=1; gnome_extensions_precheck) || fail 'disabled extensions still checked the RPM pins'
 
 # Preflight changes nothing.
