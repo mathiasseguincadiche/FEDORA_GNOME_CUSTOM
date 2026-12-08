@@ -1,4 +1,4 @@
-# Contribuer à Fedora Golden Workstation
+# Contribuer à Fedora GNOME Custom
 
 L'objectif du dépôt : une Fedora 45 / GNOME 51 **stable, reproductible, mesurée, récupérable et adaptée au matériel cible**.
 

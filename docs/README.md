@@ -1,4 +1,4 @@
-# Documentation — Fedora Golden Workstation
+# Documentation — Fedora GNOME Custom
 
 > Mise à jour : 2026-11-25 · Responsable : @mathiasseguincadiche
 > Dernière vérification : 2026-11-25 — renvois du parcours opérateur et protections APPLY — matériel : non vérifié
