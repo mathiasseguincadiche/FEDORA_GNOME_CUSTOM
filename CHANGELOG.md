@@ -2,7 +2,12 @@
 
 ## Non publié
 
-Aucun changement après la préparation de la RC ci-dessous.
+Corrections issues de l'audit de finalisation avant la Gate 2, sans nouvelle fonctionnalité (règle du propriétaire avant Gate 3). Aucune certification physique.
+
+- Baseline : l'empreinte matérielle n'utilise plus la valeur exacte `MemTotal`, qui change d'un noyau à l'autre, mais la quantité de mémoire installée arrondie à 4 Gio. La baseline certifiée sous le noyau Fedora reste donc valide après le redémarrage sur Linux amont N et les mises à jour du noyau ; un autre kit mémoire change toujours l'empreinte.
+- Extensions GNOME : une extension installée pendant l'APPLY, que la session Wayland ouverte ne peut pas charger, est activée pour la connexion suivante (`org.gnome.shell enabled-extensions`) au lieu d'arrêter l'APPLY et d'ouvrir un incident. Le postcheck n'accepte que cet état précis ; `gnome-doctor` et la Gate 3 exigent toujours `ACTIVE` après reconnexion. Tiling Assistant suit la même règle.
+- Noyau : le dry-run et la Gate APPLY vérifient en lecture seule (sans activer le COPR) que le RPM du dernier Linux stable de kernel.org est publié. Un retard du COPR fait échouer le dry-run ou refuser l'APPLY avant toute modification, au lieu d'un arrêt au module `system.kernel` après les mises à jour système.
+- Documentation : écran à régler sur 240 Hz et outils `lspci`/`lsusb` avant la Live, support d'export inscriptible, formatage du XS1000 en ext4, feuille de route après la publication de la 0.25.1 ; aide `validate` complétée.
 
 ## 0.25.1 — Audits pré-installation fail-closed (RC1)
 

@@ -60,9 +60,22 @@ baseline_nvme_model_count() {
   baseline_nvme_inventory | grep -Fc "model=${EXPECTED_NVME_MODEL:-CT1000T705SSD3}" || true
 }
 
+# Installed-memory class, rounded up to 4 GiB. MemTotal excludes what each kernel
+# build reserves for itself, so its exact value changes between the Fedora kernel
+# used for the baseline and upstream N or any later kernel. Rounding keeps a
+# hardware identity (a different kit still changes the class) that survives the
+# kernel switch done by APPLY; kernel identity is tracked by the runtime fingerprint.
+baseline_memory_class_gib() {
+  local meminfo="${1:-/proc/meminfo}" kib
+  kib="$(awk '$1=="MemTotal:" {print $2; exit}' "$meminfo" 2>/dev/null || true)"
+  [[ "$kib" =~ ^[0-9]+$ ]] || { printf 'unknown\n'; return 0; }
+  local blocks=$(( (kib + 4194303) / 4194304 ))   # 4 GiB blocks, rounded up
+  printf '%s\n' "$(( blocks * 4 ))"
+}
+
 baseline_memory_inventory() {
-  printf 'mem_total_kib=%s|expected_gib=%s|tested_mt_s=%s,%s\n' \
-    "$(awk '/MemTotal/ {print $2}' /proc/meminfo)" \
+  printf 'mem_class_gib=%s|expected_gib=%s|tested_mt_s=%s,%s\n' \
+    "$(baseline_memory_class_gib)" \
     "${EXPECTED_RAM_GIB:-48}" \
     "${BASELINE_MEMORY_SPD_MT_S:-5600}" \
     "${BASELINE_MEMORY_XMP_MT_S:-6000}"

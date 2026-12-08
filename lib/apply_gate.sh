@@ -94,6 +94,14 @@ apply_gate_require_baseline() {
   baseline_certification_valid && baseline_automatic_health_check
 }
 
+# The dry-run already proved it; kernel.org may have published a newer stable
+# since then, so the gate checks again, read-only, before any mutation.
+apply_gate_require_kernel_target() {
+  is_true "${ENABLE_KERNEL_VANILLA_STABLE:-true}" || return 0
+  declare -F kernel_lifecycle_probe_latest_stable >/dev/null || source "$REPO_ROOT/lib/kernel_lifecycle.sh"
+  kernel_lifecycle_probe_latest_stable >/dev/null
+}
+
 apply_gate_open() {
   apply_gate_require_runtime || {
     ui_error "REAL APPLY is forbidden outside bare-metal or from a Live USB session; install Fedora and reboot first; detected runtime=$(runtime_environment)"
@@ -111,6 +119,7 @@ apply_gate_open() {
   apply_gate_require_dryrun || { ui_error 'dry-run proof is missing/stale for the current commit, effective configuration, module plan or hardware fingerprint'; return "$EXIT_SECURITY_BLOCK"; }
   apply_gate_require_baseline || { ui_error 'hardware baseline certification missing or invalid for the current hardware/BIOS fingerprint'; return "$EXIT_SECURITY_BLOCK"; }
   apply_gate_require_backup || { ui_error 'pre-APPLY Borg archive is missing, stale, no longer readable, or does not match current commit/config/hardware'; return "$EXIT_SECURITY_BLOCK"; }
+  apply_gate_require_kernel_target || { ui_error 'the latest kernel.org stable RPM is not published yet (or cannot be verified); APPLY would stop at the kernel step after earlier changes. Retry later; nothing was changed'; return "$EXIT_SECURITY_BLOCK"; }
   local answer
   [[ -n "${APPLY_CONFIRMATION:-}" ]] || { ui_error 'APPLY_CONFIRMATION is empty; an empty answer cannot approve a real APPLY'; return "$EXIT_SECURITY_BLOCK"; }
   printf 'Type exactly "%s": ' "$APPLY_CONFIRMATION"

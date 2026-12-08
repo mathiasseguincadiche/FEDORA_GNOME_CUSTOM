@@ -114,12 +114,7 @@ gnome_polish_apply() {
     systemctl --user enable --now fedora-gnome-gtk3-theme-follow.service || return "$EXIT_APPLY_FAILED"
   fi
   if is_true "${ENABLE_TILING_ASSISTANT:-true}"; then
-    if gnome-extensions list 2>/dev/null | grep -Fxq "${TILING_ASSISTANT_UUID:-}"; then
-      gnome_extension_active "${TILING_ASSISTANT_UUID:-}" \
-        || run_mutating GNOME gnome-extensions enable "${TILING_ASSISTANT_UUID:-}" || return "$EXIT_APPLY_FAILED"
-    else
-      log_warn GNOME 'Tiling Assistant installed; log out/in once, then rerun APPLY to enable it'
-    fi
+    gnome_extension_enable_checked 'Tiling Assistant' "${TILING_ASSISTANT_UUID:-}" || return "$EXIT_APPLY_FAILED"
   fi
 }
 
@@ -142,7 +137,7 @@ gnome_polish_postcheck() {
     [[ "$(gsettings get "$POLISH_INTERFACE_SCHEMA" gtk-theme 2>/dev/null)" == "'$expected_theme'" ]] || { log_error GNOME "GTK3 theme is not $expected_theme"; failed=1; }
   fi
   if is_true "${ENABLE_TILING_ASSISTANT:-true}"; then
-    gnome_extension_active "${TILING_ASSISTANT_UUID:-}" || { log_error GNOME 'Tiling Assistant is not active'; failed=1; }
+    gnome_extension_active_or_pending "${TILING_ASSISTANT_UUID:-}" || { log_error GNOME 'Tiling Assistant is neither active nor enabled for the next login'; failed=1; }
   fi
   (( failed == 0 )) || return "$EXIT_POSTCHECK_FAILED"
 }

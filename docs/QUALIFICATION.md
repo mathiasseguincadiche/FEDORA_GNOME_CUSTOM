@@ -1,7 +1,7 @@
 # Qualifier la workstation
 
-> Mise à jour : 2026-11-25 · Responsable : @mathiasseguincadiche
-> Dernière vérification : 2026-11-25 — préconditions et cycle de vie des preuves, sans essai physique — matériel : non vérifié
+> Mise à jour : 2026-12-08 · Responsable : @mathiasseguincadiche
+> Dernière vérification : 2026-12-08 — empreinte matérielle de la baseline relue contre `lib/baseline.sh` (classe mémoire indépendante du noyau), sans essai physique — matériel : non vérifié
 
 **Une machine n'est pas certifiée parce que son code passe les tests.** Une CI verte concerne un commit ; la Gate 2 observe le PC avant installation ; la Gate 3 vérifie le système effectivement installé, dans son environnement réel.
 
@@ -53,7 +53,7 @@ Le [guide d'installation](INSTALLATION_GUIDE.md#5-certifier-la-baseline-matérie
 | CPU | 1800 s sur tous les cœurs, température lisible avant/pendant/après et < 95 °C, AMD P-State et boost vérifiés ; tout MCE, EDAC non corrigé, seuil thermique critique ou *hard lockup* refuse |
 | NVMe | `fio` sur un fichier temporaire de 4 Gio en I/O direct avec CRC32C, jamais sur le disque brut ; `/` et `/data` sur deux NVMe physiques distincts |
 
-L'empreinte enregistrée couvre carte mère, BIOS, UUID plateforme, CPU, B580 et pilote, classe mémoire testée, NVMe (modèle, série, firmware) et EDID. Un changement significatif (mise à jour BIOS, vitesse mémoire, écran) invalide la baseline : refaire les essais concernés.
+L'empreinte enregistrée couvre carte mère, BIOS, UUID plateforme, CPU, B580 et pilote, classe mémoire testée (quantité installée arrondie à 4 Gio, pour rester identique après le passage au noyau amont), NVMe (modèle, série, firmware) et EDID. Un changement significatif (mise à jour BIOS, vitesse mémoire, écran) invalide la baseline : refaire les essais concernés.
 
 L'APPLY n'est autorisé qu'avec : preuve Gate 2 importée et valide, baseline certifiée, dry-run au même état, sauvegarde Borg pré-APPLY vérifiée et confirmation opérateur ([installation](INSTALLATION_GUIDE.md), [contrat d'exécution](ARCHITECTURE.md#contrat-dexécution)).
 

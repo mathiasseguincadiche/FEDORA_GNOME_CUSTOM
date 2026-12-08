@@ -1,7 +1,7 @@
 # Guide d'installation neuve — Fedora 45 Workstation / GNOME 51
 
-> Mise à jour : 2026-11-25 · Responsable : @mathiasseguincadiche
-> Dernière vérification : 2026-11-25 — points d'arrêt APPLY et ordre des preuves — matériel : non vérifié
+> Mise à jour : 2026-12-08 · Responsable : @mathiasseguincadiche
+> Dernière vérification : 2026-12-08 — audit de finalisation : sondage du RPM noyau au dry-run et à la Gate APPLY, extensions GNOME activées à la connexion suivante — matériel : non vérifié
 
 Installer une workstation ne se résume pas à lancer un script. Avant chaque modification, ce projet demande de **vérifier le point de départ**, **prévoir un retour arrière** et **conserver une preuve du résultat**.
 
@@ -302,6 +302,8 @@ Lancer ensuite le dry-run :
 
 Le dry-run exécute precheck, plan, apply et postcheck avec toutes les mutations neutralisées. Sa preuve est liée au commit, à la configuration effective, au plan de modules et à l'empreinte matérielle.
 
+Il vérifie aussi, en lecture seule, que le RPM du dernier Linux stable publié sur kernel.org est déjà disponible dans le COPR Kernel Vanilla. Après une nouvelle version stable, ce paquet arrive en général dans la journée : tant qu'il manque, le dry-run échoue sur `system.kernel` sans rien modifier. Attendre puis relancer le dry-run.
+
 **Réussite :** le dry-run se termine sans module en échec. Toute modification ultérieure du commit, de `config/local.conf` ou du matériel impose de le relancer, puis de refaire la sauvegarde.
 
 ## 7. Créer la sauvegarde pré-APPLY
@@ -345,12 +347,14 @@ L'APPLY vérifie toutes les préconditions, puis demande de taper exactement `AP
 - un dry-run ou une baseline périmés ;
 - une preuve Gate 2 importée absente, altérée, incomplète ou périmée pour le commit, le plan ou le matériel ;
 - une sauvegarde pré-APPLY absente ou inaccessible ;
-- Secure Boot actif ou indéterminé.
+- Secure Boot actif ou indéterminé ;
+- un Linux stable plus récent publié sur kernel.org depuis le dry-run, dont le RPM n'est pas encore disponible (vérification en lecture seule, rien n'est modifié : réessayer plus tard).
 
 Parmi les modules appliqués :
 
 - **Noyau** : le dernier Linux amont stable, comparé à kernel.org, devient le défaut GRUB ; le noyau amont précédent est conservé, et un noyau Fedora signé reste disponible en secours (`installonly_limit` réglé en conséquence).
 - **Données** : `/data` est contrôlé, l'arborescence de la section 4 est créée avec ses droits et labels SELinux, et XDG Documents pointe vers `/data/Documents`.
+- **Extensions GNOME** : sous Wayland, la session ouverte ne charge pas une extension installée pendant l'APPLY. Le projet l'active alors pour la prochaine connexion (avertissement `enabled for the next login` dans le rapport) au lieu d'arrêter l'APPLY. Le redémarrage de la section 9 suffit ; `gnome-doctor` vérifie ensuite à la section 10 qu'elles sont réellement actives.
 
 **Réussite :** l'APPLY se termine sans erreur. Un refus désigne la précondition à corriger ; ne jamais le contourner. Le registre persistant conserve la référence Borg d'origine ; si l'APPLY est interrompu, les nouvelles tentatives et la création d'une autre sauvegarde pré-APPLY sont bloquées jusqu'à la revue explicite décrite dans [le diagnostic d'incident](TROUBLESHOOTING.md#apply-commencé-puis-interrompu).
 
@@ -434,6 +438,7 @@ Chaque cause ci-dessous reste une hypothèse tant que la vérification indiquée
 | APPLY refusé : dry-run périmé après un changement de commit, de configuration ou de matériel | `git status` et historique des modifications locales | Refaire le [dry-run](#6-lancer-le-dry-run-final), puis la [sauvegarde](#7-créer-la-sauvegarde-pré-apply). |
 | APPLY refusé : support Borg absent ou archive introuvable | Vérifier le montage et `./diagnostics/backup-doctor` | Rebrancher le support ou refaire la [sauvegarde vérifiée](#7-créer-la-sauvegarde-pré-apply). |
 | APPLY refusé : marqueur pré-APPLY trop ancien (24 h par défaut) | Examiner `state/preapply-backup.ok` et `BACKUP_MAX_AGE_HOURS` | **Avant un premier APPLY**, refaire la sauvegarde sous l'état validé ([section 7](#7-créer-la-sauvegarde-pré-apply)). |
+| Dry-run en échec sur `system.kernel`, ou APPLY refusé : « kernel.org stable … is not yet published » | `./control.sh kernel status` (après APPLY) ou le message du dry-run | Attendre la publication du RPM (en général dans la journée), puis relancer le dry-run ; rien n'a été modifié. |
 | APPLY refusé : Secure Boot actif ou état indéterminé | `mokutil --sb-state` | Désactiver Secure Boot dans l'UEFI, puis revérifier avant la [section 8](#8-appliquer-la-configuration). |
 | APPLY commencé puis échoué : Fedora potentiellement modifié en partie | Rapports `reports/run-<identifiant>.json` et journaux `logs/<identifiant>/` | **Ne pas relancer automatiquement** ; diagnostiquer l'état partiel et choisir réparation ou reprise en staging ([procédure](TROUBLESHOOTING.md#installation-et-apply)). Refaire ensuite les contrôles autorisés. |
 | Démarrage sur N-1 ou échec du noyau N | `./control.sh kernel status` et journal du boot précédent | `./control.sh kernel rollback` ; si aucun noyau amont ne démarre, choisir Fedora dans GRUB ([dépannage](TROUBLESHOOTING.md)), puis vérifier avec `kernel-doctor`. |

@@ -34,6 +34,7 @@ apply_gate_require_clean_git() { [[ "${T_CLEAN:-true}" == true ]]; }
 validation_require_imported_gate() { [[ "$1" == 2 && "${T_LIVE_PROOF:-true}" == true ]]; }
 apply_gate_require_baseline() { [[ "${T_BASELINE:-true}" == true ]]; }
 apply_gate_require_backup() { [[ "${T_BACKUP:-true}" == true ]]; }
+apply_gate_require_kernel_target() { [[ "${T_KERNEL:-true}" == true ]]; }
 REAL_APPLY_FEATURE_ENABLED="${T_FEATURE:-true}"
 REAL_MACHINE_APPROVED="${T_APPROVED:-true}"
 APPLY_CONFIRMATION="${T_PHRASE-APPLY FEDORA 45 WORKSTATION}"
@@ -69,6 +70,7 @@ expect_block 'Gate 2 imported Live USB proof missing' T_LIVE_PROOF=false
 if grep -Fq 'Type exactly' <<<"$out"; then fail 'missing Gate 2 reached confirmation'; fi
 expect_block 'hardware baseline certification missing' T_BASELINE=false
 expect_block 'pre-APPLY Borg archive is missing' T_BACKUP=false
+expect_block 'kernel.org stable RPM is not published yet' T_KERNEL=false
 
 # 2. The real dry-run proof is bound to commit, configuration and hardware.
 expect_block 'dry-run proof is missing/stale' T_COMMIT=2222222222222222222222222222222222222222

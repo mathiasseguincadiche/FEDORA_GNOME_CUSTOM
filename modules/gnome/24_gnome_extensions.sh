@@ -58,17 +58,7 @@ GNOME EXTENSIONS PLAN:
 EOF
 }
 
-gnome_extension_enable_checked() {
-  local label="$1" uuid="$2"
-  command_exists gnome-extensions || { log_error GNOME 'gnome-extensions command unavailable'; return "$EXIT_APPLY_FAILED"; }
-  if ! gnome-extensions list 2>/dev/null | grep -Fxq "$uuid"; then
-    log_error GNOME "$label is installed but the running GNOME session does not see it; log out/in and rerun APPLY"
-    return "$EXIT_APPLY_FAILED"
-  fi
-  if ! gnome_extension_active "$uuid"; then
-    run_mutating GNOME gnome-extensions enable "$uuid" || return "$EXIT_APPLY_FAILED"
-  fi
-}
+# gnome_extension_enable_checked lives in lib/common.sh (shared with 24b/24c).
 
 gnome_ding_schema_dir() {
   printf '%s/%s/schemas' "${XDG_DATA_HOME:-$HOME/.local/share}/gnome-shell/extensions" "${DING_UUID:-gtk4-ding@smedius.gitlab.com}"
@@ -237,24 +227,24 @@ gnome_extensions_postcheck() {
 
   if is_true "${ENABLE_DASH_TO_DOCK:-false}"; then
     rpm -q "${DASH_TO_DOCK_PACKAGE:-gnome-shell-extension-dash-to-dock}" >/dev/null || return "$EXIT_POSTCHECK_FAILED"
-    gnome_extension_active "$dash_uuid" || return "$EXIT_POSTCHECK_FAILED"
+    gnome_extension_active_or_pending "$dash_uuid" || return "$EXIT_POSTCHECK_FAILED"
   fi
 
   if is_true "${ENABLE_BLUR_MY_SHELL:-false}"; then
     rpm -q "${BLUR_MY_SHELL_PACKAGE:-gnome-shell-extension-blur-my-shell}" >/dev/null || return "$EXIT_POSTCHECK_FAILED"
-    gnome_extension_active "$blur_uuid" || return "$EXIT_POSTCHECK_FAILED"
+    gnome_extension_active_or_pending "$blur_uuid" || return "$EXIT_POSTCHECK_FAILED"
   fi
 
   if is_true "${ENABLE_APPINDICATOR:-false}"; then
     rpm -q "${APPINDICATOR_PACKAGE:-gnome-shell-extension-appindicator}" >/dev/null || return "$EXIT_POSTCHECK_FAILED"
-    gnome_extension_active "$indicator_uuid" || return "$EXIT_POSTCHECK_FAILED"
+    gnome_extension_active_or_pending "$indicator_uuid" || return "$EXIT_POSTCHECK_FAILED"
   fi
 
   if is_true "${ENABLE_DESKTOP_ICONS_NG:-false}"; then
     local ding_dir="${XDG_DATA_HOME:-$HOME/.local/share}/gnome-shell/extensions/$ding_uuid"
     [[ -r "$ding_dir/metadata.json" ]] || return "$EXIT_POSTCHECK_FAILED"
     grep -Fxq "source_url=${DING_SOURCE_URL:-}" "$ding_dir/.fedora-gnome-custom-source" || return "$EXIT_POSTCHECK_FAILED"
-    gnome_extension_active "$ding_uuid" || return "$EXIT_POSTCHECK_FAILED"
+    gnome_extension_active_or_pending "$ding_uuid" || return "$EXIT_POSTCHECK_FAILED"
     [[ "$(xdg-user-dir DESKTOP)" == "$HOME/${DING_DESKTOP_DIR_NAME:-Bureau}" ]] || return "$EXIT_POSTCHECK_FAILED"
     [[ "$(gsettings --schemadir "$ding_schema_dir" get "$ding_schema" show-trash)" == "true" ]] || return "$EXIT_POSTCHECK_FAILED"
     [[ "$(gsettings --schemadir "$ding_schema_dir" get "$ding_schema" show-home)" == "false" ]] || return "$EXIT_POSTCHECK_FAILED"
@@ -264,7 +254,7 @@ gnome_extensions_postcheck() {
 
   if is_true "${ENABLE_SHOW_DESKTOP_PLUS:-false}"; then
     [[ -r "${XDG_DATA_HOME:-$HOME/.local/share}/gnome-shell/extensions/$show_desktop_uuid/metadata.json" ]] || return "$EXIT_POSTCHECK_FAILED"
-    gnome_extension_active "$show_desktop_uuid" || return "$EXIT_POSTCHECK_FAILED"
+    gnome_extension_active_or_pending "$show_desktop_uuid" || return "$EXIT_POSTCHECK_FAILED"
     if gnome_show_desktop_is_button; then
       gnome_show_desktop_button_settings_check || return "$EXIT_POSTCHECK_FAILED"
     else

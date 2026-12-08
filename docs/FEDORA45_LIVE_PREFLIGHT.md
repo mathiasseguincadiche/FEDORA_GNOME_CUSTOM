@@ -1,7 +1,7 @@
 # Fedora 45 / GNOME 51 — vérifier le PC depuis le Live USB
 
-> Mise à jour : 2026-11-07 · Responsable : @mathiasseguincadiche
-> Dernière vérification : 2026-11-07 — parcours et sérialisation des preuves relus contre `scripts/validation/live-usb.sh`, `lib/live_validation.py` et `lib/validation_gates.sh` — matériel : non vérifié
+> Mise à jour : 2026-12-08 · Responsable : @mathiasseguincadiche
+> Dernière vérification : 2026-12-08 — audit de finalisation : parcours relu contre `diagnostics/live-preflight.sh` (mode d'écran mesuré, outils `lspci`/`lsusb`) et `scripts/validation/export-proof.sh` — matériel : non vérifié
 
 Ce contrôle se fait directement sur le PC prévu pour l'installation neuve. Il vérifie le démarrage et les fonctions utilisables depuis **Try Fedora**, avant de toucher aux SSD. La CI Linux teste le code séparément ; aucune VM n'est à préparer pour suivre ce parcours.
 
@@ -27,13 +27,13 @@ Ce résumé ne remplace pas les critères : un point complémentaire `NOT_TESTED
 
 Utiliser le média officiel **Fedora 45 Workstation final**, avec son CHECKSUM signé vérifié, selon le [guide d'installation](INSTALLATION_GUIDE.md). Une Beta ou une RC ne constitue pas le média final du projet. Démarrer ce média puis choisir **Try Fedora**, sans lancer l'installation.
 
-Prévoir aussi un **support externe accessible en écriture** pour conserver le compte rendu. Le HOME du Live est temporaire et disparaît au redémarrage ; la clé de démarrage peut être en lecture seule. Le support de transfert ne doit pas être l'un des SSD internes à installer ou à préserver.
+Prévoir aussi un **support externe accessible en écriture** pour conserver le compte rendu. Le HOME du Live est temporaire et disparaît au redémarrage ; la clé de démarrage peut être en lecture seule. Le support de transfert ne doit pas être l'un des SSD internes à installer ou à préserver. Une clé USB en exFAT ou FAT convient : la session Live peut y écrire directement. Sur un support **ext4 fraîchement formaté**, la racine appartient à root et l'utilisateur Live ne peut pas y créer de dossier ; préférer alors une autre clé.
 
-Ouvrir les paramètres GNOME, connecter le réseau, vérifier l'écran et préparer les périphériques à essayer. Utiliser un terminal de la session graphique, en utilisateur ordinaire.
+Ouvrir les paramètres GNOME, connecter le réseau et préparer les périphériques à essayer. Dans **Paramètres → Écrans**, régler l'écran sur **2560 × 1440 à 240 Hz** avant de lancer les observations : la session Live peut démarrer à une fréquence plus basse, et le mode actif est mesuré tel quel (un autre mode donne `FAIL`, donc `NO-GO`, jusqu'à correction et nouvel essai). Utiliser un terminal de la session graphique, en utilisateur ordinaire.
 
 ## 2. Utiliser le commit audité
 
-Git et Python 3 sont nécessaires pour le dépôt et son rapport. Vérifier leur présence avec `command -v git python3`. Si Git manque, l'installer dans la session Live avec `sudo dnf install git`, puis reprendre ci-dessous. Cette installation reste dans l'environnement temporaire du Live ; le contrôleur ne l'effectue jamais lui-même.
+Git et Python 3 sont nécessaires pour le dépôt et son rapport. Vérifier leur présence avec `command -v git python3`. Si Git manque, l'installer dans la session Live avec `sudo dnf install git`, puis reprendre ci-dessous. De même, si `command -v lspci lsusb` n'affiche pas les deux outils, installer `sudo dnf install pciutils usbutils` : sans `lspci`, la liaison de la B580 au pilote `xe` reste `NOT_TESTED` et la décision `A_VERIFIER`. Cette installation reste dans l'environnement temporaire du Live ; le contrôleur ne l'effectue jamais lui-même.
 
 ```bash
 git clone https://github.com/mathiasseguincadiche/FEDORA_GNOME_CUSTOM.git
