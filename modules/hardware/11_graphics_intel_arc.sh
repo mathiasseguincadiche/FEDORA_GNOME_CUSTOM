@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 
-# Arc B580 : noyau, firmware et Mesa Fedora uniquement ; pilote xe prouvé sur 8086:e20b, Vulkan et VA-API validés ; aucun force_probe ni dépôt GPU tiers.
+# Arc B580 : noyau Linux amont stable (canal Vanilla), firmware et Mesa Fedora uniquement ; pilote xe prouvé sur 8086:e20b, Vulkan et VA-API validés ; aucun force_probe ni dépôt GPU tiers.
 # Contrat de module : precheck, plan, apply, postcheck (docs/ARCHITECTURE.md, section « Contrat d'exécution »).
 
 graphics_find_gpu() {
@@ -19,7 +19,7 @@ graphics_find_gpu() {
 }
 
 hardware_graphics_precheck() { is_true "${ALLOW_FORCE_PROBE:-false}" && { log_error HARDWARE 'force_probe policy must remain disabled'; return "$EXIT_PRECHECK_FAILED"; }; graphics_find_gpu >/dev/null; }
-hardware_graphics_plan() { echo 'Use Fedora kernel/firmware/Mesa only; validate Arc B580 8086:e20b bound to xe, Vulkan, VA-API and GPU/DRM errors. No force_probe or third-party GPU repo.'; }
+hardware_graphics_plan() { echo 'Use the upstream Vanilla stable kernel with Fedora firmware and Mesa only; validate Arc B580 8086:e20b bound to xe, Vulkan, VA-API and GPU/DRM errors. No force_probe or third-party GPU repo.'; }
 hardware_graphics_apply() { install_manifest_packages HARDWARE "$REPO_ROOT/manifests/packages-hardware.txt"; }
 hardware_graphics_postcheck() {
   is_true "${DRY_RUN:-true}" && return 0

@@ -1,13 +1,25 @@
-# Documentation — Fedora Golden Workstation
+# Documentation — Fedora GNOME Custom
 
-> Mise à jour : 2026-11-25 · Responsable : @mathiasseguincadiche
-> Dernière vérification : 2026-11-25 — renvois du parcours opérateur et protections APPLY — matériel : non vérifié
+> Mise à jour : 2026-12-08 · Responsable : @mathiasseguincadiche
+> Dernière vérification : 2026-12-08 — renvois du parcours opérateur et protections APPLY ; parcours essentiel relu contre les trois guides cités — matériel : non vérifié
 
 **Une bibliothèque technique que l'on peut parcourir à son rythme.** Ici, les guides ne sont pas rangés selon l'ordre des fichiers du dépôt, mais selon ce que l'on cherche à comprendre ou à réaliser.
 
 Vous découvrez Fedora et ses outils ? Commencez par les notions et la vue d'ensemble. Vous devez intervenir sur le PC ? Suivez la procédure correspondant à votre objectif et vérifiez ses préconditions avant d'exécuter une commande.
 
 Le projet cible **Fedora 45 Workstation / GNOME 51** sur un matériel précis. Le profil d'installation est `ready` ([fiche Fedora 45](FEDORA45_PRIMARY.md)), mais **cela ne veut pas dire que le PC physique est déjà qualifié**. Les preuves disponibles et les étapes encore à réaliser figurent dans l'[état réel](../README.md#état-réel).
+
+## Avant une première installation : l'essentiel
+
+La documentation est volumineuse, mais **trois guides suffisent pour installer**, à lire dans cet ordre (environ 45 minutes au total) :
+
+| Ordre | Guide | Ce qu'il apporte | Lecture |
+|---|---|---|---|
+| 1 | [Notions clés](CONCEPTS.md) | Comprendre pourquoi un contrôle peut bloquer l'installation | ~7 min |
+| 2 | [Contrôle Live USB](FEDORA45_LIVE_PREFLIGHT.md) | Vérifier le PC avant de toucher aux SSD | ~11 min |
+| 3 | [Guide d'installation](INSTALLATION_GUIDE.md) | Installer et configurer, étape par étape | ~25 min |
+
+Pendant l'installation, le [résumé d'exécution](INSTALLATION_GUIDE.md#résumé-dexécution) sert de liste à cocher. Les autres guides sont des **références** : les ouvrir au moment où le sujet se présente (sauvegarde, dépannage, KVM, accès distant).
 
 ## Choisir son parcours
 

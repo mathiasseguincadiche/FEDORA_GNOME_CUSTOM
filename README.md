@@ -1,7 +1,7 @@
-# Fedora Golden Workstation
+# Fedora GNOME Custom — poste de référence « Golden »
 
-> Mise à jour : 2026-12-07 · Responsable : @mathiasseguincadiche
-> Dernière vérification : 2026-12-07 — audits pré-installation (PR #242 à #248) relus contre le code et l'état réel — matériel : non vérifié
+> Mise à jour : 2026-12-08 · Responsable : @mathiasseguincadiche
+> Dernière vérification : 2026-12-08 — titre aligné sur le nom du dépôt ; audits pré-installation (PR #242 à #248) relus contre le code et l'état réel — matériel : non vérifié
 
 **Préparer, personnaliser et entretenir une workstation Fedora depuis un centre de contrôle.**
 
