@@ -1,7 +1,7 @@
 # Linux amont officiel stable
 
-> Mise à jour : 2026-11-09 · Responsable : @mathiasseguincadiche
-> Dernière vérification : 2026-11-09 — installation, sélection GRUB et retour à N-1 relus contre `config/kernel.conf` et `lib/kernel_lifecycle.sh` — matériel : non vérifié
+> Mise à jour : 2026-12-08 · Responsable : @mathiasseguincadiche
+> Dernière vérification : 2026-12-08 — plancher du noyau relevé à 7.3.8 contre le flux kernel.org ; installation, sélection GRUB et retour à N-1 relus contre `config/kernel.conf` et `lib/kernel_lifecycle.sh` — matériel : non vérifié
 
 Le projet retire le noyau personnalisé et suit uniquement Linux publié par kernel.org, sans patch de distribution. Le canal de paquets est `@kernel-vanilla/stable` ; sa dépendance `@kernel-vanilla/fedora` contient également des noyaux amont sans patch. Ce nom ne désigne pas le noyau Fedora modifié. Les canaux mainline, stable-rc et next sont exclus.
 
@@ -9,7 +9,7 @@ Le projet retire le noyau personnalisé et suit uniquement Linux publié par ker
 
 À chaque installation ou préparation d'une mise à jour, le projet lit [le flux officiel](https://www.kernel.org/releases.json). La candidate RPM doit correspondre exactement à `latest_stable`, être une version numérique finale et porter la provenance Vanilla. Une nouvelle version finale peut encore être classée « mainline » par kernel.org ; elle est acceptée uniquement si elle est aussi la `latest_stable` officielle. Les RC et linux-next sont toujours refusés. L'encodage RPM `X.Y.0` est reconnu comme la même version finale que `X.Y` sur kernel.org.
 
-`./control.sh kernel status` affiche la version stable courante et celle qui est installée. `KERNEL_MIN_VERSION` (`config/kernel.conf`) est un plancher de sécurité, pas une version figée : le projet suit automatiquement chaque nouvelle stable.
+`./control.sh kernel status` affiche la version stable courante et celle qui est installée. `KERNEL_MIN_VERSION` (`config/kernel.conf`) est un plancher de sécurité, pas une version figée : le projet suit automatiquement chaque nouvelle stable. Le plancher refuse une branche abandonnée par kernel.org ; il est relevé à la main quand une branche arrive en fin de vie (7.3.8 depuis le 8 décembre 2026, la branche 7.2 n'étant plus maintenue). Le rapport hebdomadaire `release-readiness.py --latest` rappelle la stable du moment face à ce plancher.
 
 Pour une installation **explicite** du dernier noyau, commencer par vérifier l'état et les préconditions de l'hôte. La commande `install-latest` installe directement des RPM et modifie la sélection GRUB : ce n'est pas une simulation et ses gardes d'installation doivent être satisfaits.
 

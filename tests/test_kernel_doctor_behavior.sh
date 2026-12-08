@@ -14,6 +14,8 @@ mkdir -p "$fixture" "$tmp/bin" "$tmp/home" "$tmp/boot"
 (cd "$ROOT" && git ls-files -z | xargs -0 cp --parents -t "$fixture")
 export HOME="$tmp/home" KERNEL_BOOT_DIR="$tmp/boot"
 N=7.2.9-200.vanilla.fc45.x86_64 N1=7.2.8-200.vanilla.fc45.x86_64 F=7.1.9-200.fc45.x86_64
+# The fixture kernels are 7.2.x: the fixture floor sits at N, not at the configured floor.
+sed -i 's/^KERNEL_MIN_VERSION=.*/KERNEL_MIN_VERSION="7.2.9"/' "$fixture/config/kernel.conf"
 touch "$tmp/boot/vmlinuz-$F"
 cat >> "$fixture/lib/kernel_lifecycle.sh" <<SH
 kernel_lifecycle_installed_all_releases() { printf '%s\n' $F $N1 $N; }

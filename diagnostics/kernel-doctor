@@ -26,7 +26,7 @@ dnf_limit="$(kernel_lifecycle_dnf_limit 2>/dev/null || true)"
 dnf_expected="$(kernel_lifecycle_dnf_installonly_target)"
 fallback="$(kernel_lifecycle_fedora_fallback)"
 
-if kernel_lifecycle_version_at_least "$current"; then emit OK Kernel "$current >= ${KERNEL_MIN_VERSION:-7.2.9}"; else emit KO Kernel "$current < ${KERNEL_MIN_VERSION:-7.2.9}"; fi
+if kernel_lifecycle_version_at_least "$current"; then emit OK Kernel "$current >= ${KERNEL_MIN_VERSION:-7.3.8}"; else emit KO Kernel "$current < ${KERNEL_MIN_VERSION:-7.3.8}"; fi
 if kernel_lifecycle_release_is_stable "$current"; then emit OK 'Kernel stability' "$current is stable"; else emit KO 'Kernel stability' "$current is not a stable release"; fi
 
 if channel="$(kernel_channel)"; then emit OK 'Kernel channel' "$channel — $(kernel_channel_label) from $(kernel_channel_copr)"; else emit KO 'Kernel channel' "unsupported KERNEL_CHANNEL=${KERNEL_CHANNEL:-}"; fi
