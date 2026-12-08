@@ -14,4 +14,17 @@ grep -Fq 'fio --name=' "$ROOT/diagnostics/baseline-doctor"
 grep -Fq 'root and /data must be backed by two distinct physical NVMe devices' "$ROOT/lib/baseline.sh"
 grep -Fq 'BASELINE_MIN_SUSPEND_CYCLES="0"' "$ROOT/config/baseline.conf"
 grep -Fq 'certified after APPLY/reboot' "$ROOT/diagnostics/baseline-doctor"
+# The hardware fingerprint must survive the Fedora -> upstream kernel switch:
+# MemTotal differs per kernel build, the installed-memory class must not.
+tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
+(
+  source "$ROOT/lib/baseline.sh"
+  class() { printf 'MemTotal:       %s kB\n' "$1" > "$tmp/meminfo"; baseline_memory_class_gib "$tmp/meminfo"; }
+  # Same 48 GiB kit seen by two kernels and with a 2 GiB iGPU carve-out.
+  [[ "$(class 49283072)" == 48 && "$(class 49279876)" == 48 && "$(class 47185920)" == 48 ]] || { echo 'memory class not stable across kernels' >&2; exit 1; }
+  # A different kit still changes the hardware identity.
+  [[ "$(class 32768000)" == 32 && "$(class 65536000)" == 64 ]] || { echo 'memory class does not track the installed kit' >&2; exit 1; }
+  printf 'garbage\n' > "$tmp/meminfo"; [[ "$(baseline_memory_class_gib "$tmp/meminfo")" == unknown ]] || { echo 'unreadable meminfo not reported' >&2; exit 1; }
+)
+! grep -Eq 'mem_total_kib|/proc/meminfo\)' "$ROOT/lib/baseline.sh" || { echo 'baseline fingerprint still depends on the exact kernel MemTotal' >&2; exit 1; }
 echo 'baseline contract: PASS'

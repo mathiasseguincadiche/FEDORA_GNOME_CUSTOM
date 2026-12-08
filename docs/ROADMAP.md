@@ -1,7 +1,7 @@
 # Feuille de route
 
-> Mise à jour : 2026-12-07 · Responsable : @mathiasseguincadiche
-> Dernière vérification : 2026-12-07 — PR #242 à #248 fusionnées et CI de `main` (`fdc3ec7`) réussie, préversion 0.25.1 préparée sans certification physique — matériel : non vérifié
+> Mise à jour : 2026-12-08 · Responsable : @mathiasseguincadiche
+> Dernière vérification : 2026-12-08 — release `v0.25.1-rc.1` publiée sur `9e2bf2f` ; corrections de l'audit de finalisation en cours — matériel : non vérifié
 
 Cette page dit où en est le projet et ce qui vient ensuite. Elle ne promet pas de date : chaque étape commence quand la précédente est prouvée. L'état détaillé, preuve par preuve, est dans le [README](../README.md#état-réel).
 
@@ -18,15 +18,16 @@ Cette page dit où en est le projet et ce qui vient ensuite. Elle ne promet pas 
 | Revue documentaire et schémas | Intégré | PR [#240](https://github.com/mathiasseguincadiche/FEDORA_GNOME_CUSTOM/pull/240) ; intégrité documentaire et 14 paires Draw.io/SVG reproductibles ; recette visuelle native complète non exécutée |
 | Préversion 0.25.0 publiée | Réalisé | release `v0.25.0-rc.1` du 2026-11-25, publiée par `release.yml` après la CI verte du commit exact |
 | Audits pré-installation fail-closed | Intégré | PR [#242](https://github.com/mathiasseguincadiche/FEDORA_GNOME_CUSTOM/pull/242) à [#248](https://github.com/mathiasseguincadiche/FEDORA_GNOME_CUSTOM/pull/248) (pilotes GPU, noyau de secours, sources de paquets, RPM GNOME 51, Kickstart, pool KVM, rétention Borg) ; tests CI réussis, aucune nouvelle fonctionnalité |
-| Préversion 0.25.1 | Candidate | manifeste de release préparé ; publication soumise à la CI du commit exact de `main` |
+| Préversion 0.25.1 publiée | Réalisé | release `v0.25.1-rc.1` du 2026-12-07 (commit `9e2bf2f`), publiée par `release.yml` après la CI verte du commit exact |
+| Corrections d'audit de finalisation | En cours | empreinte baseline indépendante du noyau, extensions GNOME activées à la connexion suivante, disponibilité du RPM noyau vérifiée dès le dry-run |
 | Contrôle du PC depuis le Live USB | Prévu | [contrôle Live](FEDORA45_LIVE_PREFLIGHT.md) |
 | Installation, APPLY et Gate 3 sur le PC | Prévu | [guide d'installation](INSTALLATION_GUIDE.md), [qualification](QUALIFICATION.md) |
 | Version 1.0 | Prévu | Gate 3 réussie puis période d'usage réel stable |
 
 ## Prochaines étapes, dans l'ordre
 
-1. **Préparer la préversion suivante**, après revue documentaire et contrôles CI du commit exact, sans annoncer une certification physique.
-2. **Contrôler le PC depuis le Live USB**, au commit publié : matériel, pilotes, les deux T705, sans aucune écriture sur les SSD internes. Exporter le rapport `PREINSTALL_ONLY` et sa somme SHA-256.
+1. **Fusionner les corrections d'audit de finalisation**, puis vérifier la CI du commit exact de `main` qui en résulte : ce SHA servira à la Live, à l'installation et à l'APPLY.
+2. **Contrôler le PC depuis le Live USB**, à ce commit : matériel, pilotes, les deux T705, sans aucune écriture sur les SSD internes. Exporter le rapport `PREINSTALL_ONLY` et sa somme SHA-256.
 3. **Examiner les résultats et décider** : revue du rapport Gate 2, correction des échecs et des incertitudes importantes, puis **GO humain explicite** avant tout effacement du SSD système.
 4. **Installer et qualifier** après accord : installation Fedora 45, import du compte rendu Live, baseline, dry-run, sauvegarde pré-APPLY, APPLY, redémarrage, Gate 3.
 5. **Corriger ce que la Gate 3 révèle**, par petites PR, puis requalifier.

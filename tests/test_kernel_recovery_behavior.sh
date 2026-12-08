@@ -103,8 +103,14 @@ bash -s "$fixture" <<'MODULE' || fail "kernel module Secure Boot precheck (rc=$?
   cd "$fixture"; REPO_ROOT="$fixture"
   source lib/bootstrap.sh; engine_load_libraries; config_load
   log_error() { printf '%s\n' "$*" >> "$T_TMP/module.log"; }
+  log_info() { :; }
   source modules/system/01a_kernel_latest_stable.sh
+  # Read-only RPM availability probe (network) is simulated here.
+  kernel_lifecycle_probe_latest_stable() { [[ "${T_PROBE:-ok}" == ok ]] || return "$EXIT_KERNEL_DEFERRED"; echo 7.2.9-200.vanilla.fc44.x86_64; }
   system_kernel_precheck || exit 91
+  # kernel.org ahead of the COPR fails the dry-run precheck, before any APPLY.
+  rc=0; T_PROBE=lagging system_kernel_precheck || rc=$?
+  [[ "$rc" == "$EXIT_KERNEL_DEFERRED" ]] || exit 94
   rc=0; KERNEL_BLOCK_SECURE_BOOT=false system_kernel_precheck || rc=$?
   [[ "$rc" == "$EXIT_CONFIG_FAILED" ]] && grep -Fq 'KERNEL_BLOCK_SECURE_BOOT must stay true' "$T_TMP/module.log" || exit 92
   for state in enabled; do

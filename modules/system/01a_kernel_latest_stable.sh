@@ -28,6 +28,11 @@ system_kernel_precheck() {
       return "$EXIT_SECURITY_BLOCK"
       ;;
   esac
+  # Read-only: when kernel.org is ahead of the COPR, the dry-run fails here
+  # instead of a real APPLY stopping at this module after earlier mutations.
+  local target
+  target="$(kernel_lifecycle_probe_latest_stable)" || return $?
+  log_info SYSTEM "Kernel target available before APPLY: $target"
 }
 
 system_kernel_plan() {

@@ -187,11 +187,7 @@ gnome_telemetry_apply() {
       if resource_monitor_find_b580_card >/dev/null 2>&1; then
         log_warn GNOME 'Vitals: B580 GPU load is unmeasured until an xe backend is qualified; temperature sensors can be pinned from its menu'
       fi
-      if declare -F gnome_extension_enable_checked >/dev/null; then
-        gnome_extension_enable_checked Vitals "$uuid" || return "$EXIT_APPLY_FAILED"
-      else
-        gnome-extensions enable "$uuid" || return "$EXIT_APPLY_FAILED"
-      fi
+      gnome_extension_enable_checked Vitals "$uuid" || return "$EXIT_APPLY_FAILED"
     fi
     return 0
   fi
@@ -240,11 +236,7 @@ gnome_telemetry_apply() {
       log_warn GNOME 'Resource Monitor: Intel Arc B580 8086:e20b is not visible in DRM sysfs'
     fi
 
-    if declare -F gnome_extension_enable_checked >/dev/null; then
-      gnome_extension_enable_checked 'Resource Monitor' "$uuid" || return "$EXIT_APPLY_FAILED"
-    else
-      gnome-extensions enable "$uuid" || return "$EXIT_APPLY_FAILED"
-    fi
+    gnome_extension_enable_checked 'Resource Monitor' "$uuid" || return "$EXIT_APPLY_FAILED"
   fi
 }
 
@@ -260,7 +252,7 @@ gnome_telemetry_postcheck() {
   [[ -r "$extension_dir/metadata.json" ]] || return "$EXIT_POSTCHECK_FAILED"
   grep -Fxq "source_url=${RESOURCE_MONITOR_SOURCE_URL:-}" "$extension_dir/.fedora-gnome-custom-source" || return "$EXIT_POSTCHECK_FAILED"
   grep -Fxq "review_id=${RESOURCE_MONITOR_REVIEW_ID:-}" "$extension_dir/.fedora-gnome-custom-source" || return "$EXIT_POSTCHECK_FAILED"
-  gnome_extension_active "$uuid" || return "$EXIT_POSTCHECK_FAILED"
+  gnome_extension_active_or_pending "$uuid" || return "$EXIT_POSTCHECK_FAILED"
   if resource_monitor_is_vitals; then
     resource_monitor_vitals_check || return "$EXIT_POSTCHECK_FAILED"
   else

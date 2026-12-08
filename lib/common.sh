@@ -183,3 +183,81 @@ gnome_extension_active() {
   info="$(LC_ALL=C gnome-extensions info "$1" 2>/dev/null)" || return 1
   grep -Eq '^[[:space:]]*State:[[:space:]]+ACTIVE[[:space:]]*$' <<< "$info"
 }
+
+# A running Wayland GNOME Shell only scans extension directories at login: an
+# extension installed during APPLY stays unknown to this session until the user
+# logs out and back in. It is then scheduled through org.gnome.shell
+# enabled-extensions (read by the Shell at the next login) instead of failing
+# APPLY. Doctors and Gate 3 still require the ACTIVE state after that login.
+gnome_extension_known() { gnome-extensions list 2>/dev/null | grep -Fxq "$1"; }
+
+gnome_extension_installed_on_disk() {
+  local dir
+  for dir in "${XDG_DATA_HOME:-$HOME/.local/share}/gnome-shell/extensions" /usr/share/gnome-shell/extensions; do
+    [[ -r "$dir/$1/metadata.json" ]] && return 0
+  done
+  return 1
+}
+
+# gsettings_strv_edit ADD|REMOVE CURRENT_VALUE UUID -> new GVariant string array.
+gsettings_strv_edit() {
+  python3 -c '
+import ast, sys
+action, current, item = sys.argv[1:4]
+text = current.strip()
+if text.startswith("@as "):
+    text = text[4:]
+values = [str(v) for v in ast.literal_eval(text)]
+if action == "ADD" and item not in values:
+    values.append(item)
+if action == "REMOVE":
+    values = [v for v in values if v != item]
+print("[" + ", ".join("\x27" + v + "\x27" for v in values) + "]")
+' "$1" "$2" "$3"
+}
+
+gnome_extension_enabled_setting() {
+  local value
+  value="$(gsettings get org.gnome.shell enabled-extensions 2>/dev/null)" || return 1
+  grep -Fq "'$1'" <<< "$value"
+}
+
+gnome_extension_pending_marker() { printf '%s/gnome/extensions-pending-relogin\n' "${STATE_ROOT:-$REPO_ROOT/state}"; }
+
+gnome_extension_schedule_relogin() {
+  local uuid="$1" current marker
+  current="$(gsettings get org.gnome.shell enabled-extensions 2>/dev/null)" || return 1
+  run_mutating GNOME gsettings set org.gnome.shell enabled-extensions "$(gsettings_strv_edit ADD "$current" "$uuid")" || return 1
+  current="$(gsettings get org.gnome.shell disabled-extensions 2>/dev/null)" || return 1
+  run_mutating GNOME gsettings set org.gnome.shell disabled-extensions "$(gsettings_strv_edit REMOVE "$current" "$uuid")" || return 1
+  is_true "${DRY_RUN:-true}" && return 0
+  marker="$(gnome_extension_pending_marker)"
+  mkdir -p "$(dirname "$marker")" || return 1
+  grep -Fxqs "$uuid" "$marker" || printf '%s\n' "$uuid" >> "$marker"
+}
+
+# Postcheck form: ACTIVE now, or installed, enabled for the next login, user
+# extensions allowed and still unknown to this already running session.
+gnome_extension_active_or_pending() {
+  local uuid="$1"
+  gnome_extension_active "$uuid" && return 0
+  gnome_extension_known "$uuid" && return 1
+  gnome_extension_installed_on_disk "$uuid" || return 1
+  gnome_extension_enabled_setting "$uuid" || return 1
+  [[ "$(gsettings get org.gnome.shell disable-user-extensions 2>/dev/null)" == false ]] || return 1
+  log_warn GNOME "$uuid is installed and enabled for the next login; log out and back in, then run ./diagnostics/gnome-doctor"
+}
+
+gnome_extension_enable_checked() {
+  local label="$1" uuid="$2"
+  command_exists gnome-extensions || { log_error GNOME 'gnome-extensions command unavailable'; return "$EXIT_APPLY_FAILED"; }
+  if ! gnome_extension_known "$uuid"; then
+    gnome_extension_installed_on_disk "$uuid" || { log_error GNOME "$label ($uuid) is not installed"; return "$EXIT_APPLY_FAILED"; }
+    gnome_extension_schedule_relogin "$uuid" || { log_error GNOME "Cannot schedule $label for the next login"; return "$EXIT_APPLY_FAILED"; }
+    log_warn GNOME "$label is installed; this running GNOME session cannot load it. It is enabled for the next login: log out and back in after APPLY"
+    return 0
+  fi
+  if ! gnome_extension_active "$uuid"; then
+    run_mutating GNOME gnome-extensions enable "$uuid" || return "$EXIT_APPLY_FAILED"
+  fi
+}

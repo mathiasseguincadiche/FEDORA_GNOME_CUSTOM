@@ -1,7 +1,7 @@
 # Le bureau GNOME
 
-> Mise à jour : 2026-11-04 · Responsable : @mathiasseguincadiche
-> Dernière vérification : 2026-11-04 — extensions relues contre `config/gnome-extensions.lock`, réglages contre `config/gnome-polish.conf`, `config/gnome.conf` et `modules/gnome/` — matériel : non vérifié
+> Mise à jour : 2026-12-08 · Responsable : @mathiasseguincadiche
+> Dernière vérification : 2026-12-08 — activation des extensions à la connexion suivante relue contre `lib/common.sh` et `modules/gnome/` — matériel : non vérifié
 
 Fedora livre GNOME tel que ses développeurs l'ont conçu : propre, mais dépouillé. Le projet garde ce GNOME officiel (GNOME 51 sur Fedora 45, Wayland, Adwaita/libadwaita, applications Fedora) et lui ajoute **l'ergonomie qu'Ubuntu apporte à GNOME**, sans son thème Yaru ni ses icônes ([ADR 0013](adr/0013-ubuntu-grade-gnome-polish.md)).
 
@@ -125,7 +125,7 @@ modules/gnome/24_gnome_extensions.sh, 24b_resource_monitor.sh, 24c_ubuntu_polish
 
 Pour la finition, une seule table (`gnome_polish_desired_settings`) sert à écrire, vérifier et diagnostiquer.
 
-Sous Wayland, la première activation des extensions peut demander une nouvelle session : se déconnecter, se reconnecter, puis lancer les contrôles.
+Sous Wayland, une extension installée pendant l'APPLY n'est chargée qu'à la connexion suivante. L'APPLY ne s'arrête pas pour autant : il l'ajoute à `org.gnome.shell enabled-extensions` et la signale comme activée pour la prochaine connexion. Se déconnecter puis se reconnecter (ou redémarrer), puis lancer `./diagnostics/gnome-doctor`, qui exige l'état `ACTIVE`.
 
 ## Personnaliser
 

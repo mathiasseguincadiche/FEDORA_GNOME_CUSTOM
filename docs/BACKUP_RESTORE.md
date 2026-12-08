@@ -1,7 +1,7 @@
 # Sauvegarde, restauration et reprise après sinistre
 
-> Mise à jour : 2026-11-09 · Responsable : @mathiasseguincadiche
-> Dernière vérification : 2026-11-09 — options de restauration et écritures du plan de reprise recoupées avec les scripts ; essais physiques non rejoués — matériel : non vérifié
+> Mise à jour : 2026-12-08 · Responsable : @mathiasseguincadiche
+> Dernière vérification : 2026-12-08 — préparation du XS1000 en ext4 relue contre `prepare-preapply-backup.sh` et `config/local.conf.example` ; essais physiques non rejoués — matériel : non vérifié
 
 **Une sauvegarde doit permettre de récupérer quelque chose, pas seulement produire un fichier.**
 
@@ -102,6 +102,25 @@ Le support prévu est le **Kingston XS1000** (~1,8 To), un SSD externe USB 3.2 G
 - **le seul** support externe monté lors de la sauvegarde pré-APPLY, si `BACKUP_REPOSITORY` est vide. Sinon, renseigner `BACKUP_REPOSITORY` dans `config/local.conf`.
 
 Un dépôt chiffré est refusé : aucune phrase de passe n'existe, et aucune ne peut donc être perdue. Un Fedora neuf avec `borgbackup` suffit pour restaurer.
+
+### Formater le XS1000 en ext4
+
+> [!CAUTION]
+> **Point de non-retour :** le formatage efface tout le contenu du XS1000. Ne le faire que sur un XS1000 neuf ou sans aucune donnée à garder, et jamais sur l'un des deux T705.
+
+Sur Fedora installé, XS1000 branché et **démonté** :
+
+```bash
+lsblk -e7 -o NAME,TRAN,MODEL,SERIAL,SIZE,FSTYPE,LABEL,MOUNTPOINTS   # lecture seule : repérer la ligne usb « XS1000 »
+```
+
+Repérer la partition du XS1000 (`TRAN` = `usb`, modèle Kingston XS1000, environ 1,8 To). Si elle est montée, la démonter depuis Fichiers. Puis, en remplaçant `PARTITION_DU_XS1000` par le nom relevé (par exemple `sdb1`, **jamais** un `nvme…`) :
+
+```bash
+sudo mkfs.ext4 -L XS1000 /dev/PARTITION_DU_XS1000
+```
+
+Le nom de volume `XS1000` fait monter le disque sur `/run/media/$USER/XS1000`, le chemin proposé par `config/local.conf.example`. La racine d'un ext4 neuf appartient à root : `./prepare-preapply-backup.sh` crée lui-même `Backup-Fedora/borg` avec `sudo` et vous en donne la propriété. Pour l'export de la preuve Live, préférer une autre clé en exFAT ou FAT.
 
 ## Sauvegarder
 

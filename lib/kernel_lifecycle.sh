@@ -200,6 +200,62 @@ kernel_lifecycle_available_for_upstream() {
   printf '%s\n' "${matches[@]}" | sort -V | tail -n1
 }
 
+# Read-only availability probe used by the dry-run and the APPLY gate: proves
+# that the exact kernel.org stable RPM is already published before APPLY starts
+# mutating the system. It never enables the COPR or edits DNF configuration:
+# when the COPR is not configured yet (first APPLY), its public repositories are
+# read through --repofrompath (metadata only, nothing installed).
+kernel_lifecycle_probe_copr_base() { printf '%s\n' 'https://download.copr.fedorainfracloud.org/results/@kernel-vanilla'; }
+
+# Prints every available kernel-core VERSION-RELEASE.ARCH. With the COPR already
+# configured, its enabled repositories are used; otherwise each public COPR
+# repository is queried on its own, so one missing chroot cannot hide the other.
+kernel_lifecycle_probe_candidates() {
+  local core="$1" release base project
+  local -a repo_args=()
+  if kernel_lifecycle_channel_repo_id >/dev/null 2>&1; then
+    mapfile -t repo_args < <(kernel_lifecycle_repo_args)
+    (( ${#repo_args[@]} > 0 )) || return 1
+    kernel_lifecycle_query_dnf --refresh "${repo_args[@]}" repoquery --available \
+      --qf $'%{VERSION}-%{RELEASE}.%{ARCH}\n' "$core" 2>/dev/null || true
+    return 0
+  fi
+  release="${KERNEL_DNF_RELEASE:-$(rpm -E %fedora 2>/dev/null || true)}"
+  [[ "$release" =~ ^[0-9]+$ ]] || return 1
+  base="$(kernel_lifecycle_probe_copr_base)"
+  for project in stable fedora; do
+    kernel_lifecycle_query_dnf --refresh \
+      "--repofrompath=fgc-probe-kernel-vanilla-$project,$base/$project/fedora-$release-x86_64/" \
+      "--repo=fgc-probe-kernel-vanilla-$project" repoquery --available \
+      --qf $'%{VERSION}-%{RELEASE}.%{ARCH}\n' "$core" 2>/dev/null || true
+  done
+}
+
+kernel_lifecycle_probe_latest_stable() {
+  local upstream core candidate candidates
+  local -a matches=()
+  kernel_channel_require_platform || return $?
+  command_exists dnf5 || { ui_error 'dnf5 is required to prove kernel RPM availability'; return "$EXIT_PRECHECK_FAILED"; }
+  upstream="$(kernel_lifecycle_upstream_latest)" || {
+    ui_error 'Cannot read the kernel.org stable release feed; APPLY would stop at the kernel step. Check the network and retry.'
+    return "$EXIT_KERNEL_DEFERRED"
+  }
+  core="$(kernel_channel_core_package)" || return 1
+  candidates="$(kernel_lifecycle_probe_candidates "$core")" || { ui_error 'Cannot build the read-only kernel repository query'; return "$EXIT_PRECHECK_FAILED"; }
+  while IFS= read -r candidate; do
+    kernel_channel_release_matches "$candidate" || continue
+    kernel_lifecycle_version_matches_upstream "$candidate" "$upstream" || continue
+    kernel_lifecycle_release_is_stable "$candidate" || continue
+    kernel_lifecycle_version_at_least "$candidate" || continue
+    matches+=("$candidate")
+  done <<< "$candidates"
+  (( ${#matches[@]} > 0 )) || {
+    ui_error "kernel.org stable=$upstream is not yet published by $(kernel_channel_copr). APPLY would stop at the kernel step: retry the dry-run once the RPM is available (usually within a day)."
+    return "$EXIT_KERNEL_DEFERRED"
+  }
+  printf '%s\n' "${matches[@]}" | sort -V | tail -n1
+}
+
 kernel_lifecycle_latest_nevras() {
   local release="$1" pkg found vr
   local -a required=() optional=() repo_args=()

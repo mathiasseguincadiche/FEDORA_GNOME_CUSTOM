@@ -180,6 +180,7 @@ Native Fedora validation:
   ./control.sh validate import LIVE_PROOF.json
   ./control.sh validate status
   ./control.sh validate gate3 [status|record-suspend|certify]
+  ./control.sh validate gate3 [gpu-soak|network-lan|network-wifi|audio-cert|display-cert|physical-status]
 EOF
       exit 0 ;;
     *) echo 'Unknown validation command. Use: ./control.sh validate help' >&2; exit "$EXIT_USAGE" ;;

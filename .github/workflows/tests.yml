@@ -137,6 +137,8 @@ jobs:
       - if: ${{ !cancelled() }}
         run: bash tests/test_baseline_contract.sh
       - if: ${{ !cancelled() }}
+        run: bash tests/test_gnome_extension_relogin_behavior.sh
+      - if: ${{ !cancelled() }}
         run: bash tests/test_kernel_lifecycle_contract.sh
       - if: ${{ !cancelled() }}
         run: bash tests/test_kernel_fedora_fallback_behavior.sh
