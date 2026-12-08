@@ -45,12 +45,15 @@ use_lock() { # use_lock FILE -> exports its variables for the next run
 # --- Fedora 45 reviewed identities -------------------------------------------------------
 (
   use_lock "$ROOT/profiles/fedora45/gnome-extensions.lock"
-  run gnome_show_desktop_is_button || fail 'Show Desktop Button identity not detected'
-  run resource_monitor_is_vitals || fail 'Vitals identity not detected'
-  [[ "$(run gnome_show_desktop_label)" == 'Show Desktop Button' ]] || fail 'button label'
-  [[ "$(run resource_monitor_label)" == 'Vitals' ]] || fail 'vitals label'
+  [[ "$SHOW_DESKTOP_PLUS_UUID" == show-desktop-button@amivaleo ]] || fail 'Show Desktop Button identity not locked'
+  [[ "$RESOURCE_MONITOR_UUID" == Vitals@CoreCoding.com ]] || fail 'Vitals identity not locked'
+  # The GNOME 50 variants (Show Desktop Plus, Resource Monitor) have no code path left.
+  for gone in gnome_show_desktop_is_button gnome_show_desktop_label gnome_show_desktop_plus_settings_apply \
+    resource_monitor_is_vitals resource_monitor_label resource_monitor_json_cpu; do
+    if run declare -F "$gone" >/dev/null; then fail "GNOME 50 variant helper still defined: $gone"; fi
+  done
 
-  run gnome_show_desktop_plus_settings_apply || fail 'button settings apply'
+  run gnome_show_desktop_button_settings_apply || fail 'button settings apply'
   [[ "$(<"$store/org.gnome.shell.extensions.show-desktop-button.indicator-position")" == "'LEFT_END'" ]] || fail 'button position'
   [[ "$(<"$store/org.gnome.shell.extensions.show-desktop-button.show-desktop-shortcut")" == "['<Super>d']" ]] || fail 'button shortcut'
   run gnome_show_desktop_button_settings_check || fail 'button check on applied settings'

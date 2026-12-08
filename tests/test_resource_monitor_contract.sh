@@ -26,10 +26,22 @@ grep -Fq 'gnome.display_repair|GNOME|gnome.polish|modules/gnome/25_display_repai
 
 for token in \
   '0x8086' '0xe20b' 'k10temp|zenpower' \
-  "itemsposition \"['cpu', 'ram', 'eth', 'wlan', 'gpu']\"" \
-  'diskstatsstatus false' 'swapstatus false' 'netautohidestatus true' \
-  'thermaltemperatureunit' 'gpustatus' 'runtime_is_baremetal'; do
-  grep -Fq "$token" "$MODULE" || { echo "Resource Monitor module invariant missing: $token" >&2; exit 1; }
+  'update-time' 'position-in-panel' 'show-processor' 'show-memory' 'show-network' \
+  'show-temperature' 'show-gpu' 'hot-sensors' 'runtime_is_baremetal'; do
+  grep -Fq "$token" "$MODULE" || { echo "Vitals telemetry module invariant missing: $token" >&2; exit 1; }
+done
+
+# Vitals is the only GNOME 51 telemetry identity: the GNOME 50 Resource Monitor
+# and Show Desktop Plus settings and their configuration keys are gone.
+for gone in itemsposition cpustatus ramstatus netethstatus diskstatsstatus thermalcputemperaturestatus refreshtime; do
+  if grep -Fq "$gone" "$MODULE" "$DOCTOR"; then echo "GNOME 50 Resource Monitor setting still used: $gone" >&2; exit 1; fi
+done
+for gone in left-click-action middle-click-action show-hidden-count icon-style; do
+  if grep -Fq "$gone" "$ROOT/modules/gnome/24_gnome_extensions.sh"; then echo "GNOME 50 Show Desktop Plus setting still used: $gone" >&2; exit 1; fi
+done
+for gone in RESOURCE_MONITOR_SHOW_ICONS SHOW_DESKTOP_PLUS_LEFT_CLICK_ACTION SHOW_DESKTOP_PLUS_MIDDLE_CLICK_ACTION \
+  SHOW_DESKTOP_PLUS_CURRENT_MONITOR_ONLY SHOW_DESKTOP_PLUS_ICON_STYLE SHOW_DESKTOP_PLUS_SHOW_HIDDEN_COUNT; do
+  if grep -q "^$gone=" "$CONF"; then echo "configuration key without effect: $gone" >&2; exit 1; fi
 done
 
 for token in 'Ryzen CPU temperature source' 'Intel Arc B580' 'B580 GPU load source' 'B580 temperature source' 'EXPECTED' 'runtime_is_baremetal'; do

@@ -1,7 +1,7 @@
 # Le bureau GNOME
 
 > Mise à jour : 2026-12-08 · Responsable : @mathiasseguincadiche
-> Dernière vérification : 2026-12-08 — activation des extensions à la connexion suivante relue contre `lib/common.sh` et `modules/gnome/` ; service de secrets oo7 relu contre `modules/desktop/26_desktop_integration.sh` et `lib/secret_service.sh` — matériel : non vérifié
+> Dernière vérification : 2026-12-08 — activation des extensions à la connexion suivante relue contre `lib/common.sh` et `modules/gnome/` ; service de secrets oo7 relu contre `modules/desktop/26_desktop_integration.sh` et `lib/secret_service.sh` ; variantes GNOME 50 retirées de `modules/gnome/24_gnome_extensions.sh` et `24b_resource_monitor.sh` — matériel : non vérifié
 
 Fedora livre GNOME tel que ses développeurs l'ont conçu : propre, mais dépouillé. Le projet garde ce GNOME officiel (GNOME 51 sur Fedora 45, Wayland, Adwaita/libadwaita, applications Fedora) et lui ajoute **l'ergonomie qu'Ubuntu apporte à GNOME**, sans son thème Yaru ni ses icônes ([ADR 0013](adr/0013-ubuntu-grade-gnome-polish.md)).
 
@@ -35,7 +35,7 @@ Chaque extension remplit une fonction précise. Les identités et archives exact
 
 URL, version, UUID, compatibilité GNOME 51 et SHA-256 des quatre archives téléchargées sont dans `config/gnome-extensions.lock`, qui doit rester identique à `profiles/fedora45/gnome-extensions.lock`. Chaque installateur refuse une archive dont l'un de ces éléments diffère, compile les schémas et garde la provenance dans `.fedora-gnome-custom-source`.
 
-Gtk4 DING, Show Desktop Button et Vitals remplacent Desktop Icons NG, Show Desktop Plus et Resource Monitor, lors de la qualification initiale GNOME 51. Les préfixes de configuration `DING_*`, `SHOW_DESKTOP_PLUS_*` et `RESOURCE_MONITOR_*` sont conservés comme noms de rôle. Les réglages propres aux anciennes extensions (actions de clic, badge, style d'icône de Show Desktop Plus) ne sont pas appliqués. Les sources GNOME 50 ont été retirées avec Fedora 44 ([ADR 0023](adr/0023-remove-fedora44.md)) ; l'historique Git les conserve.
+Gtk4 DING, Show Desktop Button et Vitals remplacent Desktop Icons NG, Show Desktop Plus et Resource Monitor, lors de la qualification initiale GNOME 51. Les préfixes de configuration `DING_*`, `SHOW_DESKTOP_PLUS_*` et `RESOURCE_MONITOR_*` sont conservés comme noms de rôle. Le code et les réglages propres aux anciennes extensions (actions de clic, badge et style d'icône de Show Desktop Plus, éléments et unités de Resource Monitor) ont été retirés le 8 décembre 2026, avec leurs six clés de configuration. Les sources GNOME 50 ont été retirées avec Fedora 44 ([ADR 0023](adr/0023-remove-fedora44.md)) ; l'historique Git les conserve.
 
 ### Bureau et Corbeille (Gtk4 DING)
 

@@ -219,4 +219,33 @@ for test_file in "$ROOT"/tests/test_*.sh; do
   grep -RqF "$rel" "$ROOT/.github/workflows" || { echo "test never executed by CI: $rel" >&2; exit 1; }
 done
 
+# A stalled Fedora mirror once held a download for 15 minutes and cancelled the
+# kernel job. Every Fedora container job first sets the same DNF failover
+# (below 100 KiB/s for 30 s, next mirror), checks that DNF loaded it, and only
+# then runs DNF; the QEMU guest sets it before its first transaction.
+python3 - "$ROOT" <<'PY'
+import pathlib, re, sys
+root = pathlib.Path(sys.argv[1])
+setting = "printf '[main]\\nminrate=100k\\ntimeout=30\\n' > /etc/dnf/libdnf5.conf.d/90-ci-mirror-failover.conf"
+check = "grep -Fxq 'minrate = 102400' <<<\"$config\""
+jobs = 0
+for workflow in sorted((root / ".github/workflows").glob("*.yml")):
+    lines = workflow.read_text().splitlines()
+    for index, line in enumerate(lines):
+        if not re.match(r"^    container: registry\.fedoraproject\.org/fedora:", line):
+            continue
+        jobs += 1
+        steps = lines.index("    steps:", index)
+        first = next(i for i in range(steps + 1, len(lines)) if lines[i].startswith("      - "))
+        block = lines[first:next((i for i in range(first + 1, len(lines)) if lines[i].startswith("      - ")), len(lines))]
+        text = "\n".join(block)
+        assert block[0] == "      - name: Fail over slow Fedora mirrors", f"{workflow.name}:{first + 1}: DNF mirror failover is not the first step"
+        assert setting in text and check in text, f"{workflow.name}:{first + 1}: DNF mirror failover differs from the shared setting"
+assert jobs >= 12, f"only {jobs} Fedora container jobs found"
+guest = (root / ".github/scripts/fedora-gnome-guest.sh").read_text()
+assert setting in guest, "QEMU guest lacks the DNF mirror failover"
+prepare = guest[guest.index("  prepare-base)"):guest.index("  install)")]
+assert prepare.index("dnf_mirror_failover") < prepare.index("dnf -y upgrade"), "QEMU guest runs DNF before the mirror failover"
+PY
+
 echo 'CI maturity contract: PASS'

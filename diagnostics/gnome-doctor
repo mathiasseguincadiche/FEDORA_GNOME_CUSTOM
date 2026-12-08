@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Read-only check of the GNOME session: the six extensions, DING desktop icons, Show
-# Desktop, Resource Monitor telemetry and the desktop settings.
+# Desktop, Vitals telemetry and the desktop settings.
 set -Eeuo pipefail
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 source "$REPO_ROOT/lib/bootstrap.sh"; engine_bootstrap
@@ -159,9 +159,9 @@ fi
 
 if is_true "${ENABLE_RESOURCE_MONITOR:-false}"; then
   if bash "$REPO_ROOT/diagnostics/resource-monitor-doctor" --quiet; then
-    if ! $quiet; then ui_check OK 'Resource Monitor telemetry' 'doctor passed for current runtime'; fi
+    if ! $quiet; then ui_check OK 'Vitals telemetry' 'doctor passed for current runtime'; fi
   else
-    if ! $quiet; then ui_check KO 'Resource Monitor telemetry' 'doctor reported a contract failure'; fi
+    if ! $quiet; then ui_check KO 'Vitals telemetry' 'doctor reported a contract failure'; fi
     ((ko+=1))
   fi
 fi
