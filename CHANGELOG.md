@@ -10,6 +10,7 @@ Corrections issues de l'audit de finalisation avant la Gate 2, sans nouvelle fon
 - Cohérence noyau : les commentaires et le plan affiché des modules `hardware.graphics` et `hardware.cpu_memory`, ainsi que le guide AppImage, ne présentent plus le noyau Fedora comme noyau courant ; ils citent le noyau Linux amont stable (canal Vanilla) réellement installé. Aucun comportement modifié.
 - Nom du projet : le README, le portail de la documentation et le guide du contributeur s'intitulent désormais « Fedora GNOME Custom », comme le dépôt ; « Golden » reste le nom de la configuration de référence.
 - Architecture : la règle de numérotation des modules est écrite. Le numéro trie les fichiers dans un dossier ; l'ordre d'exécution vient uniquement de `manifests/module-plan.conf`. Aucun fichier renommé.
+- Portail de la documentation : section « l'essentiel » avant une première installation, avec les trois guides à lire dans l'ordre et leur durée de lecture ; les autres guides sont présentés comme des références. Notions clés : consigne de lecture remise au registre impersonnel de la charte.
 - Documentation : écran à régler sur 240 Hz et outils `lspci`/`lsusb` avant la Live, support d'export inscriptible, formatage du XS1000 en ext4, feuille de route après la publication de la 0.25.1 ; aide `validate` complétée.
 
 ## 0.25.1 — Audits pré-installation fail-closed (RC1)

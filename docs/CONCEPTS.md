@@ -1,13 +1,13 @@
 # Les notions clés du projet
 
-> Mise à jour : 2026-11-25 · Responsable : @mathiasseguincadiche
-> Dernière vérification : 2026-11-25 — exemples de preuves et limites de confidentialité — matériel : non vérifié
+> Mise à jour : 2026-12-08 · Responsable : @mathiasseguincadiche
+> Dernière vérification : 2026-12-08 — exemples de preuves et limites de confidentialité ; registre impersonnel relu — matériel : non vérifié
 
 Le projet repose sur sept idées, qui reviennent dans tous les guides. Cette page les explique une à une : le problème qu'elles règlent, leur principe, leur place dans le projet, comment les vérifier et ce qu'elles ne garantissent pas.
 
 **Objectif de la page :** savoir expliquer pourquoi `install.sh --apply` peut refuser de s'exécuter, ce que prouve une CI verte, pourquoi une preuve devient périmée et à quel moment le propriétaire doit décider. Les termes sont définis dans le [glossaire](GLOSSARY.md) ; la vue d'ensemble est dans l'[architecture](ARCHITECTURE.md).
 
-**Pour lire progressivement :** commence par les trois premières notions avant une installation ; reviens aux sauvegardes, au noyau et au réseau KVM au moment de les utiliser. Les explications donnent le principe ; les procédures détaillées restent dans les guides spécialisés.
+**Pour lire progressivement :** commencer par les trois premières notions avant une installation ; revenir aux sauvegardes, au noyau et au réseau KVM au moment de les utiliser. Les explications donnent le principe ; les procédures détaillées restent dans les guides spécialisés.
 
 ## 1. Fermé par défaut (fail-closed)
 
