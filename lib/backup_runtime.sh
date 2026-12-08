@@ -185,6 +185,18 @@ BACKUP_DEVOPS_SECRET_EXCLUDES=(
   're:(^|/)\.local/share/flatpak/secrets(/|$)'
 )
 
+# Rebuildable user data that also breaks certification, under any source root.
+# Rootless Podman/Toolbox storage holds image files owned by sub-UIDs or with
+# mode 000 (for example etc/shadow), so Borg reports "Permission denied" and the
+# archive is refused. Steam's client, Proton, runtimes, shader caches and default
+# library are re-downloadable tens of GiB; only its per-account userdata (local
+# saves, settings) is kept. The Trash holds deleted files.
+BACKUP_REBUILDABLE_EXCLUDES=(
+  're:(^|/)\.local/share/containers(/|$)'
+  're:(^|/)\.local/share/Steam/(?!userdata(/|$))'
+  're:(^|/)\.local/share/Trash(/|$)'
+)
+
 # Borg only sees fedora-system-config.tar.gz after it has been created: its
 # --exclude rules cannot remove sensitive files *inside* that tarball. Apply
 # these restrictions at tar creation time for BOTH preapply and full backups.
@@ -232,7 +244,7 @@ backup_engine_create() {
   shift
   backup_engine_kind_valid "$kind" || return 2
   local -a opts=()
-  for pattern in "${BACKUP_PRIVATE_KEY_EXCLUDES[@]}" "${BACKUP_DEVOPS_SECRET_EXCLUDES[@]}"; do opts+=(--exclude "$pattern"); done
+  for pattern in "${BACKUP_PRIVATE_KEY_EXCLUDES[@]}" "${BACKUP_DEVOPS_SECRET_EXCLUDES[@]}" "${BACKUP_REBUILDABLE_EXCLUDES[@]}"; do opts+=(--exclude "$pattern"); done
   while (($#)) && [[ "$1" != -- ]]; do
     [[ ( "$1" == --exclude || "$1" == --comment ) && -n "${2:-}" ]] || return 2
     if [[ "$1" == --comment ]]; then

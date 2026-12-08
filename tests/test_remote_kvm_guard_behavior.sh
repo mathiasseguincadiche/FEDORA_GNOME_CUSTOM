@@ -48,6 +48,28 @@ out="$(run_check)" || fail 'tailscale-style policy routing must be supported'
 grep -Fq '100.100.100.100/32' <<<"$out" || fail "tailscale table routes not protected: $out"
 grep -Fq 'policy_tables=52' <<<"$out" || fail "policy table 52 not reported: $out"
 
+# 3b. The four rules tailscaled really installs, including the fwmark "unreachable"
+# rule that carries no table: dropping rules expose no network and are ignored.
+printf '%s\n' '0:	from all lookup local' \
+  '5210:	from all fwmark 0x80000/0xff0000 lookup main' \
+  '5230:	from all fwmark 0x80000/0xff0000 lookup default' \
+  '5250:	from all fwmark 0x80000/0xff0000 unreachable' \
+  '5270:	from all lookup 52' \
+  '32766:	from all lookup main' '32767:	from all lookup default' > "$tmp/rules"
+out="$(run_check)" || fail "real tailscaled rules refused: $out"
+grep -Fq '100.100.100.100/32' <<<"$out" || fail "tailscale table routes not protected with the real rules: $out"
+grep -Fq 'policy_tables=52' <<<"$out" || fail "policy table 52 not reported with the real rules: $out"
+for action in prohibit blackhole; do
+  printf '%s\n' '0:	from all lookup local' "5300:	from 10.9.0.0/16 $action" '5270:	from all lookup 52' \
+    '32766:	from all lookup main' '32767:	from all lookup default' > "$tmp/rules"
+  run_check >/dev/null || fail "$action rule without a table refused"
+done
+# A rule without a table that still forwards packets (goto) stays unsupported.
+printf '%s\n' '0:	from all lookup local' '5300:	from all goto 5270' '5270:	from all lookup 52' \
+  '32766:	from all lookup main' '32767:	from all lookup default' > "$tmp/rules"
+if run_check >/dev/null 2>&1; then fail 'goto rule without a table accepted'; fi
+printf '%s\n' '0:	from all lookup local' '32766:	from all lookup main' '32767:	from all lookup default' > "$tmp/rules"
+
 # 4. Invalid or overlapping static ranges fail closed.
 if run_check KVM_EXTRA_PROTECTED_CIDRS=not-a-cidr >/dev/null 2>&1; then fail 'invalid extra CIDR must be rejected'; fi
 if run_check KVM_EXTRA_PROTECTED_CIDRS=192.168.50.0/24 >/dev/null 2>&1; then fail 'extra CIDR overlapping the KVM subnet must be rejected'; fi

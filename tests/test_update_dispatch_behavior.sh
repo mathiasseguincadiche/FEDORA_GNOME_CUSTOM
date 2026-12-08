@@ -68,6 +68,22 @@ for mode in --apply --dnf-only; do
   [[ "$rc" != 0 && "$(calls)" == backup ]] || fail "$mode continued after a failed backup (rc=$rc): $(calls)"
 done
 
+# An offline update already prepared is refused before the long backup.
+mkdir -p "$tmp/state"
+for phase in prepared reboot-requested; do
+  printf 'schema=3\nphase=%s\nmode=full\n' "$phase" > "$tmp/state/last-system-update.status"
+  for mode in --apply --dnf-only; do
+    rc="$(dispatch "$mode")"
+    [[ "$rc" == 50 && ! -s "$T_LOG" ]] || fail "$mode backed up despite a pending $phase update (rc=$rc): $(calls)"
+    grep -Fq 'already pending' "$tmp/out" || fail "$mode did not explain the pending update"
+  done
+done
+for phase in completed failed no-transaction; do
+  printf 'schema=3\nphase=%s\nmode=full\n' "$phase" > "$tmp/state/last-system-update.status"
+  [[ "$(dispatch --apply)" == 0 && "$(calls)" == 'backup|prepare full' ]] || fail "--apply refused after a $phase update: $(calls)"
+done
+rm -f "$tmp/state/last-system-update.status"
+
 # Every mutation is refused outside bare metal, before any work.
 for mode in --apply --dnf-only --offline-reboot --finalize --flatpak-only; do
   rc="$(T_RUNTIME=vm dispatch "$mode")"

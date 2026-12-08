@@ -1,7 +1,7 @@
 # Glossaire
 
-> Mise à jour : 2026-11-06 · Responsable : @mathiasseguincadiche
-> Dernière vérification : 2026-11-06 — terminologie de Gate 2, Gate 3 et GO / NO-GO relue contre `lib/validation_gates.sh` et le guide Live USB — matériel : non vérifié
+> Mise à jour : 2026-12-08 · Responsable : @mathiasseguincadiche
+> Dernière vérification : 2026-12-08 — terminologie de Gate 2, Gate 3 et GO / NO-GO relue contre `lib/validation_gates.sh` et le guide Live USB ; service de secrets relu contre `lib/secret_service.sh` — matériel : non vérifié
 
 Définitions courtes des termes du projet, pour la compréhension pratique. Les conventions de rédaction sont dans le [guide du contributeur](../CONTRIBUTING.md#écrire-la-documentation).
 
@@ -174,7 +174,7 @@ Un même concept porte le même nom dans tous les guides. Les variantes anglaise
 
 **Portal / xdg-desktop-portal** — interfaces D-Bus utilisées par les applications sandboxées/Wayland pour des actions comme FileChooser ou ScreenCast.
 
-**GNOME Keyring / Secret Service** — stockage de secrets intégré à la session GNOME.
+**oo7 / Secret Service** — service de secrets (Secret Service) de la session : il garde les mots de passe et jetons des applications. Fedora 45 utilise oo7 à la place de GNOME Keyring ; le projet n'en garde qu'un ([ADR 0022](adr/0022-oo7-single-secret-service.md)).
 
 **Six extensions** — Dash to Dock et AppIndicator (RPM Fedora), Gtk4 DING, Show Desktop Button, Vitals et Tiling Assistant (archives épinglées). Chacune remplit un rôle précis ([GNOME](GNOME.md)).
 

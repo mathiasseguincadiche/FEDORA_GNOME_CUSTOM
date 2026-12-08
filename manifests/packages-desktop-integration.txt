@@ -1,6 +1,7 @@
-# Secrets / credentials
-gnome-keyring
-gnome-keyring-pam
+# Secrets / credentials: oo7 is the only Secret Service, as in Fedora 45; GNOME Keyring is excluded
+oo7-daemon
+pam_oo7
+oo7-portal
 libsecret
 seahorse
 

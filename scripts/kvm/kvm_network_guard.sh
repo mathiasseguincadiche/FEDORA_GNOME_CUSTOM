@@ -34,6 +34,14 @@ custom_policy_tables() {
     case "$line" in
       '0:'*'lookup local'|'32766:'*'lookup main'|'32767:'*'lookup default') continue ;;
     esac
+    # A rule whose action is to drop matching packets routes nothing towards a
+    # table, so it exposes no host network (tailscaled installs
+    # "5250: from all fwmark 0x80000/0xff0000 unreachable"). A goto or any
+    # other rule without a table stays unsupported and fails closed below.
+    if awk '{ for (i = 2; i <= NF; i++) { if ($i == "lookup" || $i == "table") table = 1; if ($i ~ /^(unreachable|prohibit|blackhole)$/) action = 1 } }
+            END { exit !(action && !table) }' <<<"$line"; then
+      continue
+    fi
     table="$(awk '{for(i=1;i<=NF;i++) if($i=="lookup" || $i=="table") {print $(i+1); exit}}' <<<"$line")"
     [[ -n "$table" ]] || { log_error "unsupported custom IPv4 rule without routing table: $line"; return 1; }
     case "$table" in local|main|default) continue ;; esac

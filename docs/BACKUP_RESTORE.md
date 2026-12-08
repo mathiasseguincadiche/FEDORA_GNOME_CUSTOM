@@ -1,7 +1,7 @@
 # Sauvegarde, restauration et reprise après sinistre
 
 > Mise à jour : 2026-12-08 · Responsable : @mathiasseguincadiche
-> Dernière vérification : 2026-12-08 — préparation du XS1000 en ext4 relue contre `prepare-preapply-backup.sh` et `config/local.conf.example` ; essais physiques non rejoués — matériel : non vérifié
+> Dernière vérification : 2026-12-08 — préparation du XS1000 en ext4 relue contre `prepare-preapply-backup.sh` et `config/local.conf.example` ; exclusions des données reconstructibles relues contre `BACKUP_REBUILDABLE_EXCLUDES` et `tests/test_borg_roundtrip.sh` (vrai Borg, utilisateur non privilégié) ; essais physiques non rejoués — matériel : non vérifié
 
 **Une sauvegarde doit permettre de récupérer quelque chose, pas seulement produire un fichier.**
 
@@ -44,7 +44,7 @@ La sauvegarde pré-APPLY n'est validée qu'après `borg check --verify-data` et 
 | `/data/Documents` (via XDG Documents), `/data/Projets`, `/data/IA/Openclaw` | oui | oui | non |
 | Bureau, Images, Vidéos, Musique (dossiers XDG), `~/Development` | oui | oui | non |
 | `.config` | oui | oui | oui |
-| `.mozilla`, `.var/app`, `.local/share` | oui | oui | `.local/share/gnome-shell` seulement |
+| `.mozilla`, `.var/app`, `.local/share` (sans stockage Podman, Steam hors `userdata` ni Corbeille, voir plus bas) | oui | oui | `.local/share/gnome-shell` seulement |
 | Inventaire du système (paquets RPM et Flatpak, services, montages, PCI, réglages GNOME), `/etc` et `/boot` **avec exclusions de secrets connus**, copie privée de `config/local.conf` | non | oui | oui |
 | Fichiers suivis du dépôt du projet | non | non | oui |
 
@@ -57,6 +57,10 @@ Les dossiers XDG sont résolus avec `xdg-user-dir` au moment de chaque sauvegard
 - **Les machines virtuelles** : disques, définitions XML libvirt, NVRAM, état TPM (swtpm) et médias cloud-init. `BACKUP_VM_DISKS`, `BACKUP_LIBVIRT_METADATA` et `BACKUP_VM_CLOUD_INIT_METADATA` sont forcés à `false` ; une valeur `true` fait échouer la sauvegarde, et l'option `--include-vms` est refusée. Les exports de VM restent manuels (voir [plus bas](#exports-de-vm)).
 - **`/data/ISO` et `/data/Jeux`** : volumineux et retéléchargeables. Une sauvegarde de partie, de mod rare ou de contenu irremplaçable stocké sous `/data/Jeux` demande une politique explicite de l'opérateur ; les sauvegardes de parties rangées dans les dossiers utilisateur restent couvertes.
 - **Le dossier Téléchargements.**
+- **Les données reconstructibles de `~/.local/share`** (filtre commun `BACKUP_REBUILDABLE_EXCLUDES`, appliqué aux trois types d'archives) :
+  - `containers/` : images et conteneurs Podman et Toolbox sans privilège. Ce stockage contient des fichiers que leur propriétaire ne peut pas lire ; Borg les signalerait en « Permission denied » et le projet refuserait l'archive, ce qui bloquerait aussi `./control.sh update all`. Les images se retéléchargent ; les données utiles d'un conteneur se rangent dans un dossier sauvegardé (par exemple `/data/Projets`).
+  - `Steam/`, **sauf `Steam/userdata/`** : client Steam, Proton, environnements d'exécution, caches de shaders et bibliothèque par défaut, retéléchargeables et volumineux. `userdata/` (réglages par compte, sauvegardes locales de jeux) reste sauvegardé.
+  - `Trash/` : la Corbeille.
 - **Les clés privées** : tout dossier `.ssh` ou `.gnupg`, à n'importe quelle profondeur (y compris dans `/data/Projets`), est exclu de toutes les archives, même si la configuration locale le liste ([ADR 0021](adr/0021-no-private-keys-in-unencrypted-backups.md)). Le dossier `~/.config/fedora-gnome-custom/secrets` est exclu de la même façon.
 - **Identifiants DevOps et état d'infrastructure** : le filtre commun `BACKUP_DEVOPS_SECRET_EXCLUDES` exclut les dossiers `.aws`, `.azure`, `.kube`, `.terraform`, les fichiers `.git-credentials`, `.netrc`, `.npmrc`, `.pypirc`, les configurations d'authentification Docker/Podman, GitHub CLI, GitLab CLI et Google Cloud, les trousseaux GNOME, les fichiers `.env` et leurs variantes ainsi que les états Terraform `*.tfstate*`. Les modèles `.env.example`, `.env.sample`, `.env.template`, `.env.dist` restent inclus dans Borg : ils doivent exclusivement contenir des valeurs factices. Le code Terraform et les documents restent sauvegardés. Conserver les identifiants et les états réels nécessaires dans un coffre ou une sauvegarde chiffrée distincte ; pour Terraform, privilégier un backend distant sécurisé et versionné. Réauthentifier les outils et recréer les configurations après restauration.
 - **Des fichiers système sensibles connus** : avant de créer `fedora-system-config.tar.gz`, les sauvegardes pré-APPLY et complètes retirent notamment `/etc/shadow*`, `/etc/gshadow*`, les clés privées d'hôte `/etc/ssh/ssh_host_*_key*`, les connexions NetworkManager, les configurations WireGuard/OpenVPN, les répertoires de clés privées TLS et Kerberos, ainsi que les données libvirt. La liste exacte et testée est `BACKUP_SYSTEM_CONFIG_TAR_EXCLUDES` dans `lib/backup_runtime.sh`. Il faudra reconfigurer manuellement ces éléments après une restauration.

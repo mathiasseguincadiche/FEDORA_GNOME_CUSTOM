@@ -7,7 +7,8 @@ set -Eeuo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 command -v borg >/dev/null || { echo 'borg required for roundtrip integration test' >&2; exit 20; }
 tmp="$(mktemp -d)"
-trap 'rm -rf "$tmp"' EXIT
+# The fixture holds mode-000 entries like rootless Podman storage: restore access before removal.
+trap 'chmod -R u+rwX "$tmp" 2>/dev/null || true; rm -rf "$tmp"' EXIT
 export HOME="$tmp/home" XDG_STATE_HOME="$tmp/state" LC_ALL=C
 export BORG_BASE_DIR="$tmp/borg-base"
 fixture="$tmp/checkout"
@@ -67,6 +68,28 @@ for file in "${secret_files[@]}" "${safe_files[@]}"; do
   mkdir -p "$(dirname "$HOME/$file")"
   printf 'synthetic fixture\n' > "$HOME/$file"
 done
+# Rebuildable data that would break certification or bloat every archive:
+# rootless Podman/Toolbox storage holds entries its owner cannot read (Borg
+# would warn "Permission denied" and the archive be refused), Steam's client and
+# library are re-downloadable, the Trash holds deleted files. Steam userdata
+# (local saves) and similarly named files stay protected.
+rebuildable_files=(
+  '.local/share/containers/storage/overlay/0123/diff/etc/shadow'
+  '.local/share/Steam/steamapps/common/Jeu/data.pak'
+  '.local/share/Steam/ubuntu12_32/steam-runtime/lib.so'
+  '.local/share/Trash/files/ancien.txt'
+)
+kept_files=(
+  '.local/share/Steam/userdata/123456/remote/save.dat'
+  '.local/share/Steamworks-notes.txt' '.local/share/containers-notes.txt'
+)
+for file in "${rebuildable_files[@]}" "${kept_files[@]}"; do
+  mkdir -p "$(dirname "$HOME/$file")"
+  printf 'synthetic fixture\n' > "$HOME/$file"
+done
+chmod 000 "$HOME/.local/share/containers/storage/overlay/0123/diff/etc/shadow"
+mkdir -p "$HOME/.local/share/containers/storage/overlay/0123/diff/root"
+chmod 000 "$HOME/.local/share/containers/storage/overlay/0123/diff/root"
 ln -s test.conf "$HOME/.config/link"
 cat > "$fixture/lib/bootstrap.sh" <<'BOOT'
 engine_bootstrap() { :; }
@@ -127,6 +150,24 @@ check_secret_listing() {
   done
 }
 check_secret_listing "$archive"
+check_rebuildable_listing() {
+  local name="$1" file
+  borg list --short "::$name" > "$tmp/rebuildable-list"
+  for file in "${rebuildable_files[@]}"; do
+    if grep -Fxq "${HOME#/}/$file" "$tmp/rebuildable-list"; then
+      echo "Rebuildable path archived: $file ($name)" >&2; return 1
+    fi
+  done
+  if grep -Eq '(^|/)\.local/share/containers(/|$)' "$tmp/rebuildable-list"; then
+    echo "Podman storage listed in $name" >&2; return 1
+  fi
+  for file in "${kept_files[@]}"; do
+    grep -Fxq "${HOME#/}/$file" "$tmp/rebuildable-list" || {
+      echo "Protected path unexpectedly excluded: $file ($name)" >&2; return 1
+    }
+  done
+}
+check_rebuildable_listing "$archive"
 for file in "${secret_files[@]}"; do [[ ! -e "$restored$HOME/$file" ]]; done
 for file in "${safe_files[@]}"; do cmp "$HOME/$file" "$restored$HOME/$file"; done
 # The same mandatory filter must apply to all archive kinds and even a
@@ -135,6 +176,7 @@ for kind in preapply full; do
   read -r checked_archive checked_id < <(backup_engine_create "$kind" -- "$HOME/Documents" "$HOME/.config" "$HOME/.local/share" "$HOME/.var/app" "$HOME/Documents/projet/.env")
   [[ "$checked_id" =~ ^[0-9a-f]{64}$ ]]
   check_secret_listing "$checked_archive"
+  check_rebuildable_listing "$checked_archive"
 done
 if bash "$fixture/scripts/backup/restore.sh" restore "$archive" "$restored" >/dev/null 2>&1; then
   echo 'nonempty restore destination accepted' >&2; exit 1

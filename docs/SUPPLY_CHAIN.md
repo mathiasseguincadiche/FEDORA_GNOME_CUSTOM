@@ -1,7 +1,7 @@
 # Chaîne d'approvisionnement et provenance
 
-> Mise à jour : 2026-11-06 · Responsable : @mathiasseguincadiche
-> Dernière vérification : 2026-11-06 — sources de provenance et politique Flatpak relues contre `installer/fedora45-media.lock`, les verrous, les moteurs d'installation et `modules/desktop/27_lifecycle.sh` — matériel : non vérifié
+> Mise à jour : 2026-12-08 · Responsable : @mathiasseguincadiche
+> Dernière vérification : 2026-12-08 — sources de provenance et politique Flatpak relues contre `installer/fedora45-media.lock`, les verrous, les moteurs d'installation, `modules/system/04_package_sources.sh` et `modules/desktop/27_lifecycle.sh` — matériel : non vérifié
 
 Cette page dit d'où vient chaque logiciel installé et comment le projet vérifie qu'il n'a pas été altéré. La liste complète des paquets est dans l'[inventaire logiciel](SOFTWARE_INVENTORY.md).
 
@@ -59,6 +59,8 @@ Toute autre situation échoue sans rien installer. Le chemin normal ne vérifie 
 ## Applications de l'hôte
 
 `manifests/application-provenance.tsv` donne la classe de confiance de chaque application : dépôt Fedora, dépôt éditeur signé (VS Code, Brave) ou Flathub. Une application Flathub publiée par la communauté n'est jamais présentée comme officielle.
+
+Le dépôt Flathub est le dépôt système `flathub`, ajouté depuis le descripteur officiel `https://dl.flathub.org/repo/flathub.flatpakrepo`. Le module `system.sources` l'active aussi explicitement : refuser les « dépôts tiers » au premier démarrage de Fedora laisse un dépôt `flathub` désactivé, que l'ajout conditionnel ne modifie pas. Après l'APPLY, le module exige un seul dépôt `flathub` actif, à l'adresse officielle et avec vérification GPG.
 
 Une entrée classée `community-unverified` n'est installable que si son identifiant figure aussi dans `UNVERIFIED_FLATHUB_ALLOWLIST`. Cette liste fait de l'exception une décision versionnée et testable, et non une simple note. La résolution des identifiants Flathub est contrôlée en CI ; la provenance est revue à chaque release.
 

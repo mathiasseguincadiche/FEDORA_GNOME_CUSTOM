@@ -18,8 +18,12 @@ run_mutating() {
   "$@"
 }
 
+# install_manifest_packages SCOPE MANIFEST [DNF_OPTION...]: options such as
+# --exclude=NAME are passed to dnf before the package list.
 install_manifest_packages() {
   local scope="$1" manifest="$2"
+  shift 2
+  local -a dnf_options=("$@")
   if declare -F fedora_manifest_path >/dev/null; then
     manifest="$(fedora_manifest_path "$manifest")" || return $?
   fi
@@ -37,5 +41,5 @@ install_manifest_packages() {
     (( rc == 1 )) || return "${EXIT_CONFIG_FAILED:-60}"
   fi
   ((${#packages[@]} > 0)) || return 0
-  run_mutating "$scope" sudo dnf -y install "${packages[@]}"
+  run_mutating "$scope" sudo dnf -y install "${dnf_options[@]}" "${packages[@]}"
 }
