@@ -1,7 +1,7 @@
 # Centre de contrôle
 
-> Mise à jour : 2026-11-25 · Responsable : @mathiasseguincadiche
-> Dernière vérification : 2026-11-25 — effets des commandes d'installation et protections actuelles — matériel : non vérifié
+> Mise à jour : 2026-12-08 · Responsable : @mathiasseguincadiche
+> Dernière vérification : 2026-12-08 — menu interactif, tableau de bord et routes de validation — matériel : non vérifié
 
 `./control.sh` est le point d'entrée unique de l'opérateur. C'est une façade mince : l'installation, les sauvegardes Borg, les mises à jour DNF5, le cycle de vie du noyau, KVM et les diagnostics restent implémentés dans leurs moteurs dédiés. Cette page fait foi pour la liste des commandes `./control.sh`.
 
@@ -11,6 +11,8 @@
 ```
 
 Sans argument, `./control.sh` ouvre le menu interactif ; `help` affiche la liste des commandes et de leurs actions, sans rien exécuter. `./menu.sh` lance la même interface pour compatibilité.
+
+Dans le menu, une consultation qui se termine en erreur (aucune transaction DNF5, profil désactivé) affiche son code de retour puis revient au menu ; elle ne ferme pas le centre de contrôle.
 
 Avant les premiers enrôlements matériels, `./control.sh install prepare-tools` installe explicitement les outils de baseline. Cette préparation est proposée dans le menu Installation ; elle ne lance aucune mesure ni certification.
 
@@ -65,6 +67,8 @@ Le tableau de bord affiche :
 
 Une certification dont le fingerprint runtime, la configuration effective ou le plan de modules ne correspond plus est affichée `STALE`. Le certificat doit également contenir le contrat performance Golden.
 
+Dans le menu interactif, ces états sont calculés une fois puis réutilisés d'un écran à l'autre : naviguer reste instantané. Ils sont recalculés après chaque action lancée depuis le menu et au plus tard toutes les 60 secondes (variable d'environnement `CC_DASHBOARD_TTL`). `./control.sh status` les calcule toujours au moment de l'appel.
+
 ## Validation : Live USB, puis système installé
 
 La CI vérifie le logiciel ; ces commandes vérifient le PC. L'ordre des étapes fait foi dans le [guide d'installation](INSTALLATION_GUIDE.md#le-parcours).
@@ -87,6 +91,8 @@ Après installation et redémarrage sur SSD :
 ```
 
 `validate help` rappelle la syntaxe exacte de ces commandes.
+
+Le menu interactif regroupe ces étapes dans l'entrée **11 — Validation Live & Gate 3**, dans le même ordre : état, plan et contrôle Live, export et import de la preuve, état de la Gate 3, puis les essais physiques (GPU, réseau filaire, Wi-Fi, audio, affichage). Les actions qui lancent un essai demandent une confirmation. La certification finale reste dans le menu **Certification**.
 
 La preuve Live porte `PREINSTALL_ONLY`. Les essais du système installé et la certification complète sont décrits dans [le protocole](QUALIFICATION.md), avec les procédures de [préinstallation Live](FEDORA45_LIVE_PREFLIGHT.md) et d'[installation](INSTALLATION_GUIDE.md).
 
@@ -212,7 +218,7 @@ Le profil facultatif d'accès distant a ses propres commandes, toutes en lecture
 ./control.sh remote info
 ```
 
-`remote status`, `remote doctor` et `doctor remote` lancent le même contrôle, `diagnostics/remote-doctor`. `remote info` affiche la MAC, la diffusion LAN et l'adresse Tailscale à reporter sur le relais Wake-on-LAN. Voir l'[accès distant](REMOTE_ACCESS.md).
+`remote status`, `remote doctor` et `doctor remote` lancent le même contrôle, `diagnostics/remote-doctor` ; le menu **Diagnostics & santé** le propose aussi, avec les infos Wake-on-LAN et le contrôle des finitions du bureau. `remote info` affiche la MAC, la diffusion LAN et l'adresse Tailscale à reporter sur le relais Wake-on-LAN. Voir l'[accès distant](REMOTE_ACCESS.md).
 
 ## Performance Fedora Linux
 

@@ -18,6 +18,14 @@ for function_name in cc_header cc_doctor_menu cc_kvm_menu cc_main_menu cc_help; 
   grep -Eq "^${function_name}[(][)] [{]" "$ROOT/lib/control_center_presentation.sh" ||
     fail "interactive $function_name must belong to the presentation layer"
 done
+# Same rule for the kernel menu: one definition, the rolling N/N-1 one.
+cc_libs=("$ROOT/lib/control_center.sh" "$ROOT/lib/control_center_kernel_rolling.sh" "$ROOT/lib/control_center_presentation.sh")
+for function_name in cc_kernel_menu cc_show_kernel_inventory; do
+  [[ "$(grep -Ech "^${function_name}[(][)] [{]" "${cc_libs[@]}" | awk '{total += $1} END {print total+0}')" == 1 ]] ||
+    fail "multiple/missing definitions of $function_name"
+  grep -Eq "^${function_name}[(][)] [{]" "$ROOT/lib/control_center_kernel_rolling.sh" ||
+    fail "$function_name must belong to the rolling kernel layer"
+done
 
 fixture="$tmp/repo"
 mkdir -p "$fixture" "$tmp/bin"
@@ -180,6 +188,70 @@ for line in Projet Runtime Kernel Data Gaming Performance; do
   grep -q "$line" "$tmp/status" || fail "dashboard misses its $line line"
 done
 if grep -q $'\e\[' "$tmp/status"; then fail 'NO_COLOR=1 still prints ANSI colours'; fi
+
+# Interactive menu, driven through stdin on bare metal with recorded probes.
+for probe in needs-restarting virsh; do
+  printf '#!/usr/bin/env bash\nprintf "%%s\\n" "%s $*" >> "$CC_CALLS"\n' "$probe" > "$tmp/bin/$probe"
+  chmod +x "$tmp/bin/$probe"
+done
+# menu INPUT: runs the real menu of the fixture, in its own process with the
+# shell options of control.sh (errexit included); output in $tmp/menu.
+cat > "$tmp/menu-run.sh" <<'SH'
+#!/usr/bin/env bash
+set -Eeuo pipefail
+REPO_ROOT="$1"
+cd "$REPO_ROOT"
+source lib/bootstrap.sh
+engine_bootstrap
+source lib/validation_gates.sh
+source lib/control_center.sh
+source lib/control_center_kernel_rolling.sh
+source lib/control_center_presentation.sh
+runtime_is_baremetal() { true; }
+cc_init_colors
+printf '%b' "$2" | cc_main_menu
+SH
+menu() {
+  : > "$CC_CALLS"
+  bash "$tmp/menu-run.sh" "$fixture" "$1" > "$tmp/menu" 2>&1 || { cat "$tmp/menu" >&2; fail "menu input '$1' did not return to the shell"; }
+}
+probes() { grep -Ec '^(diagnostics/performance-doctor --quiet --core|needs-restarting -r)$' "$CC_CALLS" || true; }
+
+# Moving between seven screens computes the dashboard probes once.
+menu '4\n0\n5\n0\n6\n0\n0\n'
+[[ "$(probes)" == 2 ]] || fail "dashboard probes ran $(probes) times while browsing, expected once each"
+# An action discards the cache: the next screen shows fresh states.
+menu '4\n1\n0\n0\n'
+grep -Fxq 'diagnostic.sh ' "$CC_CALLS" || fail 'doctor menu action did not run'
+[[ "$(probes)" == 4 ]] || fail "dashboard not refreshed after a menu action ($(probes) probe runs)"
+# The cache expires: with no lifetime, every screen computes again.
+CC_DASHBOARD_TTL=0 menu '4\n0\n0\n'
+[[ "$(probes)" == 6 ]] || fail "expired dashboard reused ($(probes) probe runs for three screens)"
+
+# Kernel menu: N-1 and the signed Fedora fallback are reachable.
+menu '5\n5\no\n7\no\n0\n0\n'
+grep -Fxq 'scripts/kernel/kernel-lifecycle.sh rollback' "$CC_CALLS" || fail 'kernel menu has no N-1 rollback'
+grep -Fxq 'scripts/kernel/kernel-lifecycle.sh fallback' "$CC_CALLS" || fail 'kernel menu has no Fedora fallback'
+
+# Validation menu: same routes as ./control.sh validate, active tests confirmed.
+menu '11\n1\n2\n3\no\n4\n/mnt/usb\n5\n/tmp/live.json\n6\n7\n8\no\n9\no\n10\no\n11\no\n12\no\n0\n0\n'
+expected_validation='scripts/validation/status.sh |scripts/validation/live-usb.sh plan|scripts/validation/live-usb.sh run|scripts/validation/export-proof.sh 2 /mnt/usb|scripts/validation/import-proof.sh /tmp/live.json|scripts/validation/gate3-baremetal.sh status|scripts/validation/gate3-baremetal.sh physical-status|scripts/validation/gate3-baremetal.sh gpu-soak|scripts/validation/gate3-baremetal.sh network-lan|scripts/validation/gate3-baremetal.sh network-wifi|scripts/validation/gate3-baremetal.sh audio-cert|scripts/validation/gate3-baremetal.sh display-cert'
+[[ "$(grep -Ev '^(diagnostics/performance-doctor|needs-restarting|virsh) ' "$CC_CALLS" | paste -sd'|')" == "$expected_validation" ]] ||
+  fail "validation menu called '$(paste -sd'|' "$CC_CALLS")'"
+# Declined or empty answers run nothing.
+menu '11\n3\nn\n8\nn\n4\n\n5\n\n0\n0\n'
+if grep -q '^scripts/validation/' "$CC_CALLS"; then fail "declined validation action still ran: $(cat "$CC_CALLS")"; fi
+
+# Diagnostics menu: desktop polish and the remote-access profile.
+menu '4\n14\n15\n16\n0\n0\n'
+[[ "$(grep -E '^diagnostics/(polish|remote)-doctor' "$CC_CALLS" | paste -sd'|')" == 'diagnostics/polish-doctor |diagnostics/remote-doctor |diagnostics/remote-doctor --info' ]] ||
+  fail "diagnostics menu called '$(paste -sd'|' "$CC_CALLS")'"
+
+# A read-only view that fails reports its code and returns to the menu.
+printf '#!/usr/bin/env bash\nprintf "%%s\\n" "status-failed" >> "$CC_CALLS"\nexit 3\n' > "$fixture/scripts/validation/status.sh"
+menu '11\n1\n0\n0\n'
+grep -Fq 'Consultation terminée avec rc=3.' "$tmp/menu" || fail 'failing read-only view did not report its code'
+printf '#!/usr/bin/env bash\nprintf "%%s\\n" "%s $*" >> "$CC_CALLS"\n' scripts/validation/status.sh > "$fixture/scripts/validation/status.sh"
 
 # Proof states shown by the dashboard follow the real certificate and backup
 # identity checks (validation_gates.sh, evidence.sh), not marker presence.
