@@ -10,7 +10,7 @@ for file in \
   scripts/hardware/opencl-smoke.py \
   scripts/hardware/vaapi-smoke.sh \
   scripts/release/capture-golden-release.sh \
-  installer/fedora44-media.lock \
+  installer/fedora45-media.lock \
   installer/lib/verify-media.sh; do
   [[ -s "$ROOT/$file" ]] || { echo "missing Golden hardening file: $file" >&2; exit 1; }
 done
@@ -109,9 +109,13 @@ grep -Fq 'golden_release_manifest' "$ROOT/diagnostics/final-certification"
 grep -Fq 'diff)' "$ROOT/diagnostics/software-matrix-doctor"
 
 # Fedora installation media is pinned to the reviewed compose and checksum.
-grep -Fxq 'FEDORA_RELEASE=44' "$ROOT/installer/fedora44-media.lock"
-grep -Fxq 'FEDORA_COMPOSE=1.7' "$ROOT/installer/fedora44-media.lock"
-grep -Fxq 'ISO_SHA256=1620295f6a00c27c3208f0c00b8ece4eab1ec69b9002152d97488bf26a426ddf' "$ROOT/installer/fedora44-media.lock"
+grep -Fxq 'FEDORA_RELEASE=45' "$ROOT/installer/fedora45-media.lock"
+grep -Fxq 'FEDORA_COMPOSE=1.4' "$ROOT/installer/fedora45-media.lock"
+grep -Fxq 'ISO_SHA256=68338c6bfe4f0d64151f2e47efe9f44a8855ad05b460e56b844fb3fa2c9a3beb' "$ROOT/installer/fedora45-media.lock"
+# Fedora 44 is removed (ADR 0023): no media lock or installer entrypoint remains for it.
+for removed in installer/fedora44-media.lock installer/generate-fedora44-kickstart.sh installer/verify-fedora44-media.sh; do
+  [[ ! -e "$ROOT/$removed" ]] || { echo "Fedora 44 file still present: $removed" >&2; exit 1; }
+done
 grep -Fq 'gpgv' "$ROOT/installer/lib/verify-media.sh"
 
 

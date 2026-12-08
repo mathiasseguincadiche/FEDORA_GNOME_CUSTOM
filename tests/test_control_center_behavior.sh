@@ -44,12 +44,12 @@ export PATH="$tmp/bin:$PATH"
 "$fixture/control.sh" help > "$tmp/help" || fail 'public help failed'
 [[ "$(grep -Fc './control.sh update check|scope|all|dnf|flatpak|firmware|status|log|reboot|finalize' "$tmp/help")" == 1 ]] ||
   fail 'update lifecycle help is duplicated or incomplete'
-grep -Fq './control.sh upgrade plan|prepare|status|reboot|finalize' "$tmp/help" ||
-  fail 'upgrade status is missing from the public help'
+# Fedora 44 is removed (ADR 0023): no 44 -> 45 upgrade command remains.
+if grep -Fq './control.sh upgrade' "$tmp/help"; then fail 'the removed upgrade command is still in the help'; fi
 
 engines=(
   install.sh prepare-preapply-backup.sh diagnostic.sh
-  scripts/maintenance/update-system.sh scripts/maintenance/upgrade-fedora.sh
+  scripts/maintenance/update-system.sh
   scripts/backup/backup-now.sh scripts/backup/daily-user-backup.sh scripts/backup/restore.sh
   scripts/backup/disaster-recovery.sh scripts/collect-boot-failure.sh
   scripts/kernel/kernel-lifecycle.sh scripts/kernel/rollback-to-fedora.sh
@@ -103,8 +103,6 @@ route 'update reboot' 'scripts/maintenance/update-system.sh --offline-reboot'
 route 'update finalize' 'scripts/maintenance/update-system.sh --finalize'
 route 'update status' 'scripts/maintenance/update-system.sh --offline-status'
 route 'update log' 'scripts/maintenance/update-system.sh --offline-log'
-route 'upgrade' 'scripts/maintenance/upgrade-fedora.sh plan'
-route 'upgrade download' 'scripts/maintenance/upgrade-fedora.sh download'
 route 'backup now' 'scripts/backup/backup-now.sh '
 route 'backup daily' 'scripts/backup/daily-user-backup.sh '
 route 'backup list' 'scripts/backup/restore.sh list'
@@ -170,6 +168,8 @@ route 'remote info' 'diagnostics/remote-doctor --info'
 
 # Unknown or incomplete commands are usage errors that run nothing.
 refused bogus
+refused upgrade
+refused upgrade plan
 for domain in install update backup doctor kernel kvm cert logs; do refused "$domain" bogus; done
 refused perf bogus
 refused perf frametime

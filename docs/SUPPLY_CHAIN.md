@@ -35,7 +35,7 @@ Dash to Dock et AppIndicator viennent des dépôts Fedora, aux versions exactes 
 | Vitals v86 | GNOME Extensions, review 76696 | `0c7df95d7ad2ab509d9bd892622e8df501f9f719cc079af28b29c936d1d8b97a` |
 | Tiling Assistant v56 | release GitHub officielle | `961da0c6b8e5960770e68a06d71205765870435dbe8fe0ccc1ec50d4cc78265a` |
 
-Une archive dont le contenu change derrière la même URL est refusée **avant** `gnome-extensions install`. Gtk4 DING v148 ne reçoit aucun correctif local : l'archive et son gestionnaire amont sont vérifiés par le script dont l'empreinte est inscrite dans le profil ([laboratoire](FEDORA_GNOME_CI_LAB.md#correctif-darrêt-de-gtk4-ding)). Les verrous Fedora 44 ne servent qu'au [parcours historique](history/HISTORICAL_FEDORA44.md).
+Une archive dont le contenu change derrière la même URL est refusée **avant** `gnome-extensions install`. Gtk4 DING v148 ne reçoit aucun correctif local : l'archive et son gestionnaire amont sont vérifiés par le script dont l'empreinte est inscrite dans le profil ([laboratoire](FEDORA_GNOME_CI_LAB.md#correctif-darrêt-de-gtk4-ding)).
 
 ## Dépôts RPM Fusion
 

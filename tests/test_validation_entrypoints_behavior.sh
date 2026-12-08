@@ -136,9 +136,8 @@ cp "$fixture/profiles/fedora45/profile.json" "$tmp/profile45.json"
 printf '{"schema":1,"release":45,"gnome_major":51,"status":"pending"}\n' > "$fixture/profiles/fedora45/profile.json"
 refused "$EXIT_PRECHECK_FAILED" 'Gate 3 on an unpromoted Fedora 45' validate gate3 status
 cp "$tmp/profile45.json" "$fixture/profiles/fedora45/profile.json"
-printf 'HOST_RELEASE="44"\n' > "$fixture/config/local.conf"; os 44
-os 43; refused "$EXIT_PRECHECK_FAILED" 'Gate 3 on another Fedora release' validate gate3 status; os 44
-printf 'ID=ubuntu\nVERSION_ID=44\n' > "$FEDORA_OS_RELEASE_FILE"; refused "$EXIT_PRECHECK_FAILED" 'Gate 3 on another distribution' validate gate3 status; os 44
+os 44; refused "$EXIT_PRECHECK_FAILED" 'Gate 3 on Fedora 44' validate gate3 status; os 45
+printf 'ID=ubuntu\nVERSION_ID=45\n' > "$FEDORA_OS_RELEASE_FILE"; refused "$EXIT_PRECHECK_FAILED" 'Gate 3 on another distribution' validate gate3 status; os 45
 T_RUNTIME=vm refused "$EXIT_SECURITY_BLOCK" 'Gate 3 in a VM' validate gate3 certify
 # With the current Live proof, release capture moves on to the hardware baseline.
 real "$EXIT_PRECHECK_FAILED" 'A valid hardware baseline is required' scripts/release/capture-golden-release.real.sh

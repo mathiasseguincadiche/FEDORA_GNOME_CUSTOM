@@ -34,7 +34,7 @@ PYCONFIG
 source "$ROOT/lib/evidence.sh"
 REPO_ROOT="$tmp/fixture"
 mkdir -p "$REPO_ROOT/manifests" "$REPO_ROOT/installer"
-cp "$ROOT/installer/fedora44-media.lock" "$REPO_ROOT/installer/"
+cp "$ROOT/installer/fedora45-media.lock" "$REPO_ROOT/installer/"
 before="$(effective_config_sha256)"
 sed -i 's/REAL_MACHINE_APPROVED="false"/REAL_MACHINE_APPROVED="true"/' "$REPO_ROOT/config/local.conf"
 after="$(effective_config_sha256)"

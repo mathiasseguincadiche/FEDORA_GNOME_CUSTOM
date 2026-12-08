@@ -1,7 +1,7 @@
 # Couverture transversale des mises à jour
 
-> Mise à jour : 2026-11-07 · Responsable : @mathiasseguincadiche
-> Dernière vérification : 2026-11-07 — routes et tests de mise à jour revus, traitement de l'incertitude firmware vérifié localement — matériel : non vérifié
+> Mise à jour : 2026-12-08 · Responsable : @mathiasseguincadiche
+> Dernière vérification : 2026-12-08 — routes et tests de mise à jour revus, traitement de l'incertitude firmware vérifié localement ; commande `upgrade` retirée — matériel : non vérifié
 
 Références d'exécution : `scripts/maintenance/update-system.sh`, `lib/control_center.sh`, modules système, GNOME, applications et Gaming ; tests `test_update_transversal_behavior.sh` et `test_update_kernel_deferral_behavior.sh`.
 
@@ -38,7 +38,7 @@ Si `fwupdmgr` répond avec un code d'échec, la consultation firmware est `WARN`
 | AppImage et applications autonomes | Éditeur de chaque application | **Pas de promesse de mise à jour universelle** | Vérifier le mécanisme officiel de l'éditeur et les signatures / empreintes nécessaires ; revalider le lancement |
 | BIOS/UEFI, SSD et firmware embarqué des périphériques | Constructeur, périphériques exposés à `fwupd` | `update firmware` **consulte** les mises à jour annoncées | Aucun flash automatique ; prendre une décision séparée selon la compatibilité, la sauvegarde et les prérequis du constructeur |
 | Configuration, logiciels supplémentaires et nouveaux modules du dépôt | `install.sh` et contrats de modules | Une mise à jour de paquets **ne remplace pas** un nouvel APPLY | Refaire préparation, dry-run, sauvegarde, APPLY et validations lorsqu'une configuration évolue |
-| Changement de version majeure de Fedora | Procédure `upgrade` dédiée | **Pas** inclus dans `update all` | Migration distincte, avec contrôles et politique de compatibilité adaptés |
+| Changement de version majeure de Fedora | Aucune commande (mise à niveau 44 → 45 retirée, [ADR 0023](adr/0023-remove-fedora44.md)) | **Pas** inclus dans `update all` | Une future mise à niveau sera une procédure distincte, avec son propre profil promu |
 
 **Ne pas interpréter `PASS` sur une consultation `fwupdmgr` comme « tous les périphériques ont leur firmware le plus récent ».** Cela signifie seulement que la consultation s'est déroulée correctement. Une absence de périphérique supporté, de publication chez le fabricant ou de métadonnées fraîches ne constitue pas une certification.
 

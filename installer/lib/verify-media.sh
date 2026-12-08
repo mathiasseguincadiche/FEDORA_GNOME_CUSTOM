@@ -7,7 +7,6 @@ REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 [[ "${1:-}" == --release && -n "${2:-}" ]] || { echo 'Explicit release required by the private engine' >&2; exit 2; }
 release="$2"; shift 2
 case "$release" in
-  44) ;;
   45) python3 "$REPO_ROOT/scripts/development/fedora-profile.py" validate "$REPO_ROOT" 45 ;;
   *) echo 'Unsupported Fedora release' >&2; exit 2 ;;
 esac

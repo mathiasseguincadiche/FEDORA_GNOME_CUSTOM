@@ -24,7 +24,7 @@ args=(); for arg in "$@"; do [[ "$arg" != /etc/* ]] || arg="$T_SYSROOT$arg"; arg
 case "$1" in
   install|systemctl) exec "${args[@]}" ;;
   dconf) [[ "$2" != update ]] || printf "compiled\n" > "$T_SYSROOT/etc/dconf/db/fgc" ;;
-  dnf) ;;
+  dnf|bash) ;;
   *) exit 99 ;;
 esac'
 fake systemctl 'case "$1" in
@@ -136,8 +136,9 @@ sed -i '/^fstrim.timer$/d' "$T_SYSROOT/enabled"; doctor_refuses 'a disabled fstr
 source "$fixture/config/gnome.conf"
 source "$fixture/modules/gnome/24_gnome_extensions.sh"
 ENABLE_DASH_TO_DOCK=false ENABLE_BLUR_MY_SHELL=false ENABLE_DESKTOP_ICONS_NG=false ENABLE_SHOW_DESKTOP_PLUS=false
-INSTALL_EXTENSION_MANAGER=false HOST_RELEASE=44
-install_manifest_packages() { printf 'packages %s\n' "${2##*/}" >> "$T_LOG"; }
+INSTALL_EXTENSION_MANAGER=false
+# The read-only check of the pinned RPM builds has its own tests.
+gnome_extensions_rpm_pins_available() { true; }
 uuid=appindicatorsupport@rgcjonas.gmail.com
 [[ "$APPINDICATOR_UUID" == "$uuid" ]] || fail 'AppIndicator UUID changed'
 grep -Fxq gnome-shell-extension-appindicator "$fixture/manifests/packages-gnome-extensions.txt" || fail 'AppIndicator RPM not in the manifest'
@@ -149,7 +150,7 @@ done
 rm -f "$T_LOG"
 rc=0; DRY_RUN=false gnome_extensions_apply || rc=$?
 [[ "$rc" == "$EXIT_APPLY_FAILED" ]] || fail "AppIndicator enabled while the session cannot see it (rc=$rc)"
-grep -Fxq 'packages packages-gnome-extensions.txt' "$T_LOG" || fail 'extension RPMs not installed'
+grep -Fxq "sudo bash $fixture/scripts/gnome/install-fedora45-rpm-extensions.sh" "$T_LOG" || fail 'pinned extension RPMs not installed'
 if grep -Fq 'gnome-extensions enable' "$T_LOG"; then fail 'invisible extension enabled'; fi
 echo "$uuid" > "$tmp/ext-visible"
 DRY_RUN=false gnome_extensions_apply || fail 'AppIndicator apply failed'

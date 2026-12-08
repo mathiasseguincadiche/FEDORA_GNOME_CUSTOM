@@ -6,9 +6,11 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 mkdir -m 700 "$tmp/keys"
-mkdir -p "$tmp/installer/lib"
+mkdir -p "$tmp/installer/lib" "$tmp/scripts/development"
 cp "$ROOT/installer/lib/verify-media.sh" "$tmp/installer/lib/"
-cp "$ROOT/installer/verify-fedora44-media.sh" "$tmp/installer/"
+cp "$ROOT/installer/verify-fedora-media.sh" "$tmp/installer/"
+# The promoted profile has its own tests: here it is taken as valid.
+printf '#!/usr/bin/env python3\n' > "$tmp/scripts/development/fedora-profile.py"
 for cmd in gpg gpgv python3 sha256sum; do command -v "$cmd" >/dev/null; done
 for key in approved other; do
   gpg --homedir "$tmp/keys" --batch --pinentry-mode loopback --passphrase '' \
@@ -16,13 +18,13 @@ for key in approved other; do
 done
 fingerprint="$(gpg --homedir "$tmp/keys" --with-colons --fingerprint fixture-approved@example.invalid 2>/dev/null | awk -F: '$1=="fpr"{print $10; exit}')"
 gpg --homedir "$tmp/keys" --batch --export > "$tmp/fedora.gpg"
-iso_name=Fedora-Workstation-Live-44-1.7.x86_64.iso
-checksum_name=Fedora-Workstation-44-1.7-x86_64-CHECKSUM
+iso_name=Fedora-Workstation-Live-45-1.4.x86_64.iso
+checksum_name=Fedora-Workstation-45-1.4-x86_64-CHECKSUM
 printf 'disposable ISO fixture\n' > "$tmp/$iso_name"
 digest="$(sha256sum "$tmp/$iso_name" | awk '{print $1}')"
-cat > "$tmp/installer/fedora44-media.lock" <<LOCK
-FEDORA_RELEASE=44
-FEDORA_COMPOSE=1.7
+cat > "$tmp/installer/fedora45-media.lock" <<LOCK
+FEDORA_RELEASE=45
+FEDORA_COMPOSE=1.4
 ISO_FILENAME=$iso_name
 ISO_SHA256=$digest
 CHECKSUM_FILENAME=$checksum_name
@@ -34,13 +36,13 @@ sign() {
     --output "$tmp/$checksum_name" "$tmp/plain" >/dev/null 2>&1
 }
 verify() {
-  bash "$tmp/installer/verify-fedora44-media.sh" --iso "$tmp/$iso_name" \
+  bash "$tmp/installer/verify-fedora-media.sh" --iso "$tmp/$iso_name" \
     --checksum "$tmp/$checksum_name" --keyring "$tmp/fedora.gpg"
 }
 printf 'SHA256 (%s) = %s\n' "$iso_name" "$digest" > "$tmp/plain"
 sign; verify
 # A bare keyring file name, as in the installation guide, is read from the current directory.
-(cd "$tmp" && GNUPGHOME="$tmp/keys" bash "$tmp/installer/verify-fedora44-media.sh" --iso "$tmp/$iso_name" \
+(cd "$tmp" && GNUPGHOME="$tmp/keys" bash "$tmp/installer/verify-fedora-media.sh" --iso "$tmp/$iso_name" \
   --checksum "$tmp/$checksum_name" --keyring fedora.gpg) >/dev/null
 sign other
 if verify >/dev/null 2>&1; then echo 'wrong signing identity accepted' >&2; exit 1; fi

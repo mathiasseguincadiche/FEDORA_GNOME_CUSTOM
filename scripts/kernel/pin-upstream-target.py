@@ -17,7 +17,7 @@ END = "# END FEDORA_GNOME_CUSTOM UPSTREAM TARGET"
 
 
 def render(text, release):
-    if release != "--clear" and not re.fullmatch(r"[0-9]+[.][0-9]+(?:[.][0-9]+)?-[0-9.]+[.]vanilla[.]fc(?:44|45)[.]x86_64", release):
+    if release != "--clear" and not re.fullmatch(r"[0-9]+[.][0-9]+(?:[.][0-9]+)?-[0-9.]+[.]vanilla[.]fc45[.]x86_64", release):
         raise ValueError("not a final upstream RPM target")
     if text.count(START) != text.count(END) or text.count(START) > 1:
         raise ValueError("invalid managed versionlock section")

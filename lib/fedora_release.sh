@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Selected release contract; Fedora 45 requires a reviewed promoted profile.
-# The sole production target is independent of legacy HOST_RELEASE=44 CI labs.
+# Selected release contract: Fedora 45 is the only supported release and
+# requires its reviewed, promoted profile (Fedora 44 removed, ADR 0023).
 fedora_install_target_release() { printf '45\n'; }
 
 fedora_require_install_target() {
@@ -16,12 +16,11 @@ fedora_actual_release() {
   awk -F= '$1=="VERSION_ID" {gsub(/"/,"",$2); print $2; exit}' "$os_file"
 }
 fedora_expected_gnome_major() {
-  case "${HOST_RELEASE:-45}" in 44) printf '50\n' ;; 45) printf '51\n' ;; *) return 1 ;; esac
+  case "${HOST_RELEASE:-45}" in 45) printf '51\n' ;; *) return 1 ;; esac
 }
 fedora_require_profile() {
   local release="${1:-${HOST_RELEASE:-45}}"
   case "$release" in
-    44) return 0 ;;
     45) python3 "$REPO_ROOT/scripts/development/fedora-profile.py" validate "$REPO_ROOT" 45 ;;
     *) return 1 ;;
   esac
@@ -43,16 +42,6 @@ fedora_load_profile_extensions() {
     45)
       source "$REPO_ROOT/config/gnome-extensions.lock"
       ;;
-    44) source "$REPO_ROOT/profiles/fedora44/gnome-extensions.lock" ;;
     *) return 60 ;;
   esac
-}
-
-fedora_manifest_path() {
-  local manifest="$1"
-  if [[ "$manifest" == "$REPO_ROOT/manifests/packages-nautilus.txt" && "${HOST_RELEASE:-45}" == 44 ]]; then
-    printf '%s\n' "$REPO_ROOT/profiles/fedora44/packages-nautilus.txt"
-  else
-    printf '%s\n' "$manifest"
-  fi
 }

@@ -14,7 +14,6 @@ if [[ -r "$root/config/local.conf" ]]; then
   [[ -z "$configured" ]] || release="$configured"
 fi
 case "$release" in
-  44) source "$root/profiles/fedora44/gnome-extensions.lock" ;;
   45)
     python3 "$root/scripts/development/fedora-profile.py" validate "$root" 45
     source "$root/profiles/fedora45/gnome-extensions.lock"

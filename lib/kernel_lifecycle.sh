@@ -148,7 +148,7 @@ kernel_lifecycle_channel_repo_id() {
 kernel_lifecycle_query_dnf() {
   local -a args=()
   if [[ -n "${KERNEL_DNF_RELEASE:-}" ]]; then
-    [[ "$KERNEL_DNF_RELEASE" == 44 || "$KERNEL_DNF_RELEASE" == 45 ]] || return 1
+    [[ "$KERNEL_DNF_RELEASE" == 45 ]] || return 1
     args+=("--releasever=$KERNEL_DNF_RELEASE")
   fi
   dnf5 -q "${args[@]}" "$@"

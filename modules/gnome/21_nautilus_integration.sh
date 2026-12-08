@@ -18,7 +18,7 @@ gnome_nautilus_precheck() {
 gnome_nautilus_plan() {
   cat <<'EOF'
 Converge the complete Fedora-native Nautilus stack:
-- Nautilus + LocalSearch + GVfs core, camera, FUSE, AFC/iPhone, GOA/cloud and NFS backends (archives through File Roller; gvfs-archive only on Fedora 44)
+- Nautilus + LocalSearch + GVfs core, camera, FUSE, AFC/iPhone, GOA/cloud and NFS backends (archives through File Roller)
 - SMB and MTP are enabled only when their declared Golden flags are true
 - Sushi quick preview and File Roller Nautilus extension
 - Fedora Ptyxis Open in Console path is kept unambiguous by removing the legacy gnome-terminal-nautilus extension

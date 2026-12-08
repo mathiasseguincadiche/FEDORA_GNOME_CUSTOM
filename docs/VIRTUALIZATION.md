@@ -1,7 +1,7 @@
 # Virtualisation — référence KVM et Rocky DevOps
 
-> Mise à jour : 2026-11-04 · Responsable : @mathiasseguincadiche
-> Dernière vérification : 2026-11-04 — profil relu contre `config/vm-profiles.conf` et `config/virtualization.conf`, versions contre `guest/rocky-devops/bootstrap-devops.sh`, clé contre `scripts/kvm/verify_rocky_cloud_image.sh` — matériel : non vérifié
+> Mise à jour : 2026-12-08 · Responsable : @mathiasseguincadiche
+> Dernière vérification : 2026-12-08 — profil relu contre `config/vm-profiles.conf` et `config/virtualization.conf`, versions contre `guest/rocky-devops/bootstrap-devops.sh`, clé contre `scripts/kvm/verify_rocky_cloud_image.sh` ; mention de la mise à niveau Fedora retirée — matériel : non vérifié
 
 Pour l'usage quotidien et le dépannage, voir le [démarrage KVM](KVM_QUICKSTART.md). Ce document décrit l'architecture, le profil Rocky DevOps et ce qui est vérifié. Les valeurs exécutables viennent de `config/virtualization.conf` et `config/vm-profiles.conf` ; une contradiction entre ces fichiers, les scripts et ce document est un bug.
 
@@ -114,7 +114,7 @@ Une preuve complète LAN → VM demande un second appareil du LAN ([réseau KVM]
 
 ## Exports des VM
 
-Les exports sont **manuels** et déclenchés par le propriétaire. La [procédure libvirt](KVM_EXPORT_RESTORE.md) documente l'arrêt, le recensement des membres, le disque autonome ou sa chaîne de dépendances, le XML, l'UEFI/NVRAM, les empreintes, et la reprise isolée. Ni Borg, ni le centre de contrôle, ni la mise à niveau Fedora ne copient les disques QCOW2 ou le XML libvirt. `/data/Documents`, `/data/Projets` et `/data/IA/Openclaw` sont dans Borg ; `/data/ISO` et `/data/Jeux` non.
+Les exports sont **manuels** et déclenchés par le propriétaire. La [procédure libvirt](KVM_EXPORT_RESTORE.md) documente l'arrêt, le recensement des membres, le disque autonome ou sa chaîne de dépendances, le XML, l'UEFI/NVRAM, les empreintes, et la reprise isolée. Ni Borg ni le centre de contrôle ne copient les disques QCOW2 ou le XML libvirt. `/data/Documents`, `/data/Projets` et `/data/IA/Openclaw` sont dans Borg ; `/data/ISO` et `/data/Jeux` non.
 
 ## Interdictions
 

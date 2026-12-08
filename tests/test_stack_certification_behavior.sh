@@ -90,7 +90,7 @@ hash() { (REPO_ROOT="$fixture"; source "$ROOT/lib/evidence.sh"; effective_config
 config_base="$(hash)"
 [[ "$config_base" =~ ^[0-9a-f]{64}$ && "$(hash)" == "$config_base" ]] || fail 'effective configuration hash not a stable SHA-256'
 for input in config/performance-runtime.policy config/repos/tailscale.repo config/gaming.conf manifests/packages-gaming.txt \
-  manifests/module-plan.conf manifests/application-runtime-contract.tsv installer/fedora44-media.lock; do
+  manifests/module-plan.conf manifests/application-runtime-contract.tsv installer/fedora45-media.lock; do
   cp "$fixture/$input" "$tmp/saved"
   printf '\n# drift\n' >> "$fixture/$input"
   [[ "$(hash)" != "$config_base" ]] || fail "effective configuration ignores $input"

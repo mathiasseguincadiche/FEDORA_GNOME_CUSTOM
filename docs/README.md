@@ -90,4 +90,4 @@ Ne jamais désactiver SELinux, firewalld ou un garde-fou pour faire disparaître
 
 ### Historique
 
-L'installation neuve ne passe pas par Fedora 44. [Fedora 44 historique](history/HISTORICAL_FEDORA44.md) · [mise à niveau facultative 44 → 45](UPGRADE_FEDORA_45.md) · [comptes rendus passés](history/README.md)
+Fedora 44 a été retiré du dépôt ([ADR 0023](adr/0023-remove-fedora44.md)). [Fedora 44 historique](history/HISTORICAL_FEDORA44.md) · [comptes rendus passés](history/README.md)

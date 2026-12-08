@@ -1,9 +1,9 @@
 # Installation neuve Fedora 45 / GNOME 51 : référence du projet
 
-> Mise à jour : 2026-11-25 · Responsable : @mathiasseguincadiche
-> Dernière vérification : 2026-11-25 — préconditions APPLY et résultat CI du commit de promotion vérifiés — matériel : non vérifié
+> Mise à jour : 2026-12-08 · Responsable : @mathiasseguincadiche
+> Dernière vérification : 2026-12-08 — préconditions APPLY et résultat CI du commit de promotion vérifiés ; retrait de Fedora 44 relu contre `lib/fedora_release.sh` et `config/schema-enums.tsv` — matériel : non vérifié
 
-Fedora 45 Workstation et GNOME 51 sont la cible unique de l'installation neuve : `config/workstation.conf` sélectionne `HOST_RELEASE="45"`. Le [guide d'installation](INSTALLATION_GUIDE.md) est le parcours principal. Aucun Fedora 44 préalable et aucune commande de migration ne sont nécessaires.
+Fedora 45 Workstation et GNOME 51 sont la seule version prise en charge : `config/workstation.conf` sélectionne `HOST_RELEASE="45"`, la seule valeur acceptée. Le [guide d'installation](INSTALLATION_GUIDE.md) est le parcours principal. Fedora 44 a été retiré du dépôt le 8 décembre 2026 ([ADR 0023](adr/0023-remove-fedora44.md)).
 
 ## Configuration sélectionnée et installation autorisée
 
@@ -53,7 +53,7 @@ Les noms internes `SHOW_DESKTOP_PLUS_*` et `RESOURCE_MONITOR_*` restent des rôl
 
 Les conteneurs principaux (paquets, installation en dry-run, Borg, bureau, jeux, AppImage et télémétrie) utilisent Fedora 45. Les deux laboratoires obligatoires démarrent Fedora 45 / GNOME 51 : l'un natif, l'autre avec les six extensions. Le second installe les deux RPM d'extensions aux versions exactes du verrou, en ajoutant `updates-testing` dans la VM jetable seulement ; ces mêmes versions sont présentes dans les dépôts stables depuis la promotion. Aucun dépôt de test n'est activé sur la machine de production ([laboratoire](FEDORA_GNOME_CI_LAB.md)).
 
-Un résultat `pending` ou `DEFERRED` reste une absence de qualification, même si le rapport d'état se termine correctement. Le laboratoire [Fedora 44 historique](history/HISTORICAL_FEDORA44.md) est facultatif et lancé manuellement.
+Un résultat `pending` ou `DEFERRED` reste une absence de qualification, même si le rapport d'état se termine correctement.
 
 Le scénario QEMU ferme ses applications de test (action D-Bus `quit` de Nautilus) avant la déconnexion et vérifie l'absence réelle des processus Nautilus et Ptyxis. Nautilus utilise une instance D-Bus : l'arrêt de son seul lanceur ne suffit pas. Les journaux, les états de service et les processus avant/après fermeture sont conservés ; un blocage du compositeur, une unité en échec ou un coredump fait échouer le scénario. Cette vérification ne remplace pas l'essai de déconnexion avec des applications ouvertes lors de la qualification interactive.
 
@@ -64,5 +64,3 @@ Le module `gnome.core` installe aussi un drop-in utilisateur `org.gnome.Shell@us
 Le second Crucial T705 reste monté en EXT4 sur `/data` : `Documents/`, `Projets/`, `ISO/`, `Jeux/`, `IA/Openclaw/` et `libvirt/`. Borg protège `/data/IA/Openclaw` comme `/data/Projets`, en conservant les exclusions des disques de VM. Aucune migration d'OS ne doit reformater ce disque.
 
 Le parcours d'installation fait foi dans le [guide](INSTALLATION_GUIDE.md#le-parcours). Le [contrôle Live](FEDORA45_LIVE_PREFLIGHT.md) précède l'installation sur SSD ; **ses résultats sont revus et le propriétaire donne son accord avant toute installation**. La configuration finale, le dry-run, la sauvegarde vérifiée et l'APPLY se font sur Fedora installé ; les mesures complètes du matériel, le bureau et Rocky appartiennent à la [Gate 3](QUALIFICATION.md#4-gate-3--système-installé).
-
-La [mise à niveau 44 → 45](UPGRADE_FEDORA_45.md) ne concerne que les anciens systèmes déjà installés.
