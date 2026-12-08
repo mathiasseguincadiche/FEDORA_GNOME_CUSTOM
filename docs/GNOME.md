@@ -1,7 +1,7 @@
 # Le bureau GNOME
 
 > Mise à jour : 2026-12-08 · Responsable : @mathiasseguincadiche
-> Dernière vérification : 2026-12-08 — activation des extensions à la connexion suivante relue contre `lib/common.sh` et `modules/gnome/` — matériel : non vérifié
+> Dernière vérification : 2026-12-08 — activation des extensions à la connexion suivante relue contre `lib/common.sh` et `modules/gnome/` ; service de secrets oo7 relu contre `modules/desktop/26_desktop_integration.sh` et `lib/secret_service.sh` — matériel : non vérifié
 
 Fedora livre GNOME tel que ses développeurs l'ont conçu : propre, mais dépouillé. Le projet garde ce GNOME officiel (GNOME 51 sur Fedora 45, Wayland, Adwaita/libadwaita, applications Fedora) et lui ajoute **l'ergonomie qu'Ubuntu apporte à GNOME**, sans son thème Yaru ni ses icônes ([ADR 0013](adr/0013-ubuntu-grade-gnome-polish.md)).
 
@@ -102,7 +102,7 @@ Le lissage des polices reste en niveaux de gris (défaut GNOME), adapté aux sou
 ## Intégration système
 
 - **Portails** : `xdg-desktop-portal` (+ `-gnome`, `-gtk`), PipeWire et WirePlumber. `diagnostics/portal-doctor` exige ScreenCast, FileChooser, OpenURI et Notification.
-- **Secrets** : GNOME Keyring, son module PAM, libsecret et Seahorse ; `org.freedesktop.secrets` doit répondre sur le bus de session.
+- **Secrets** : oo7, le service de secrets de Fedora 45, avec son module PAM (`pam_oo7`) pour le déverrouillage à l'ouverture de session et son portail pour les applications Flatpak ; libsecret et Seahorse complètent. GNOME Keyring n'est pas installé : deux services se disputeraient `org.freedesktop.secrets` ([ADR 0022](adr/0022-oo7-single-secret-service.md)). `org.freedesktop.secrets` doit répondre sur le bus de session et appartenir à `oo7-daemon`.
 - **Affichage** : `display-doctor` exige 2560×1440 à environ 240 Hz (`gdctl show --verbose`). La réparation conserve l'échelle 1.0, le mode SDR et le RGB complet. Un texte dégradé après veille est d'abord traité comme une régression DRM/KMS/Mutter, avant toute retouche Fontconfig.
 - **Fichiers et terminal** : [Nautilus](NAUTILUS.md), [Ptyxis](PTYXIS.md) et l'[environnement Bash](HOST_BASH_UX.md). Applications : [GTK4](GTK4_APPLICATIONS.md), [AppImage](APPIMAGE.md), [codecs](MULTIMEDIA_CODECS.md).
 - **Mises à jour depuis le bureau** : GNOME Logiciels ne propose plus de mises à jour parallèles ([maintenance](DESKTOP_LIFECYCLE.md)).

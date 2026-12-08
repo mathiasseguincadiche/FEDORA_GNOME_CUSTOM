@@ -1,17 +1,27 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 
-# Intégration du poste de travail : Secret Service/GNOME Keyring, impression CUPS/IPP sans pilote, Avahi/AirScan, intégration VPN GNOME, pont TuneD, dictionnaires français et polices compatibles.
+# Intégration du poste de travail : Secret Service oo7 (seul fournisseur, comme Fedora 45), impression CUPS/IPP sans pilote, Avahi/AirScan, intégration VPN GNOME, pont TuneD, dictionnaires français et polices compatibles.
 # Contrat de module : precheck, plan, apply, postcheck (docs/ARCHITECTURE.md, section « Contrat d'exécution »).
+
+source "$REPO_ROOT/lib/secret_service.sh"
 
 desktop_integration_precheck() {
   command_exists dnf || return "$EXIT_PRECHECK_FAILED"
+  # Two Secret Service daemons would race for org.freedesktop.secrets. Removing
+  # GNOME Keyring can cascade to dependent packages: the operator decides it.
+  local legacy
+  legacy="$(secret_service_legacy_installed)"
+  [[ -z "$legacy" ]] || {
+    log_error DESKTOP "GNOME Keyring is installed beside the Fedora 45 oo7 Secret Service: ${legacy//$'\n'/ }. Review and remove it (sudo dnf remove ${legacy//$'\n'/ }), then rerun the dry-run."
+    return "$EXIT_PRECHECK_FAILED"
+  }
 }
 
 desktop_integration_plan() {
   cat <<'EOF'
 Complete Fedora GNOME daily-workstation integration:
-- Secret Service / GNOME Keyring
+- Secret Service: oo7 only (Fedora 45 default), login unlock through pam_oo7, Flatpak secret portal
 - driverless CUPS/IPP + Avahi + AirScan capability
 - OpenVPN/OpenConnect GNOME integration
 - Fedora TuneD power-profile bridge
@@ -25,7 +35,11 @@ EOF
 }
 
 desktop_integration_apply() {
-  install_manifest_packages DESKTOP "$REPO_ROOT/manifests/packages-desktop-integration.txt" || return "$EXIT_APPLY_FAILED"
+  install_manifest_packages DESKTOP "$REPO_ROOT/manifests/packages-desktop-integration.txt" \
+    "--exclude=$(secret_service_legacy_exclude)" || return "$EXIT_APPLY_FAILED"
+  # Fedora enables this user unit by preset; enabling it again repairs an
+  # upgraded profile where it stayed disabled.
+  run_mutating DESKTOP systemctl --user enable --now oo7-daemon.service || return "$EXIT_APPLY_FAILED"
 
   if is_true "${REMOVE_IBUS_TYPING_BOOSTER:-false}" && rpm -q ibus-typing-booster >/dev/null 2>&1; then
     run_mutating DESKTOP sudo dnf -y remove ibus-typing-booster || return "$EXIT_APPLY_FAILED"

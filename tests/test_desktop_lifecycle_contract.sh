@@ -18,7 +18,7 @@ version="$(<"$ROOT/VERSION")"
   [[ "$DAILY_BACKUP_ENABLED" == true && "$ENABLE_APPINDICATOR" == true ]] || fail 'daily backup or AppIndicator disabled'
 )
 
-for pkg in gnome-keyring gnome-keyring-pam libsecret cups ipp-usb avahi sane-airscan NetworkManager-openvpn NetworkManager-openconnect tuned-ppd glibc-langpack-fr hunspell-fr liberation-fonts-all remmina libimobiledevice intel-compute-runtime intel-level-zero intel-opencl clinfo dnf5-plugin-automatic; do
+for pkg in oo7-daemon pam_oo7 oo7-portal libsecret cups ipp-usb avahi sane-airscan NetworkManager-openvpn NetworkManager-openconnect tuned-ppd glibc-langpack-fr hunspell-fr liberation-fonts-all remmina libimobiledevice intel-compute-runtime intel-level-zero intel-opencl clinfo dnf5-plugin-automatic; do
   grep -Fxq "$pkg" "$ROOT/manifests/packages-desktop-integration.txt" || fail "desktop integration package missing: $pkg"
 done
 

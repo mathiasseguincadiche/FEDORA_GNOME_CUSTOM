@@ -12,6 +12,7 @@ Corrections issues de l'audit de finalisation avant la Gate 2, sans nouvelle fon
 - Architecture : la règle de numérotation des modules est écrite. Le numéro trie les fichiers dans un dossier ; l'ordre d'exécution vient uniquement de `manifests/module-plan.conf`. Aucun fichier renommé.
 - Portail de la documentation : section « l'essentiel » avant une première installation, avec les trois guides à lire dans l'ordre et leur durée de lecture ; les autres guides sont présentés comme des références. Notions clés : consigne de lecture remise au registre impersonnel de la charte.
 - Documentation : écran à régler sur 240 Hz et outils `lspci`/`lsusb` avant la Live, support d'export inscriptible, formatage du XS1000 en ext4, feuille de route après la publication de la 0.25.1 ; aide `validate` complétée.
+- Service de secrets (ADR 0022) : oo7, le fournisseur de Fedora 45, devient le seul service `org.freedesktop.secrets`. Le manifeste demande `oo7-daemon`, `pam_oo7` et `oo7-portal` au lieu de `gnome-keyring` et `gnome-keyring-pam`, la transaction du module `desktop.integration` exclut GNOME Keyring et active `oo7-daemon.service`. Le précontrôle refuse dès le dry-run un GNOME Keyring déjà installé, sans le retirer lui-même ; `desktop-integration-doctor` exige l'absence de GNOME Keyring et un bus détenu par `oo7-daemon`. Test : `tests/test_secret_service_behavior.sh`. Déverrouillage à l'ouverture de session à vérifier en Gate 3.
 
 ## 0.25.1 — Audits pré-installation fail-closed (RC1)
 

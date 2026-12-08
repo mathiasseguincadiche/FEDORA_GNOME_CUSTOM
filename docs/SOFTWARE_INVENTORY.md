@@ -1,7 +1,7 @@
 # Inventaire logiciel — hôte Fedora 45 et VM Rocky DevOps
 
-> Mise à jour : 2026-11-04 · Responsable : @mathiasseguincadiche
-> Dernière vérification : 2026-11-04 — partie hôte régénérée depuis `manifests/` et comparée par `tests/test_docs_integrity.py` ; partie VM relue contre `guest/rocky-devops/bootstrap-devops.sh` — matériel : non vérifié
+> Mise à jour : 2026-12-08 · Responsable : @mathiasseguincadiche
+> Dernière vérification : 2026-12-08 — partie hôte régénérée depuis `manifests/` et comparée par `tests/test_docs_integrity.py` ; partie VM relue contre `guest/rocky-devops/bootstrap-devops.sh` — matériel : non vérifié
 
 Cette page liste ce que le projet demande explicitement : les paquets et applications des manifests de l'hôte, puis les outils installés dans la VM Rocky. Les dépendances transitives (bibliothèques, dépendances RPM) ne sont pas figées : DNF les résout à l'installation.
 
@@ -166,10 +166,11 @@ Les versions exactes des RPM d'extensions sont épinglées dans `profiles/fedora
 
 **`manifests/packages-desktop-integration.txt`**
 
-*Secrets*
+*Secrets : oo7 seul fournisseur, GNOME Keyring exclu ([ADR 0022](adr/0022-oo7-single-secret-service.md))*
 
-- gnome-keyring
-- gnome-keyring-pam
+- oo7-daemon
+- pam_oo7
+- oo7-portal
 - libsecret
 - seahorse
 

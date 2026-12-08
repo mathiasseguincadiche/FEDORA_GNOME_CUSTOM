@@ -1,7 +1,7 @@
 # Politique de sécurité de l'hôte — Secure Boot et chiffrement local
 
-> Mise à jour : 2026-11-09 · Responsable : @mathiasseguincadiche
-> Dernière vérification : 2026-11-09 — politique et deux chemins distincts de récupération relus contre les doctors, `lib/kernel_lifecycle.sh` et `scripts/kernel/rollback-to-fedora.sh` — matériel : non vérifié
+> Mise à jour : 2026-12-08 · Responsable : @mathiasseguincadiche
+> Dernière vérification : 2026-12-08 — politique et deux chemins distincts de récupération relus contre les doctors, `lib/kernel_lifecycle.sh` et `scripts/kernel/rollback-to-fedora.sh` ; service de secrets relu contre l'ADR 0022 — matériel : non vérifié
 
 ## La décision
 
@@ -28,7 +28,7 @@ Il n'existe ni profil `luks2`, ni bascule, ni chemin d'installation chiffré. Le
 L'interdiction vise l'hôte Fedora et ses périphériques bloc locaux. Elle ne s'applique pas :
 
 - aux sauvegardes : le dépôt Borg externe n'est pas chiffré non plus, par une décision distincte ([ADR 0014](adr/0014-borg-unencrypted-backups.md)), et ne contient jamais de clé SSH ni GnuPG ([ADR 0021](adr/0021-no-private-keys-in-unencrypted-backups.md)) ;
-- à GNOME Keyring et aux autres coffres de secrets des applications ;
+- au service de secrets oo7 et aux autres coffres de secrets des applications ;
 - aux systèmes invités : une VM n'est ni le firmware ni le stockage de l'hôte.
 
 Cette politique ne justifie donc jamais d'affaiblir la gestion des secrets.

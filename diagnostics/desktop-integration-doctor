@@ -1,22 +1,30 @@
 #!/usr/bin/env bash
-# Read-only check of desktop integration: /data, Secret Service and TuneD power profiles.
+# Read-only check of desktop integration: /data, the single oo7 Secret Service and TuneD power profiles.
 set -Eeuo pipefail
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 source "$REPO_ROOT/lib/bootstrap.sh"; engine_bootstrap
+source "$REPO_ROOT/lib/secret_service.sh"
 quiet=false; [[ "${1:-}" == '--quiet' ]] && quiet=true
 ok=0; warn=0; ko=0
 emit(){ if ! $quiet; then ui_check "$1" "$2" "$3"; fi; case "$1" in OK)((ok+=1));; WARN)((warn+=1));; KO)((ko+=1));; esac; }
 need_pkg(){ if rpm -q "$1" >/dev/null 2>&1; then emit OK "$2" "$1"; else emit KO "$2" "$1 missing"; fi; }
 
-need_pkg gnome-keyring 'Secret Service'
-need_pkg gnome-keyring-pam 'Login keyring PAM'
+need_pkg oo7-daemon 'Secret Service'
+need_pkg pam_oo7 'Login keyring PAM'
+need_pkg oo7-portal 'Flatpak secret portal'
 need_pkg libsecret 'Secret API'
+legacy="$(secret_service_legacy_installed)"
+if [[ -z "$legacy" ]]; then
+  emit OK 'Single Secret Service' 'no GNOME Keyring beside oo7'
+else
+  emit KO 'Single Secret Service' "GNOME Keyring installed beside oo7: ${legacy//$'\n'/ }"
+fi
 
 if [[ "${XDG_CURRENT_DESKTOP:-}" == *GNOME* ]]; then
-  if busctl --user introspect org.freedesktop.secrets /org/freedesktop/secrets >/dev/null 2>&1; then
-    emit OK 'Secret Service runtime' 'org.freedesktop.secrets reachable'
+  if secret_service_owner_is_oo7; then
+    emit OK 'Secret Service runtime' 'org.freedesktop.secrets owned by oo7-daemon'
   else
-    emit KO 'Secret Service runtime' 'D-Bus Secret Service unavailable'
+    emit KO 'Secret Service runtime' 'org.freedesktop.secrets unavailable or not owned by oo7-daemon'
   fi
 fi
 

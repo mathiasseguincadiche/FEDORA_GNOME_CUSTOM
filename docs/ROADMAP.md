@@ -1,7 +1,7 @@
 # Feuille de route
 
 > Mise à jour : 2026-12-08 · Responsable : @mathiasseguincadiche
-> Dernière vérification : 2026-12-08 — release `v0.25.1-rc.1` publiée sur `9e2bf2f` ; corrections de l'audit de finalisation en cours — matériel : non vérifié
+> Dernière vérification : 2026-12-08 — release `v0.25.1-rc.1` publiée sur `9e2bf2f` ; corrections de l'audit de finalisation en cours (service de secrets oo7, sauvegardes, garde KVM, Flathub, ordre de la mise à jour) — matériel : non vérifié
 
 Cette page dit où en est le projet et ce qui vient ensuite. Elle ne promet pas de date : chaque étape commence quand la précédente est prouvée. L'état détaillé, preuve par preuve, est dans le [README](../README.md#état-réel).
 
@@ -42,7 +42,7 @@ Ces nouveautés de Fedora 45 ne demandent aucun réglage a priori. Elles sont à
 | Domaine | À vérifier |
 |---|---|
 | RPM 6.1 | les dépôts fournis par paquets ne sont pas supposés vivre uniquement dans `/etc/yum.repos.d` |
-| Secrets GNOME | trousseau, `libsecret`, ouverture de session, portails ; `gnome-keyring` reste en place tant qu'une migration n'a pas prouvé l'équivalence |
+| Secrets GNOME | oo7 seul fournisseur, comme Fedora 45 ([ADR 0022](adr/0022-oo7-single-secret-service.md)) : déverrouillage à l'ouverture de session par `pam_oo7`, `libsecret`, portail Flatpak, mots de passe de Brave, VS Code, Slack et Bitwarden |
 | NetworkManager et IPv6 | DNS, IPv4/IPv6 et réseau NAT des VM ; IPv6 n'est jamais désactivé pour masquer un échec |
 | GNOME 51 | multi-écran, 240 Hz, VRR et reprise après veille sur la B580 |
 | Redémarrage avec session ouverte | cas observé dans le laboratoire QEMU, à qualifier sur le PC ([laboratoire](FEDORA_GNOME_CI_LAB.md#démarrage-et-redémarrage)) |

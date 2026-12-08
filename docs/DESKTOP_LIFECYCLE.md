@@ -1,7 +1,7 @@
 # Entretien du poste : mises à jour et cycle de vie
 
-> Mise à jour : 2026-11-09 · Responsable : @mathiasseguincadiche
-> Dernière vérification : 2026-11-09 — politiques relues contre `modules/desktop/27_lifecycle.sh`, `config/desktop.conf`, la couverture des mises à jour et les scripts de sauvegarde — matériel : non vérifié
+> Mise à jour : 2026-12-08 · Responsable : @mathiasseguincadiche
+> Dernière vérification : 2026-12-08 — politiques relues contre `modules/desktop/27_lifecycle.sh`, `config/desktop.conf`, la couverture des mises à jour et les scripts de sauvegarde ; service de secrets relu contre `modules/desktop/26_desktop_integration.sh` — matériel : non vérifié
 
 Cette page décrit comment le poste se maintient au quotidien : mises à jour des RPM et des Flatpak, rôle de GNOME Logiciels, sauvegarde quotidienne et preuves sensibles aux mises à jour. Les commandes elles-mêmes sont dans le [centre de contrôle](CONTROL_CENTER.md).
 
@@ -9,7 +9,7 @@ Cette page décrit comment le poste se maintient au quotidien : mises à jour de
 
 La certification du poste couvre notamment :
 
-- GNOME Keyring / Secret Service ;
+- service de secrets oo7 (Secret Service), seul fournisseur ;
 - portails Wayland ;
 - impression et numérisation sans pilote (driverless) ;
 - VPN NetworkManager ;
