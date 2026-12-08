@@ -1,7 +1,7 @@
 # Environnement Bash de l'hôte
 
-> Mise à jour : 2026-11-09 · Responsable : @mathiasseguincadiche
-> Dernière vérification : 2026-11-09 — paquets et contrôles relus contre `manifests/packages-shell.txt`, fichiers et alias contre `shell/bash/` et `scripts/shell/install-host-bash-ux.sh` — matériel : non vérifié
+> Mise à jour : 2026-12-08 · Responsable : @mathiasseguincadiche
+> Dernière vérification : 2026-12-08 — paquets et contrôles relus contre `manifests/packages-shell.txt`, fichiers et alias contre `shell/bash/` et `scripts/shell/install-host-bash-ux.sh` — matériel : non vérifié
 
 La machine hôte Fedora 45 conserve Bash comme shell de travail et Ptyxis comme terminal GNOME. La couche gérée fournit une expérience terminal professionnelle sans remplacer Bash par Zsh et sans framework de prompt.
 
@@ -91,11 +91,13 @@ Les aliases restent courts et lisibles :
 
 - listes de fichiers : `ll`, `la` ;
 - Git : `g`, `gs`, `ga`, `gc`, `gp`, `gpl`, `gl` ;
-- Docker : `dc` (Compose), `dps` ;
+- Docker : `dco` (Compose), `dps` ;
 - Kubernetes : `k`, `kgp`, `kgs`, `kgn`, `kd`, `kl` ;
 - Terraform : `tf`, `tfi`, `tfp`, `tff`, `tfv`.
 
-Aucun alias ne remplace `rm`, `mv`, `cp` ou `sudo`.
+Docker, Kubernetes et Terraform sont installés dans la VM Rocky Linux DevOps, pas sur l'hôte : leurs alias n'existent que si l'outil est présent au démarrage du terminal. Compose s'appelle `dco` pour laisser son nom à la calculatrice `dc`.
+
+Aucun alias ne remplace `rm`, `mv`, `cp` ou `sudo`. `gs` désigne `git status` dans le terminal ; Ghostscript reste accessible avec `command gs`.
 
 ## Vérifier le profil après l'installation
 

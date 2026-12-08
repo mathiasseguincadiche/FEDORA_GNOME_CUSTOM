@@ -24,9 +24,37 @@ grep -Fq 'history -n' "$ROOT/shell/bash/prompt.sh"
 grep -Fq 'git symbolic-ref --quiet --short HEAD' "$ROOT/shell/bash/prompt.sh"
 grep -Fq '❯' "$ROOT/shell/bash/prompt.sh"
 
-for token in "alias gs=" "alias k=" "alias tf=" "alias dc="; do
+for token in "alias gs=" "alias k=" "alias tf=" "alias dco="; do
   grep -Fq "$token" "$ROOT/shell/bash/aliases.sh"
 done
+
+# Aliases as an interactive shell sees them, with a controlled PATH.
+tmp="$(mktemp -d)"
+trap 'rm -rf "$tmp"' EXIT
+mkdir -p "$tmp/host" "$tmp/devops"
+for tool in dc ls git; do printf '#!/bin/sh\n' > "$tmp/host/$tool"; done
+for tool in docker kubectl terraform; do printf '#!/bin/sh\n' > "$tmp/devops/$tool"; done
+chmod +x "$tmp"/host/* "$tmp"/devops/*
+aliases_with() { # aliases_with PATH: alias names defined by aliases.sh
+  # shellcheck disable=SC2016 # $1 expands in the child shell
+  env -i PATH="$1" "$BASH" --norc --noprofile -c 'source "$1"; alias -p' _ "$ROOT/shell/bash/aliases.sh" |
+    sed -n "s/^alias \([^=]*\)=.*/\1/p" | sort
+}
+host_aliases="$(aliases_with "$tmp/host")"
+devops_aliases="$(aliases_with "$tmp/host:$tmp/devops")"
+grep -qx gs <<<"$host_aliases" || { echo 'Git aliases must exist without DevOps tools' >&2; exit 1; }
+if grep -Eqx '(dco|dps|k|kgp|kd|kl|tf|tfi|tfp)' <<<"$host_aliases"; then
+  echo 'Docker/Kubernetes/Terraform aliases defined on a host without those tools' >&2
+  exit 1
+fi
+for name in dco dps k kgp kgs kgn kd kl tf tfi tfp tff tfv; do
+  grep -qx "$name" <<<"$devops_aliases" || { echo "alias $name missing where its tool is installed" >&2; exit 1; }
+done
+# The dc calculator keeps its name, with or without the DevOps tools.
+if grep -qx dc <<<"$host_aliases$devops_aliases"; then
+  echo 'alias dc hides the dc calculator' >&2
+  exit 1
+fi
 
 for token in 'zoxide init bash' 'direnv hook bash' 'fzf --bash'; do
   grep -Fq "$token" "$ROOT/shell/bash/navigation.sh"
