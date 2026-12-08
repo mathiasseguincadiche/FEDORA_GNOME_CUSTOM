@@ -1,7 +1,7 @@
 # Jeu vidéo — Fedora 45, GNOME 51 et Intel Arc B580
 
-> Mise à jour : 2026-11-04 · Responsable : @mathiasseguincadiche
-> Dernière vérification : 2026-11-04 — paquets relus contre `manifests/packages-gaming.txt` et `manifests/packages-gaming-rpmfusion.txt`, dépôt Steam contre `modules/gaming/43_gaming_stack.sh` — matériel : non vérifié
+> Mise à jour : 2026-12-08 · Responsable : @mathiasseguincadiche
+> Dernière vérification : 2026-12-08 — paquets relus contre `manifests/packages-gaming.txt` et `manifests/packages-gaming-rpmfusion.txt`, dépôt Steam contre `modules/gaming/43_gaming_stack.sh`, exclusions Borg contre `lib/backup_runtime.sh` — matériel : non vérifié
 
 ## Périmètre
 
@@ -34,6 +34,8 @@ Steam est installé en RPM natif : aucune permission filesystem Flatpak n'est n�
 Le projet ne génère et ne réécrit pas `libraryfolders.vdf`. Après le premier lancement, enregistrer `/data/Jeux` depuis **Steam → Settings → Storage**. Le contrat Golden reste ainsi indépendant du format privé de Steam et le même répertoire peut être utilisé ultérieurement par d'autres launchers.
 
 `/data/Jeux` est exclu par défaut des sauvegardes Borg automatiques, quotidienne et complète, car les jeux installés sont volumineux et généralement retéléchargeables. Toute donnée non reproductible stockée directement sous `/data/Jeux` nécessite une politique de sauvegarde explicite.
+
+Le dossier du client Steam, `~/.local/share/Steam`, est exclu de la même façon (client, Proton, caches de shaders et bibliothèque par défaut), **sauf `~/.local/share/Steam/userdata`**, qui garde les réglages par compte et les sauvegardes locales de jeux ([sauvegardes](BACKUP_RESTORE.md#ce-qui-nest-jamais-sauvegardé)).
 
 ## Composants installés
 
