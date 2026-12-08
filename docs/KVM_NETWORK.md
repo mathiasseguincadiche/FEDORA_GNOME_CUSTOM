@@ -1,7 +1,7 @@
 # Réseau KVM `devops-nat` — architecture et isolement
 
-> Mise à jour : 2026-11-06 · Responsable : @mathiasseguincadiche
-> Dernière vérification : 2026-11-06 — terminologie et renvoi vers l'accès distant corrigés ; contrat du garde relu contre `config/virtualization.conf` et `scripts/kvm/kvm_network_guard.sh` — matériel : non vérifié
+> Mise à jour : 2026-12-08 · Responsable : @mathiasseguincadiche
+> Dernière vérification : 2026-12-08 — contrat du garde relu contre `config/virtualization.conf` et `scripts/kvm/kvm_network_guard.sh` ; règles de routage réelles de tailscaled rejouées par `tests/test_remote_kvm_guard_behavior.sh` — matériel : non vérifié
 
 Ce document explique le réseau KVM privé de la workstation. Il complète [`VIRTUALIZATION.md`](VIRTUALIZATION.md) avec un niveau de détail suffisant pour comprendre **qui fournit l'adresse IP, qui fait le NAT, qui filtre les réseaux protégés de l'hôte et ce qui se passe lors d'un changement Ethernet/Wi-Fi**.
 
@@ -129,6 +129,8 @@ L'hôte lui-même peut toujours parler aux VM parce que ce trafic n'est pas du f
 ## Portée exacte des réseaux protégés
 
 Le contrat courant bloque toutes les **routes IPv4 explicites non-default de la table principale de l'hôte** : réseaux directement connectés, LAN, routes VPN/entreprise et tunnels explicitement routés. Le CIDR KVM lui-même et le loopback sont exclus.
+
+Les règles de routage par politique (*policy routing*, `ip rule`) qui renvoient vers une table personnalisée sont suivies : les routes de cette table sont protégées elles aussi, par exemple la table 52 de Tailscale. Une règle qui **rejette** le trafic (`unreachable`, `prohibit`, `blackhole`) n'achemine rien vers une table : elle est ignorée. Toute autre règle sans table, comme un `goto`, reste refusée et laisse le mode `emergency`.
 
 Des plages peuvent aussi être protégées de façon statique avec `KVM_EXTRA_PROTECTED_CIDRS`, même si aucune route ne les annonce encore. Le profil d'accès distant y place la plage Tailscale `100.64.0.0/10`, car `tailscale0` n'émet aucun événement NetworkManager ([décisions d'accès distant](REMOTE_ACCESS.md#1-les-décisions-indispensables-à-un-accès-distant-fiable)).
 
