@@ -3,7 +3,7 @@
 # Service. The shared helpers read packages and the bus owner, the desktop module refuses
 # GNOME Keyring at precheck and excludes it from its transaction, and the real
 # desktop-integration-doctor reports a legacy package or a foreign bus owner as KO.
-# shellcheck disable=SC2016,SC1090,SC1091
+# shellcheck disable=SC2016,SC1090,SC1091,SC2015
 set -Eeuo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 tmp="$(mktemp -d)"
@@ -41,7 +41,8 @@ source "$fixture/lib/bootstrap.sh"
 engine_load_libraries
 config_load
 log_info() { :; }; log_error() { :; }
-source "$fixture/lib/secret_service.sh"
+# The module sources lib/secret_service.sh, as in production.
+source "$fixture/modules/desktop/26_desktop_integration.sh"
 
 # 1. Shared helpers.
 [[ -z "$(secret_service_legacy_installed)" ]] || fail 'legacy package reported on a clean oo7 host'
@@ -56,7 +57,6 @@ done
 if T_BUS_RC=1 secret_service_owner_is_oo7; then fail 'unreachable Secret Service accepted'; fi
 
 # 2. Module: precheck refuses GNOME Keyring before any change, apply excludes it.
-source "$fixture/modules/desktop/26_desktop_integration.sh"
 desktop_integration_precheck || fail 'precheck refused a clean oo7 host'
 for legacy in gnome-keyring gnome-keyring-pam 'gnome-keyring gnome-keyring-pam'; do
   rc=0; T_LEGACY="$legacy" desktop_integration_precheck || rc=$?
