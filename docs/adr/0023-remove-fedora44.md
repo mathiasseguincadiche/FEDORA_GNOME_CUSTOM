@@ -4,14 +4,14 @@
 
 ## Contexte
 
-Depuis l'[ADR 0018](0018-fedora45-primary.md), Fedora 45 / GNOME 51 est la seule cible d'installation, avec un profil promu le 3 novembre 2026. Le dépôt gardait pourtant un parcours Fedora 44 complet : profil d'extensions GNOME 50 et manifeste Nautilus (`profiles/fedora44/`), verrou et scripts du média d'installation, laboratoire CI manuel et son image Cloud, moteur de mise à niveau 44 → 45 (`./control.sh upgrade`), et des branches `HOST_RELEASE=44` dans le code, les tests et les scripts de laboratoire.
+Depuis l'[ADR 0018](0018-fedora45-primary.md), Fedora 45 / GNOME 51 est la seule cible d'installation, avec un profil promu le 3 novembre 2026. Le dépôt gardait pourtant un parcours Fedora 44 complet : profil d'extensions GNOME 50 et manifeste Nautilus (`profiles/fedora44/`), verrou et scripts du média d'installation, laboratoire CI manuel et son image Cloud, moteur de mise à niveau 44 → 45 (commande « upgrade » du centre de contrôle), et des branches `HOST_RELEASE=44` dans le code, les tests et les scripts de laboratoire.
 
 Le poste n'a jamais été installé en Fedora 44 : l'installation neuve se fait directement en Fedora 45. Ce parcours n'avait donc plus d'utilisateur, mais il fallait encore le maintenir et le tester.
 
 ## Décision
 
 - Fedora 45 est la seule version connue du code : `HOST_RELEASE` n'accepte plus que `45` (`config/schema-enums.tsv`), et les fonctions de `lib/fedora_release.sh` refusent toute autre valeur.
-- Sont supprimés : `profiles/fedora44/`, `installer/fedora44-media.lock`, `installer/generate-fedora44-kickstart.sh`, `installer/verify-fedora44-media.sh`, `.github/fedora44-cloud.lock`, `.github/workflows/fedora44-legacy-lab.yml`, `scripts/maintenance/upgrade-fedora.sh`, `docs/UPGRADE_FEDORA_45.md` et leur test.
+- Sont supprimés, avec leurs tests : le dossier profiles/fedora44, le verrou installer/fedora44-media.lock, les scripts installer/generate-fedora44-kickstart.sh et installer/verify-fedora44-media.sh, l'image .github/fedora44-cloud.lock et le workflow fedora44-legacy-lab.yml, le moteur scripts/maintenance/upgrade-fedora.sh et la page UPGRADE_FEDORA_45.md.
 - Les branches réservées à Fedora 44 disparaissent du code (sélection du profil et du manifeste Nautilus, `gvfs-archive`, installation des extensions par manifeste) et des scripts du laboratoire QEMU.
 - Les tests qui utilisaient Fedora 44 comme jeu d'essai passent en Fedora 45 ; d'autres vérifient désormais que Fedora 44 est refusé.
 
