@@ -18,11 +18,29 @@ system_sources_apply() {
   fi
   if is_true "${ENABLE_FLATHUB:-true}"; then
     run_mutating SYSTEM sudo dnf -y install flatpak || return "$EXIT_APPLY_FAILED"
-    run_mutating SYSTEM flatpak remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo || return "$EXIT_APPLY_FAILED"
+    run_mutating SYSTEM flatpak remote-add --system --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo || return "$EXIT_APPLY_FAILED"
+    # Declining third-party repositories at Fedora's first boot leaves a
+    # disabled "flathub" remote: --if-not-exists then changes nothing and every
+    # Flatpak installation would fail later, in the middle of APPLY.
+    run_mutating SYSTEM flatpak remote-modify --system --enable flathub || return "$EXIT_APPLY_FAILED"
   fi
 }
+
+# Exactly one enabled system remote named flathub, on the official endpoint and
+# with GPG verification. Disabled remotes are not listed by `flatpak remotes`.
+system_sources_flathub_ready() {
+  local inventory
+  inventory="$(flatpak remotes --system --columns=name,url,options 2>/dev/null)" || return 1
+  awk '$1 == "flathub" && $2 ~ /^https:\/\/(dl[.])?flathub[.]org\/repo\/?$/ && $0 !~ /disabled|no-gpg-verify/ { found++ }
+    END { exit found != 1 }' <<<"$inventory"
+}
+
 system_sources_postcheck() {
   is_true "${DRY_RUN:-true}" && return 0
+  if is_true "${ENABLE_FLATHUB:-true}" && ! system_sources_flathub_ready; then
+    log_error SYSTEM 'Flathub system remote missing, disabled, unofficial or without GPG verification'
+    return "$EXIT_POSTCHECK_FAILED"
+  fi
   if is_true "${ALLOW_THIRD_PARTY_GPU_REPOS:-false}"; then return 0; fi
   local inventory
   inventory="$(LC_ALL=C dnf repolist --all)" || { log_error SYSTEM 'DNF repository inventory unavailable'; return "$EXIT_POSTCHECK_FAILED"; }
