@@ -182,6 +182,13 @@ check_data() {
   [[ "$(readlink "$LAB_HOME/.config/fgc-lab/link")" == 'settings with spaces' ]]
   cmp /var/lib/fgc-lab/data-canary "$LAB_HOME/Documents/Lab/document.txt"
 }
+# Same mirror failover as the Fedora CI containers: below 100 KiB/s for 30 s,
+# DNF drops a stalled mirror and takes the next one.
+dnf_mirror_failover() {
+  mkdir -p /etc/dnf/libdnf5.conf.d
+  printf '[main]\nminrate=100k\ntimeout=30\n' > /etc/dnf/libdnf5.conf.d/90-ci-mirror-failover.conf
+}
+
 case "${1:-}" in
   ready)
     require_session
@@ -192,6 +199,7 @@ case "${1:-}" in
     # The released Cloud image can predate its current GNOME/systemd/kernel packages.
     # Upgrade the official base and boot that transaction before installing
     # a desktop that may require newly installed kernel modules and schemas.
+    dnf_mirror_failover
     dnf -y upgrade --refresh
     mkdir -p /var/lib/fgc-lab
     rpm -q --qf '%{VERSION}-%{RELEASE}.%{ARCH}\n' kernel-core |

@@ -1,7 +1,7 @@
 # CI et validation
 
 > Mise à jour : 2026-12-08 · Responsable : @mathiasseguincadiche
-> Dernière vérification : 2026-12-08 — déclencheurs release, dépendances CI et contrôle exact main relus ; laboratoire Fedora 44 retiré — matériel : non vérifié
+> Dernière vérification : 2026-12-08 — déclencheurs release, dépendances CI et contrôle exact main relus ; laboratoire Fedora 44 retiré ; bascule des miroirs Fedora lents — matériel : non vérifié
 
 La CI de GitHub vérifie le logiciel : contrats statiques, paquets Fedora 45 réels, sessions GNOME 51 et VM Rocky dans des machines jetables. Elle ne touche jamais le PC et ne le certifie pas : seule la [Gate 3](QUALIFICATION.md) le fait.
 
@@ -158,6 +158,7 @@ Une partie des échecs vient d'un service tiers. La CI échoue alors franchement
 - **Images** : toutes les images Fedora viennent de `registry.fedoraproject.org`. `tests/test_ci_maturity_contract.sh` interdit le retour d'ECR Public, qui avait renvoyé `toomanyrequests`. La seule image tirée d'un registre public est busybox, pour la sonde Docker, avec plusieurs miroirs ; l'image sans shell est construite localement (`FROM scratch`).
 - **Flathub** : `scripts/ci/ensure-flathub.sh` ajoute le dépôt officiel avec des tentatives bornées, et échoue s'il reste injoignable. Aucun `--no-gpg-verify`. Chaque application est ensuite vérifiée par `flatpak remote-info`.
 - **RPM Fusion** : `scripts/ci/enable-rpmfusion.sh` essaie `mirrors.rpmfusion.org` puis `download1.rpmfusion.org`. Chaque tentative passe par `scripts/packages/install-rpmfusion-release.sh`, partagé avec le module de production ([provenance](SUPPLY_CHAIN.md#dépôts-rpm-fusion)). `tests/test_rpmfusion_ci_bootstrap_contract.sh` interdit le retour à une URL unique.
+- **Miroirs Fedora** : le 8 décembre 2026, un miroir lent a gardé un seul paquet pendant 15 minutes et le job du noyau a dépassé sa limite. Chaque job Fedora commence maintenant par l'étape « Fail over slow Fedora mirrors » : sous 100 Kio/s pendant 30 s, DNF abandonne le miroir et passe au suivant (`minrate` dans `/etc/dnf/libdnf5.conf.d/`). L'étape échoue si DNF n'a pas chargé le réglage ; le laboratoire QEMU applique le même réglage dans la VM. `tests/test_ci_maturity_contract.sh` vérifie que tous les jobs ont la même étape, en premier.
 - **OpenH264** : le dépôt Cisco est désactivé pendant certaines transactions de la CI, quand aucun paquet du contrat n'en dépend. Le poste de production garde ses fonctions multimédia.
 
 Pour diagnostiquer un échec, suivre le [runbook CI](TROUBLESHOOTING.md#un-contrôle-github-actions-devient-rouge) : lire l'étape qui échoue, distinguer un défaut d'une panne externe. Ne jamais masquer l'échec avec `|| true` ni désactiver `journal_health`.
