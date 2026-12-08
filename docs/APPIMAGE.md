@@ -1,11 +1,11 @@
 # AppImage — compatibilité sur Fedora 45
 
-> Mise à jour : 2026-11-09 · Responsable : @mathiasseguincadiche
-> Dernière vérification : 2026-11-09 — paquets, runner et doctor relus contre `manifests/packages-appimage.txt` et `manifests/flatpaks-appimage.txt`, CI contre `fedora-appimage-pretest.yml` — matériel : non vérifié
+> Mise à jour : 2026-12-08 · Responsable : @mathiasseguincadiche
+> Dernière vérification : 2026-12-08 — paquets, runner et doctor relus contre `manifests/packages-appimage.txt` et `manifests/flatpaks-appimage.txt`, CI contre `fedora-appimage-pretest.yml`, mention du noyau relue contre `config/kernel.conf` — matériel : non vérifié
 
 ## Objectif
 
-L'hôte prend en charge les AppImage **actuelles et anciennes** sans remplacer le noyau Fedora, sans désactiver SELinux et sans installer de pile graphique tierce.
+L'hôte prend en charge les AppImage **actuelles et anciennes** sans modifier le noyau, sans désactiver SELinux et sans installer de pile graphique tierce.
 
 Le contrat couvre :
 
