@@ -1,7 +1,7 @@
 # Sauvegarde, restauration et reprise après sinistre
 
-> Mise à jour : 2026-12-08 · Responsable : @mathiasseguincadiche
-> Dernière vérification : 2026-12-08 — préparation du XS1000 en ext4 relue contre `prepare-preapply-backup.sh` et `config/local.conf.example` ; exclusions des données reconstructibles relues contre `BACKUP_REBUILDABLE_EXCLUDES` et `tests/test_borg_roundtrip.sh` (vrai Borg, utilisateur non privilégié) ; essais physiques non rejoués — matériel : non vérifié
+> Mise à jour : 2026-12-09 · Responsable : @mathiasseguincadiche
+> Dernière vérification : 2026-12-09 — estimation de capacité relue contre `BACKUP_REBUILDABLE_DU_EXCLUDES` et `tests/test_backup_capacity_behavior.sh` ; préparation du XS1000 en ext4 relue contre `prepare-preapply-backup.sh` et `config/local.conf.example` ; exclusions des données reconstructibles relues contre `BACKUP_REBUILDABLE_EXCLUDES` et `tests/test_borg_roundtrip.sh` (vrai Borg, utilisateur non privilégié) ; essais physiques non rejoués — matériel : non vérifié
 
 **Une sauvegarde doit permettre de récupérer quelque chose, pas seulement produire un fichier.**
 
@@ -153,7 +153,7 @@ scripts/backup/backup-now.sh --prune                             # applique ensu
 scripts/backup/backup-now.sh --staging-root /chemin/absolu/staging   # autre espace de capture
 ```
 
-La capture du système passe par un espace de travail (`state/backup-staging` par défaut). Avant d'archiver, le script vérifie que la taille estimée des sources et la réserve configurée (20 Gio par défaut, `BACKUP_PREAPPLY_MIN_FREE_GIB`) tiennent sur le support externe ; l'estimation est volontairement prudente, sans compter sur la compression ni la déduplication. La capacité d'un dépôt distant ne se mesure pas localement : une erreur Borg y reste bloquante.
+La capture du système passe par un espace de travail (`state/backup-staging` par défaut). Avant d'archiver, le script vérifie que la taille estimée des sources et la réserve configurée (20 Gio par défaut, `BACKUP_PREAPPLY_MIN_FREE_GIB`) tiennent sur le support externe ; l'estimation est volontairement prudente, sans compter sur la compression ni la déduplication. Elle ignore les mêmes données reconstructibles que Borg (stockage Podman/Toolbox, client et bibliothèque Steam hors `userdata`, corbeille) : une grosse bibliothèque de jeux ou un conteneur Toolbox ne bloque donc ni la sauvegarde complète ni `update all`. La capacité d'un dépôt distant ne se mesure pas localement : une erreur Borg y reste bloquante.
 
 ### Sauvegarde quotidienne
 
