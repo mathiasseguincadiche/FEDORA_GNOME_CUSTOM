@@ -27,6 +27,8 @@ done
 
 offenders=()
 while IFS= read -r -d '' file; do
+  # This contract names the forbidden forms on purpose.
+  [[ "$file" != tests/test_pipefail_readers_contract.sh ]] || continue
   case "$file" in
     *.sh) ;;
     *.py|*.md|*.json|*.yml|*.yaml|*.txt|*.conf|*.tsv) continue ;;
