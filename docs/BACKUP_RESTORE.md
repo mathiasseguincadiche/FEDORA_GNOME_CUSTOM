@@ -1,7 +1,7 @@
 # Sauvegarde, restauration et reprise après sinistre
 
 > Mise à jour : 2026-12-09 · Responsable : @mathiasseguincadiche
-> Dernière vérification : 2026-12-09 — estimation de capacité relue contre `BACKUP_REBUILDABLE_DU_EXCLUDES` et `tests/test_backup_capacity_behavior.sh` ; préparation du XS1000 en ext4 relue contre `prepare-preapply-backup.sh` et `config/local.conf.example` ; exclusions des données reconstructibles relues contre `BACKUP_REBUILDABLE_EXCLUDES` et `tests/test_borg_roundtrip.sh` (vrai Borg, utilisateur non privilégié) ; essais physiques non rejoués — matériel : non vérifié
+> Dernière vérification : 2026-12-09 — estimation de capacité relue contre `backup_runtime_source_bytes` et `tests/test_backup_capacity_behavior.sh` ; préparation du XS1000 en ext4 relue contre `prepare-preapply-backup.sh` et `config/local.conf.example` ; exclusions des données reconstructibles relues contre `BACKUP_REBUILDABLE_EXCLUDES` et `tests/test_borg_roundtrip.sh` (vrai Borg, utilisateur non privilégié) ; essais physiques non rejoués — matériel : non vérifié
 
 **Une sauvegarde doit permettre de récupérer quelque chose, pas seulement produire un fichier.**
 

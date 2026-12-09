@@ -190,8 +190,8 @@ BACKUP_DEVOPS_SECRET_EXCLUDES=(
 # mode 000 (for example etc/shadow), so Borg reports "Permission denied" and the
 # archive is refused. Steam's client, Proton, runtimes, shader caches and default
 # library are re-downloadable tens of GiB; only its per-account userdata (local
-# saves, settings) is kept. The Trash holds deleted files. Keep
-# BACKUP_REBUILDABLE_DU_EXCLUDES (repository capacity estimate) in step.
+# saves, settings) is kept. The Trash holds deleted files. The repository
+# capacity estimate (backup_runtime_source_bytes) applies the same expressions.
 BACKUP_REBUILDABLE_EXCLUDES=(
   're:(^|/)\.local/share/containers(/|$)'
   're:(^|/)\.local/share/Steam/(?!userdata(/|$))'
@@ -479,27 +479,75 @@ backup_runtime_require_staging_space() {
   (( required <= available && reserve <= available - required ))
 }
 
-# du(1) counterparts of BACKUP_REBUILDABLE_EXCLUDES. GNU du tests a pattern
-# against every trailing part of a path and never enters a matching directory,
-# so the estimate neither counts data Borg skips nor fails on rootless Podman
-# entries its owner cannot read. The Steam pattern also matches userdata, which
-# Borg keeps: backup_runtime_source_bytes measures that directory on its own.
-BACKUP_REBUILDABLE_DU_EXCLUDES=('.local/share/containers' '.local/share/Steam/*' '.local/share/Trash')
-
-# Bytes a backup of SOURCE... will read, with the rebuildable exclusions applied.
+# Bytes a backup of SOURCE... will read: disk usage counted like du(1) (blocks,
+# hard links once, nested sources once), without entering what Borg skips.
+# The walk applies Borg's own regular expressions from BACKUP_REBUILDABLE_EXCLUDES,
+# so the estimate neither counts the Steam library, Podman storage or Trash nor
+# fails on rootless Podman entries their owner cannot read. Any other unreadable
+# directory still fails, as Borg would refuse the archive.
 backup_runtime_source_bytes() {
-  local pattern source candidate bytes kept_bytes=0
-  local -a opts=() kept=()
-  for pattern in "${BACKUP_REBUILDABLE_DU_EXCLUDES[@]}"; do opts+=("--exclude=$pattern"); done
-  bytes="$(du -scB1 "${opts[@]}" -- "$@" | awk 'END {print $1}')" || return 1
-  for source in "$@"; do
-    for candidate in "$source" "$source/Steam/userdata" "$source/share/Steam/userdata" "$source/.local/share/Steam/userdata"; do
-      [[ "$candidate" == */.local/share/Steam/userdata && -d "$candidate" ]] && kept+=("$candidate")
-    done
+  local pattern
+  local -a regexes=()
+  for pattern in "${BACKUP_REBUILDABLE_EXCLUDES[@]}"; do
+    [[ "$pattern" == re:* ]] || return 1
+    regexes+=("${pattern#re:}")
   done
-  if (( ${#kept[@]} )); then kept_bytes="$(du -scB1 -- "${kept[@]}" | awk 'END {print $1}')" || return 1; fi
-  [[ "$bytes" =~ ^[0-9]+$ && "$kept_bytes" =~ ^[0-9]+$ ]] || return 1
-  printf '%s\n' "$(( bytes + kept_bytes ))"
+  python3 - "${#regexes[@]}" "${regexes[@]}" "$@" <<'PY_SOURCE_BYTES'
+import os
+import re
+import stat
+import sys
+
+count = int(sys.argv[1])
+excludes = [re.compile(expr) for expr in sys.argv[2:2 + count]]
+sources = sorted(os.path.abspath(path) for path in sys.argv[2 + count:])
+
+
+def skipped(path):
+    # Borg matches its patterns against the path without the leading slash.
+    return any(expr.search(path.lstrip("/")) for expr in excludes)
+
+
+def failed(error):
+    print(f"capacity estimate: cannot read {error.filename}: {error.strerror}", file=sys.stderr)
+    sys.exit(1)
+
+
+links, total, roots = set(), 0, []
+for source in sources:
+    if not any(source.startswith(root.rstrip("/") + "/") or source == root for root in roots):
+        roots.append(source)
+
+
+def account(path):
+    global total
+    info = os.lstat(path)
+    if not stat.S_ISDIR(info.st_mode) and info.st_nlink > 1:
+        key = (info.st_dev, info.st_ino)
+        if key in links:
+            return
+        links.add(key)
+    total += info.st_blocks * 512
+
+
+for root in roots:
+    if skipped(root):
+        continue
+    try:
+        account(root)
+    except OSError as error:
+        failed(error)
+    if not os.path.isdir(root) or os.path.islink(root):
+        continue
+    for parent, dirs, files in os.walk(root, onerror=failed):
+        dirs[:] = [name for name in dirs if not skipped(os.path.join(parent, name))]
+        for name in dirs + [name for name in files if not skipped(os.path.join(parent, name))]:
+            try:
+                account(os.path.join(parent, name))
+            except OSError as error:
+                failed(error)
+print(total)
+PY_SOURCE_BYTES
 }
 
 backup_runtime_require_source_capacity() {
