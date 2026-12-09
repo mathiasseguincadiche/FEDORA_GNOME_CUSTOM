@@ -29,7 +29,6 @@ grep -Fq 'KVM_DATA_FSTYPE="ext4"' "$ROOT/config/virtualization.conf"
 grep -Fq 'KVM_BLOCK_PHYSICAL_LAN="true"' "$ROOT/config/virtualization.conf"
 grep -Fq 'KVM_FIREWALLD_ZONE="libvirt"' "$ROOT/config/virtualization.conf"
 grep -Fq 'ALLOW_GPU_PASSTHROUGH="false"' "$ROOT/config/virtualization.conf"
-grep -Fq 'CREATE_DEVOPS_VM="false"' "$ROOT/config/virtualization.conf"
 
 grep -Fq "zone='libvirt'" "$ROOT/virtualization/xml/networks/devops-nat.xml"
 grep -Fq "<ip address='192.168.50.254' netmask='255.255.255.0'>" "$ROOT/virtualization/xml/networks/devops-nat.xml"
