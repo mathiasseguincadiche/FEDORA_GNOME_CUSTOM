@@ -13,7 +13,7 @@ cc_data_state() {
     printf 'UNKNOWN'
     return 0
   fi
-  fstype="$(findmnt -rn -T "$mount" -o FSTYPE 2>/dev/null | head -n 1 || true)"
+  fstype="$(findmnt -rn -T "$mount" -o FSTYPE 2>/dev/null | sed -n 1p || true)"
   if [[ "$fstype" == ext4 ]]; then
     printf 'PASS'
   else
@@ -27,7 +27,7 @@ cc_data_detail() {
     printf '%s' "$mount différé"
     return 0
   fi
-  if command_exists findmnt && [[ "$(findmnt -rn -T "$mount" -o FSTYPE 2>/dev/null | head -n 1 || true)" == ext4 ]]; then
+  if command_exists findmnt && [[ "$(findmnt -rn -T "$mount" -o FSTYPE 2>/dev/null | sed -n 1p || true)" == ext4 ]]; then
     printf '%s' "$mount EXT4"
   else
     printf '%s' "$mount à vérifier"
@@ -79,7 +79,7 @@ cc_performance_detail() {
     return 0
   fi
   if command_exists tuned-adm; then
-    active="$(tuned-adm active 2>/dev/null | sed -nE 's/^[Cc]urrent active profile:[[:space:]]*//p' | head -n1)"
+    active="$(tuned-adm active 2>/dev/null | sed -nE 's/^[Cc]urrent active profile:[[:space:]]*//p' | sed -n 1p)"
   fi
   printf 'TuneD %s' "${active:-à vérifier}"
 }

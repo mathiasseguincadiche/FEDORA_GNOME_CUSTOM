@@ -2,7 +2,7 @@
 set -Eeuo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 version="$(<"$ROOT/VERSION")"
-[[ "$(printf '%s\n' '0.9.2' "$version" | sort -V | head -n1)" == '0.9.2' ]]
+[[ "$(printf '%s\n' '0.9.2' "$version" | sort -V | sed -n 1p)" == '0.9.2' ]]
 
 for pkg in bash-completion fzf zoxide direnv; do
   grep -Fxq "$pkg" "$ROOT/manifests/packages-shell.txt"

@@ -75,7 +75,7 @@ check_runtime docker.api docker info --format '{{.ServerVersion}}'
 if systemctl is-active --quiet sshd; then pass sshd.service active; else fail_check sshd.service inactive; fi
 if systemctl is-active --quiet docker; then pass docker.service active; else fail_check docker.service inactive; fi
 if systemctl is-active --quiet qemu-guest-agent; then pass qemu-guest-agent active; else fail_check qemu-guest-agent inactive; fi
-if id -nG "$DEVOPS_USER" 2>/dev/null | tr ' ' '\n' | grep -Fxq docker; then pass docker.group member; else fail_check docker.group "$DEVOPS_USER not member"; fi
+if id -nG "$DEVOPS_USER" 2>/dev/null | tr ' ' '\n' | grep -Fx docker >/dev/null; then pass docker.group member; else fail_check docker.group "$DEVOPS_USER not member"; fi
 
 sshd_effective="$(sshd -T 2>/dev/null || true)"
 if grep -Fxq 'passwordauthentication no' <<<"$sshd_effective"; then pass ssh.password-auth disabled; else fail_check ssh.password-auth 'PasswordAuthentication must be disabled'; fi

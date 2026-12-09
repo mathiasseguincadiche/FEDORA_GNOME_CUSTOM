@@ -54,8 +54,8 @@ else emit KO 'ALC4080/USB audio' 'specific endpoint unresolved; run peripherals-
 if camera_node="$(peripheral_resolve camera)"; then
   emit OK 'Brio 100 camera' "enrolled Logitech UVC endpoint=$camera_node"
 else emit KO 'Brio 100 camera' 'specific endpoint unresolved; run peripherals-doctor enroll camera videoN'; fi
-command_exists wpctl && wpctl status 2>/dev/null | grep -q Audio && emit OK PipeWire 'audio graph available' || emit KO PipeWire 'audio graph unavailable'
-lsmod | grep -q '^snd_usb_audio' && emit OK snd_usb_audio loaded || emit WARN snd_usb_audio 'module not currently loaded'
+command_exists wpctl && wpctl status 2>/dev/null | grep Audio >/dev/null && emit OK PipeWire 'audio graph available' || emit KO PipeWire 'audio graph unavailable'
+lsmod | grep '^snd_usb_audio' >/dev/null && emit OK snd_usb_audio loaded || emit WARN snd_usb_audio 'module not currently loaded'
 
 xhci="$(LC_ALL=C lspci -Dnnk 2>/dev/null | awk '/^[[:xdigit:]]{4}:/ {usb=($0 ~ /USB controller/)} usb && /Kernel driver in use:[[:space:]]*xhci_hcd/ {count++} END{print count+0}')"; (( xhci > 0 )) && emit OK xHCI "$xhci controller(s) bound to xhci_hcd" || emit KO xHCI 'no USB controller bound to xhci_hcd'
 if hardware_platform_validate_hwmon; then emit OK 'NCT6687D hwmon' "$(hardware_platform_hwmon_counts | tr '\n' ' ')"; else emit KO 'NCT6687D hwmon' 'Fedora in-tree nct6683 must expose live temperature/fan telemetry'; fi

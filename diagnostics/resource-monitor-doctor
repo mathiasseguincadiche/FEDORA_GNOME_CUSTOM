@@ -49,7 +49,7 @@ else
   emit KO 'Vitals provenance' 'review marker missing or unexpected'
 fi
 
-if command_exists gnome-extensions && gnome-extensions list 2>/dev/null | grep -Fxq "$uuid" \
+if command_exists gnome-extensions && gnome-extensions list 2>/dev/null | grep -Fx "$uuid" >/dev/null \
   && gnome_extension_active "$uuid"; then
   emit OK 'Vitals state' enabled
 elif [[ "${XDG_CURRENT_DESKTOP:-}" == *GNOME* ]]; then

@@ -42,9 +42,9 @@ decode_vaapi "$tmp/h264.mkv"
 decode_vaapi "$tmp/hevc.mkv"
 decode_vaapi "$tmp/av1.mkv"
 
-if ffmpeg -hide_banner -encoders 2>/dev/null | grep -Eq '[[:space:]]libvpx-vp9([[:space:]]|$)'; then
+if ffmpeg -hide_banner -encoders 2>/dev/null | grep -E '[[:space:]]libvpx-vp9([[:space:]]|$)' >/dev/null; then
   ffmpeg -hide_banner -loglevel error -y "${common_in[@]}" -c:v libvpx-vp9 -deadline realtime -cpu-used 8 "$tmp/vp9.webm"
-elif ffmpeg -hide_banner -encoders 2>/dev/null | grep -Eq '[[:space:]]vp9_vaapi([[:space:]]|$)'; then
+elif ffmpeg -hide_banner -encoders 2>/dev/null | grep -E '[[:space:]]vp9_vaapi([[:space:]]|$)' >/dev/null; then
   encode_vaapi vp9_vaapi "$tmp/vp9.webm"
 else
   echo 'No VP9 encoder available to create the functional decode fixture' >&2

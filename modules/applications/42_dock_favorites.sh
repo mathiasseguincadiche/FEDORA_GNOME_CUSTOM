@@ -35,13 +35,13 @@ applications_dock_favorites_precheck() {
   is_true "${GNOME_DOCK_FAVORITES_ENABLED:-true}" || return 0
   command_exists gsettings || return "$EXIT_PRECHECK_FAILED"
   [[ -x "$REPO_ROOT/scripts/gnome/configure-dock-favorites.sh" ]] || return "$EXIT_PRECHECK_FAILED"
-  gsettings list-keys org.gnome.shell 2>/dev/null | grep -Fxq favorite-apps || return "$EXIT_PRECHECK_FAILED"
+  gsettings list-keys org.gnome.shell 2>/dev/null | grep -Fx favorite-apps >/dev/null || return "$EXIT_PRECHECK_FAILED"
   read -r -a apps <<< "${GNOME_DOCK_FAVORITES:-}"
   ((${#apps[@]} > 0)) || return "$EXIT_CONFIG_FAILED"
   for app in "${apps[@]}"; do
     [[ "$app" =~ ^[A-Za-z0-9._-]+\.desktop$ ]] || return "$EXIT_CONFIG_FAILED"
   done
-  if printf '%s\n' "${apps[@]}" | sort | uniq -d | grep -q .; then
+  if printf '%s\n' "${apps[@]}" | sort | uniq -d | grep . >/dev/null; then
     log_error APPLICATIONS 'Duplicate desktop launcher in GNOME dock favorites'
     return "$EXIT_CONFIG_FAILED"
   fi

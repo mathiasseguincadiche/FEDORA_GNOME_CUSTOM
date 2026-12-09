@@ -41,7 +41,7 @@ if [[ -z "$key_file" ]]; then
   curl --proto '=https' --tlsv1.2 -fsSL --retry 3 https://dl.rockylinux.org/pub/rocky/RPM-GPG-KEY-Rocky-10 -o "$key_file"
 fi
 [[ -f "$key_file" && -r "$key_file" ]] || fail 'Rocky key file not readable'
-actual_fingerprint="$(gpg --batch --show-keys --with-colons "$key_file" 2>/dev/null | awk -F: '$1=="fpr" {print toupper($10); exit}')"
+actual_fingerprint="$(gpg --batch --show-keys --with-colons "$key_file" 2>/dev/null | awk -F: '$1=="fpr" && !done {print toupper($10); done=1}')"
 [[ "$actual_fingerprint" == "$ROCKY_CLOUD_IMAGE_FINGERPRINT" ]] || fail "unexpected Rocky key fingerprint: $actual_fingerprint"
 gpg --homedir "$tmpdir" --batch --quiet --import "$key_file" >/dev/null 2>&1
 # Export only the pinned key: a supplied bundle must not authorize other keys.

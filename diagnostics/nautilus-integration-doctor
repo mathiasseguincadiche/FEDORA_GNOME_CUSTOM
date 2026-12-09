@@ -30,7 +30,7 @@ for pkg in "${required[@]}"; do
   fi
 done
 
-if rpm -ql file-roller-nautilus 2>/dev/null | grep -Eq '/nautilus/extensions-4/.*\.so$'; then
+if rpm -ql file-roller-nautilus 2>/dev/null | grep -E '/nautilus/extensions-4/.*\.so$' >/dev/null; then
   emit OK 'Archive integration' 'File Roller Nautilus extension present'
 else
   emit KO 'Archive integration' 'Nautilus extension payload missing'
@@ -42,7 +42,7 @@ else
   emit KO GIO 'gio mount enumeration failed'
 fi
 
-if command -v gsettings >/dev/null 2>&1 && gsettings list-schemas | grep -Fxq org.gnome.nautilus.preferences; then
+if command -v gsettings >/dev/null 2>&1 && gsettings list-schemas | grep -Fx org.gnome.nautilus.preferences >/dev/null; then
   expected="${NAUTILUS_PREVIEW_POLICY:-local-only}"
   is_true "${NAUTILUS_ENABLE_PREVIEWS:-true}" || expected="never"
   actual="$(gsettings get org.gnome.nautilus.preferences show-image-thumbnails 2>/dev/null || true)"

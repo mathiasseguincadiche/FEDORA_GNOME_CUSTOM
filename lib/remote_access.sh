@@ -35,7 +35,7 @@ remote_wired_interface() {
   return 1
 }
 
-remote_wired_connection() { nmcli -g GENERAL.CONNECTION device show "$1" 2>/dev/null | head -n1; }
+remote_wired_connection() { nmcli -g GENERAL.CONNECTION device show "$1" 2>/dev/null | sed -n 1p; }
 
 # Affiche « supports=<lettres> current=<lettres> » d'après ethtool (les lettres WoL : g = Magic Packet).
 remote_ethtool_wol() {
@@ -74,7 +74,7 @@ remote_lan_zone() {
   remote_default_zone
 }
 remote_zone_has_service() { sudo firewall-cmd --permanent --zone="$1" --query-service="$2" >/dev/null 2>&1; }
-remote_zone_exists() { sudo firewall-cmd --permanent --get-zones 2>/dev/null | tr ' ' '\n' | grep -Fxq "$1"; }
+remote_zone_exists() { sudo firewall-cmd --permanent --get-zones 2>/dev/null | tr ' ' '\n' | grep -Fx "$1" >/dev/null; }
 
 # Une session GDM est-elle configurée pour s'ouvrir seule ? Sortie : « enabled user=<nom> » ou « disabled ».
 remote_autologin_status() { python3 "$REPO_ROOT/scripts/remote/gdm_autologin.py" status --file "${REMOTE_GDM_CONF:-/etc/gdm/custom.conf}"; }
@@ -82,5 +82,5 @@ remote_autologin_status() { python3 "$REPO_ROOT/scripts/remote/gdm_autologin.py"
 # Capacité d'encodage AV1 matériel exposée par VA-API sur le nœud de rendu donné.
 remote_vaapi_av1_encode() {
   local node="$1"
-  vainfo --display drm --device "$node" 2>/dev/null | grep -Eq 'VAProfileAV1Profile0.*VAEntrypointEncSlice'
+  vainfo --display drm --device "$node" 2>/dev/null | grep -E 'VAProfileAV1Profile0.*VAEntrypointEncSlice' >/dev/null
 }

@@ -133,6 +133,8 @@ jobs:
       - if: ${{ !cancelled() }}
         run: bash tests/test_structure.sh
       - if: ${{ !cancelled() }}
+        run: bash tests/test_pipefail_readers_contract.sh
+      - if: ${{ !cancelled() }}
         run: bash tests/test_policy.sh
       - if: ${{ !cancelled() }}
         run: bash tests/test_baseline_contract.sh

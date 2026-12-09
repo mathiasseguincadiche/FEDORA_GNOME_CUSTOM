@@ -28,8 +28,8 @@ grep -Fq 'ROCKY_SERVER_CLOUD_IMAGE_SUMS_FILENAME="CHECKSUM"' "$profiles"
 grep -Fq 'ROCKY_SERVER_CLOUD_IMAGE_SIGNATURE_FILENAME="CHECKSUM.asc"' "$profiles"
 grep -Fq 'verify_rocky_cloud_image.sh' "$rocky_create"
 grep -Fq "bash \"\$verifier\"" "$rocky_create"
-verify_line="$(grep -n "bash \"\$verifier\"" "$rocky_create" | cut -d: -f1 | head -n1)"
-convert_line="$(grep -n 'qemu-img convert' "$rocky_create" | cut -d: -f1 | head -n1)"
+verify_line="$(grep -n "bash \"\$verifier\"" "$rocky_create" | cut -d: -f1 | sed -n 1p)"
+convert_line="$(grep -n 'qemu-img convert' "$rocky_create" | cut -d: -f1 | sed -n 1p)"
 [[ "$verify_line" =~ ^[0-9]+$ && "$convert_line" =~ ^[0-9]+$ && "$verify_line" -lt "$convert_line" ]] || {
   echo 'Rocky image verification must occur before qemu-img convert' >&2
   exit 1

@@ -8,7 +8,7 @@ if command -v gio >/dev/null 2>&1; then
   gio mime inode/directory >/dev/null 2>&1 || true
   gio mime application/octet-stream >/dev/null 2>&1 || true
 fi
-if command -v gsettings >/dev/null 2>&1 && gsettings list-schemas | grep -Fxq org.gnome.nautilus.preferences; then
+if command -v gsettings >/dev/null 2>&1 && gsettings list-schemas | grep -Fx org.gnome.nautilus.preferences >/dev/null; then
   gsettings get org.gnome.nautilus.preferences show-image-thumbnails >/dev/null 2>&1 || true
 fi
 exit 0

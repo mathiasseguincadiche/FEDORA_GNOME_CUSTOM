@@ -86,11 +86,11 @@ grep -Fq '/data is not the dedicated EXT4 second T705' "$tmp/out" || fail '/data
 export FAKE_DATA_MOUNT=valid
 run_daily || { cat "$tmp/out" >&2; fail 'daily backup failed'; }
 for dir in Bureau Documents Images Vidéos Musique .config .mozilla .var/app .local/share; do
-  sources | grep -Fxq "$HOME/$dir" || fail "daily archive misses $dir"
+  sources | grep -Fx "$HOME/$dir" >/dev/null || fail "daily archive misses $dir"
 done
-if sources | grep -Fq -e Jeux -e /data/ISO -e "$HOME/.ssh"; then fail 'daily archive includes a non-approved source'; fi
+if sources | grep -F -e Jeux -e /data/ISO -e "$HOME/.ssh" >/dev/null; then fail 'daily archive includes a non-approved source'; fi
 for pattern in '*.qcow2' '*.vmdk' '*.raw' '*/libvirt/*' "$HOME/.config/fedora-gnome-custom/secrets" '*/.ssh' '*/.gnupg'; do
-  excludes | grep -Fxq -- "$pattern" || fail "daily archive does not exclude $pattern"
+  excludes | grep -Fx -- "$pattern" >/dev/null || fail "daily archive does not exclude $pattern"
 done
 marker="$state/last-daily-backup.ok"
 grep -Fxq 'verdict=PASS' "$marker" || fail 'no success marker'

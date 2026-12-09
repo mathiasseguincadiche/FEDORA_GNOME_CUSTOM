@@ -31,17 +31,17 @@ vsh() { sudo virsh --connect "$uri" "$@"; }
 
 domain_ip() {
   local dom="$1" ip="" mac=""
-  ip="$(vsh domifaddr "$dom" --source agent 2>/dev/null | awk '/ipv4/ {sub(/\/.*/, "", $4); print $4; exit}')"
+  ip="$(vsh domifaddr "$dom" --source agent 2>/dev/null | awk '/ipv4/ && !done {sub(/\/.*/, "", $4); print $4; done=1}')"
   if [[ -z "$ip" ]]; then
-    mac="$(vsh domiflist "$dom" 2>/dev/null | awk -v net="$network" '$3 == net {print $5; exit}')"
+    mac="$(vsh domiflist "$dom" 2>/dev/null | awk -v net="$network" '$3 == net && !done {print $5; done=1}')"
     if [[ -n "$mac" ]]; then
-      ip="$(vsh net-dhcp-leases "$network" 2>/dev/null | awk -v mac="$mac" '$0 ~ mac && $0 ~ /ipv4/ {sub(/\/.*/, "", $5); print $5; exit}')"
+      ip="$(vsh net-dhcp-leases "$network" 2>/dev/null | awk -v mac="$mac" '$0 ~ mac && $0 ~ /ipv4/ && !done {sub(/\/.*/, "", $5); print $5; done=1}')"
     fi
   fi
   printf '%s' "$ip"
 }
 
-domain_xml_has() { vsh dumpxml "$1" 2>/dev/null | grep -Eq "$2"; }
+domain_xml_has() { vsh dumpxml "$1" 2>/dev/null | grep -E "$2" >/dev/null; }
 agent_ping() { vsh qemu-agent-command "$1" '{"execute":"guest-ping"}' >/dev/null 2>&1; }
 remote_ping() {
   local target="$1"
@@ -116,7 +116,7 @@ fi
 rocky_ip="$(domain_ip "$rocky")"
 if [[ -n "$rocky_ip" ]]; then record OK 'Rocky IP' "$rocky_ip"; else record KO 'Rocky IP' unavailable; fi
 
-physical_gateway="$(ip -4 route show default 2>/dev/null | awk 'NR==1 {for (i=1;i<=NF;i++) if ($i=="via") {print $(i+1); exit}}')"
+physical_gateway="$(ip -4 route show default 2>/dev/null | awk 'NR==1 {for (i=1;i<=NF;i++) if ($i=="via") {print $(i+1); break}}')"
 kvm_gateway="${KVM_GATEWAY:-192.168.50.254}"
 
 ssh_base=(-o BatchMode=yes -o ConnectTimeout=5 -o StrictHostKeyChecking=accept-new)

@@ -30,9 +30,9 @@ driver_contract_module_intree() {
   local module="$1" intree filename
   # Built into the kernel image (=y): modpost adds the intree tag only to
   # loadable modules, so a built-in driver has none and is in-tree by definition.
-  filename="$(modinfo -F filename "$module" 2>/dev/null | head -n1 || true)"
+  filename="$(modinfo -F filename "$module" 2>/dev/null | sed -n 1p || true)"
   [[ "$filename" != '(builtin)' ]] || return 0
-  intree="$(modinfo -F intree "$module" 2>/dev/null | head -n1 || true)"
+  intree="$(modinfo -F intree "$module" 2>/dev/null | sed -n 1p || true)"
   [[ "$intree" =~ ^([Yy]|1|yes|YES)$ ]]
 }
 

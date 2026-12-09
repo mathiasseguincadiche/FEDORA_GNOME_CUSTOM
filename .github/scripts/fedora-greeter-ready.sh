@@ -22,7 +22,7 @@ fedora_lab_wait_greeter() {
           gdbus call --session --dest org.freedesktop.DBus \
           --object-path /org/freedesktop/DBus \
           --method org.freedesktop.DBus.NameHasOwner \
-          org.gnome.SettingsDaemon.UsbProtection 2>/dev/null | grep -Fxq '(true,)'; then
+          org.gnome.SettingsDaemon.UsbProtection 2>/dev/null | grep -Fx '(true,)' >/dev/null; then
         continue
       fi
       # Owning the Shell/USB names does not prove the Power process has
@@ -36,7 +36,7 @@ fedora_lab_wait_greeter() {
           gdbus call --session --dest org.freedesktop.DBus \
           --object-path /org/freedesktop/DBus \
           --method org.freedesktop.DBus.NameHasOwner \
-          org.gnome.SettingsDaemon.Power 2>/dev/null | grep -Fxq '(true,)'; then
+          org.gnome.SettingsDaemon.Power 2>/dev/null | grep -Fx '(true,)' >/dev/null; then
         continue
       fi
       if ! sudo -u "#$uid" env XDG_RUNTIME_DIR="/run/user/$uid" \

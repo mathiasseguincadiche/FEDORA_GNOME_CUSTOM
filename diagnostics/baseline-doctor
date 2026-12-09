@@ -24,7 +24,7 @@ prepare_tools() {
   fedora_require_selected || { ui_error 'Baseline tools require the selected promoted Fedora release'; return "$EXIT_PRECHECK_FAILED"; }
   DRY_RUN=false install_manifest_packages BASELINE "$REPO_ROOT/manifests/packages-baseline.txt"
 }
-prepare_platform(){ require_baremetal; command_exists modprobe || { ui_error 'modprobe is required for NCT6687D hwmon validation'; exit "$EXIT_PRECHECK_FAILED"; }; if ! lsmod | grep -q '^nct6683'; then sudo modprobe nct6683 || { ui_error 'Unable to load Fedora in-tree nct6683 driver; force=1 and third-party modules are forbidden.'; exit "$EXIT_PRECHECK_FAILED"; }; fi; }
+prepare_platform(){ require_baremetal; command_exists modprobe || { ui_error 'modprobe is required for NCT6687D hwmon validation'; exit "$EXIT_PRECHECK_FAILED"; }; if ! lsmod | grep '^nct6683' >/dev/null; then sudo modprobe nct6683 || { ui_error 'Unable to load Fedora in-tree nct6683 driver; force=1 and third-party modules are forbidden.'; exit "$EXIT_PRECHECK_FAILED"; }; fi; }
 snapshot(){ local report="$REPORT_ROOT/$RUN_ID-hardware-baseline-snapshot.txt"; { echo '[runtime]'; runtime_environment; echo '[fingerprint]'; baseline_fingerprint_payload; echo '[platform]'; printf 'board_vendor=%s\nboard_name=%s\nbios_vendor=%s\nbios_version=%s\nbios_date=%s\n' "$(hardware_platform_board_vendor)" "$(hardware_platform_board_name)" "$(hardware_platform_bios_vendor)" "$(hardware_platform_bios_version)" "$(hardware_platform_bios_date)"; printf 'cpu_scaling_driver=%s\namd_pstate=%s\nboost=%s\n' "$(hardware_platform_cpu_scaling_driver 2>/dev/null || echo unknown)" "$(hardware_platform_cpu_pstate_status 2>/dev/null || echo unknown)" "$(hardware_platform_cpu_boost_value 2>/dev/null || echo unknown)"; hardware_platform_wifi_identity 2>/dev/null || true; physical_bluetooth_identity 2>/dev/null || true; physical_cooling_list 2>/dev/null || true; hardware_platform_hwmon_counts 2>/dev/null || true; echo '[os]'; cat /etc/os-release; echo '[kernel]'; uname -a; echo '[kernel-signatures]'; journalctl -k -b --no-pager 2>/dev/null | grep -Ei 'MCE|EDAC|xe|drm|PCIe|AER|nvme|watchdog|panic|Oops|thermal|nct668' || true; } > "$report"; printf '%s\n' "$report"; }
 run_memory() (
   require_baremetal
@@ -77,7 +77,7 @@ run_cpu_soak() (
   hardware_platform_validate_cpu_power || { ui_error 'AMD P-State/boost postcheck failed'; exit "$EXIT_POSTCHECK_FAILED"; }
   sha="$(sha256sum "$log" | awk '{print $1}')"; baseline_write_evidence cpu-soak PASS "automated=true tool=stress-ng qualification_policy=2 seconds=$seconds elapsed_seconds=$((SECONDS-started)) max_temp_millic=$max_temp sha256=$sha log=$log"; ui_check OK 'Ryzen CPU soak' "${seconds}s max=${max_temp}m°C sha256=$sha"
 )
-mount_source_device(){ local src; src="$(findmnt -no SOURCE "$1" | sed -E 's/\[.*$//')"; lsblk -ndo NAME,TYPE -s "$src" 2>/dev/null | awk '$2=="disk" {print "/dev/"$1; exit}'; }
+mount_source_device(){ local src; src="$(findmnt -no SOURCE "$1" | sed -E 's/\[.*$//')"; lsblk -ndo NAME,TYPE -s "$src" 2>/dev/null | awk '$2=="disk" && !done {print "/dev/"$1; done=1}'; }
 run_nvme() (
   # A subshell scopes the cleanup trap to this test, including error paths.
   require_baremetal

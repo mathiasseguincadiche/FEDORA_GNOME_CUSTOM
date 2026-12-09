@@ -19,7 +19,7 @@ kernel_ci_expected_packaging_delay() {
   kernel_lifecycle_version_matches_upstream "$candidate" "$upstream" && return 1
 
   version="${candidate%%-*}"
-  earliest="$(printf '%s\n%s\n' "$version" "$upstream" | sort -V | head -n1)"
+  earliest="$(printf '%s\n%s\n' "$version" "$upstream" | sort -V | sed -n 1p)"
   [[ "$earliest" == "$version" ]] || return 1
 
   printf 'upstream=%s\ncandidate=%s\n' "$upstream" "$candidate"

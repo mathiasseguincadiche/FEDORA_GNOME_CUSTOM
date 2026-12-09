@@ -12,7 +12,7 @@ kvm_stack_operator() {
 
 kvm_stack_unit_exists() {
   local unit="$1"
-  systemctl list-unit-files "$unit" --no-legend 2>/dev/null | grep -Fq "$unit"
+  systemctl list-unit-files "$unit" --no-legend 2>/dev/null | grep -F "$unit" >/dev/null
 }
 
 kvm_stack_precheck() {
@@ -60,7 +60,7 @@ kvm_stack_apply() {
     fi
   fi
 
-  if ! id -nG "$operator" | tr ' ' '\n' | grep -Fxq libvirt || ! id -nG "$operator" | tr ' ' '\n' | grep -Fxq kvm; then
+  if ! id -nG "$operator" | tr ' ' '\n' | grep -Fx libvirt >/dev/null || ! id -nG "$operator" | tr ' ' '\n' | grep -Fx kvm >/dev/null; then
     run_mutating KVM sudo usermod -aG "${KVM_OPERATOR_GROUPS:-libvirt,kvm}" "$operator" || return "$EXIT_APPLY_FAILED"
   fi
 }
@@ -77,7 +77,7 @@ kvm_stack_postcheck() {
 
   sudo virsh --connect "${LIBVIRT_URI:-qemu:///system}" list --all >/dev/null || return "$EXIT_POSTCHECK_FAILED"
   sudo virsh --connect "${LIBVIRT_URI:-qemu:///system}" capabilities >/dev/null || return "$EXIT_POSTCHECK_FAILED"
-  id -nG "$operator" | tr ' ' '\n' | grep -Fxq libvirt || return "$EXIT_POSTCHECK_FAILED"
-  id -nG "$operator" | tr ' ' '\n' | grep -Fxq kvm || return "$EXIT_POSTCHECK_FAILED"
+  id -nG "$operator" | tr ' ' '\n' | grep -Fx libvirt >/dev/null || return "$EXIT_POSTCHECK_FAILED"
+  id -nG "$operator" | tr ' ' '\n' | grep -Fx kvm >/dev/null || return "$EXIT_POSTCHECK_FAILED"
   log_warn KVM 'a logout/login may be required before the current desktop session inherits new libvirt/kvm groups'
 }

@@ -12,7 +12,7 @@ missing=()
 while IFS= read -r file; do
   [[ "$(head -c 2 "$ROOT/$file")" == '#!' ]] || continue
   [[ "$file" == *.py ]] && continue
-  sed -n '2,5p' "$ROOT/$file" | grep -E '^#( |$)' | grep -vq shellcheck || missing+=("$file")
+  sed -n '2,5p' "$ROOT/$file" | grep -E '^#( |$)' | grep -v shellcheck >/dev/null || missing+=("$file")
 done < <(git -C "$ROOT" ls-files 'diagnostics/*' 'scripts/*.sh' 'lib/*.sh' 'installer/*.sh' '.github/scripts/*.sh' ':(top,glob)*.sh')
 ((${#missing[@]} == 0)) || { printf 'file without a role header: %s\n' "${missing[@]}" >&2; exit 1; }
 echo 'structure: PASS'

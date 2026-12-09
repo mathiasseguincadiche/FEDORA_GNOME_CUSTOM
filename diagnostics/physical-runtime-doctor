@@ -75,10 +75,10 @@ network_cert(){
   # Like the audio and GPU runs: a previous PASS cannot stand in for this attempt.
   rm -f "$(physical_runtime_evidence_path "network-$kind")" "$STATE_ROOT/final/certified.ok"
   systemctl is-active --quiet NetworkManager || { ui_error 'NetworkManager is not active'; exit "$EXIT_POSTCHECK_FAILED"; }
-  iface="$(LC_ALL=C nmcli -t -f DEVICE,TYPE,STATE device status | awk -F: -v type="$type" '$2==type && $3=="connected" {print $1; exit}')"
+  iface="$(LC_ALL=C nmcli -t -f DEVICE,TYPE,STATE device status | awk -F: -v type="$type" '$2==type && $3=="connected" && !done {print $1; done=1}')"
   [[ -n "$iface" ]] || { ui_error "No connected NetworkManager $type interface"; exit "$EXIT_POSTCHECK_FAILED"; }
   ipv4="$(ip -4 -o addr show dev "$iface" scope global | awk 'NR==1 {print $4}')"; [[ -n "$ipv4" ]] || { ui_error "$iface has no global IPv4 address"; exit "$EXIT_POSTCHECK_FAILED"; }
-  route="$(ip -4 route show default dev "$iface" | head -n1)"; [[ -n "$route" ]] || { ui_error "$iface has no IPv4 default route"; exit "$EXIT_POSTCHECK_FAILED"; }
+  route="$(ip -4 route show default dev "$iface" | sed -n 1p)"; [[ -n "$route" ]] || { ui_error "$iface has no IPv4 default route"; exit "$EXIT_POSTCHECK_FAILED"; }
   resolvectl query --interface="$iface" --protocol=dns --type=A example.com >/dev/null || { ui_error 'IPv4 DNS resolution failed'; exit "$EXIT_POSTCHECK_FAILED"; }
   curl -4 --interface "$iface" --noproxy '*' -fsS --max-time 15 https://example.com/ >/dev/null || { ui_error 'IPv4 HTTPS connectivity failed'; exit "$EXIT_POSTCHECK_FAILED"; }
   if [[ "$kind" == wifi ]]; then
@@ -86,7 +86,7 @@ network_cert(){
   fi
   ipv6="$(ip -6 -o addr show dev "$iface" scope global | awk 'NR==1 {print $4}')"
   if [[ -n "$ipv6" ]]; then
-    ip -6 route show default dev "$iface" | grep -q '^default' || { ui_error "$iface has global IPv6 but no IPv6 default route"; exit "$EXIT_POSTCHECK_FAILED"; }
+    ip -6 route show default dev "$iface" | grep '^default' >/dev/null || { ui_error "$iface has global IPv6 but no IPv6 default route"; exit "$EXIT_POSTCHECK_FAILED"; }
     resolvectl query --interface="$iface" --protocol=dns --type=AAAA example.com >/dev/null || { ui_error 'IPv6 DNS resolution failed'; exit "$EXIT_POSTCHECK_FAILED"; }
     curl -6 --interface "$iface" --noproxy '*' -fsS --max-time 15 https://example.com/ >/dev/null || { ui_error 'IPv6 HTTPS connectivity failed'; exit "$EXIT_POSTCHECK_FAILED"; }
   fi
@@ -102,7 +102,7 @@ audio_cert() (
   card="$(peripheral_resolve audio)" || { ui_error 'Enroll the motherboard audio endpoint first'; exit "$EXIT_PRECHECK_FAILED"; }
   mic="$(peripheral_resolve_camera_mic)" || { ui_error 'Enroll the Brio camera and inspect its microphone first'; exit "$EXIT_PRECHECK_FAILED"; }
   work="$(mktemp -d "${XDG_RUNTIME_DIR:?}/fgc-audio.XXXXXX")"; trap 'rm -rf "$work"' EXIT
-  wpctl status | grep -q Audio
+  wpctl status | grep Audio >/dev/null
   timeout 20 speaker-test -D "plughw:${card#card},0" -c 2 -t sine -l 1
   echo 'Parlez dans le micro Brio 100 pendant la capture de trois secondes.'
   wav="$work/brio.wav"
@@ -152,7 +152,7 @@ display_cert(){
   connector="$(hardware_b580_certified_connector)"; edid="$connector/edid"; [[ -s "$edid" ]] || { ui_error 'Certified display EDID missing'; exit "$EXIT_POSTCHECK_FAILED"; }
   vrr=false
   if [[ -r "$connector/vrr_capable" && "$(<"$connector/vrr_capable")" == 1 ]]; then vrr=true
-  elif command -v drm_info >/dev/null 2>&1 && drm_info 2>/dev/null | grep -Eiq 'vrr[_ -]?capable[^0-9]*(1|true|yes)'; then vrr=true; fi
+  elif command -v drm_info >/dev/null 2>&1 && drm_info 2>/dev/null | grep -Ei 'vrr[_ -]?capable[^0-9]*(1|true|yes)' >/dev/null; then vrr=true; fi
   $vrr || { ui_error 'DRM does not expose VRR capability for the certified display'; exit "$EXIT_POSTCHECK_FAILED"; }
   hdr_edid_capable "$edid" || { ui_error 'EDID does not expose CTA HDR Static Metadata'; exit "$EXIT_POSTCHECK_FAILED"; }
   report="$REPORT_ROOT/$RUN_ID-display-capabilities.txt"

@@ -28,8 +28,8 @@ report="$REPORT_ROOT/$RUN_ID-driver-runtime.txt"
   wifi_driver="$(driver_contract_wifi_locked_driver 2>/dev/null || true)"
   for module in xe r8169 nvme xhci_hcd snd_usb_audio nct6683 ${wifi_driver:+$wifi_driver}; do
     printf '%s\tintree=%s\tfilename=%s\n' "$module" \
-      "$(modinfo -F intree "$module" 2>/dev/null | head -n1 || printf unavailable)" \
-      "$(modinfo -F filename "$module" 2>/dev/null | head -n1 || printf unavailable)"
+      "$(modinfo -F intree "$module" 2>/dev/null | sed -n 1p || printf unavailable)" \
+      "$(modinfo -F filename "$module" 2>/dev/null | sed -n 1p || printf unavailable)"
   done
 } | evidence_atomic_write "$report" 0644
 

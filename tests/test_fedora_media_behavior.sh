@@ -16,7 +16,7 @@ for key in approved other; do
   gpg --homedir "$tmp/keys" --batch --pinentry-mode loopback --passphrase '' \
     --quick-generate-key "$key <fixture-$key@example.invalid>" ed25519 sign 0 >/dev/null 2>&1
 done
-fingerprint="$(gpg --homedir "$tmp/keys" --with-colons --fingerprint fixture-approved@example.invalid 2>/dev/null | awk -F: '$1=="fpr"{print $10; exit}')"
+fingerprint="$(gpg --homedir "$tmp/keys" --with-colons --fingerprint fixture-approved@example.invalid 2>/dev/null | awk -F: '$1=="fpr" && !done {print $10; done=1}')"
 gpg --homedir "$tmp/keys" --batch --export > "$tmp/fedora.gpg"
 iso_name=Fedora-Workstation-Live-45-1.4.x86_64.iso
 checksum_name=Fedora-Workstation-45-1.4-x86_64-CHECKSUM

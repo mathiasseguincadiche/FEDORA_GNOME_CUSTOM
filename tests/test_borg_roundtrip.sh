@@ -131,7 +131,7 @@ done
 for private in .ssh .gnupg Documents/projet/.ssh; do
   [[ ! -e "$restored$HOME/$private" ]] || { echo "private key directory archived: $private" >&2; exit 1; }
 done
-if borg list --short "::$archive" | grep -Eq '(^|/)[.](ssh|gnupg)(/|$)'; then
+if borg list --short "::$archive" | grep -E '(^|/)[.](ssh|gnupg)(/|$)' >/dev/null; then
   echo 'private key material listed in the archive' >&2; exit 1
 fi
 cmp "$HOME/Documents/.ssh-notes.txt" "$restored$HOME/Documents/.ssh-notes.txt"
@@ -192,7 +192,7 @@ fi
 read -r pre _ < <(backup_engine_create preapply -- "$HOME/.config")
 FEDORA_GNOME_CUSTOM_RUNTIME_ROOT="$runtime" bash "$runtime/bin/backup-retention" --strict >/dev/null
 grep -Fxq 'prune=PASS' "$XDG_STATE_HOME/fedora-gnome-custom/last-retention.ok"
-borg list --short | grep -Fxq "$pre"
+borg list --short | grep -Fx "$pre" >/dev/null
 
 # 5. The pre-APPLY marker re-opens exactly its archive: name, id and kind.
 (

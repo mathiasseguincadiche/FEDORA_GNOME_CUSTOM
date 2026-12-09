@@ -13,10 +13,10 @@ emit(){ $quiet || ui_check "$1" "$2" "$3"; case "$1" in OK)((ok+=1));; KO)((ko+=
 require_baremetal(){ if ! runtime_is_baremetal; then emit KO Runtime 'bare-metal required'; exit "$EXIT_SECURITY_BLOCK"; fi; }
 vsh(){ if virsh -c "${LIBVIRT_URI:-qemu:///system}" list --all >/dev/null 2>&1; then virsh -c "${LIBVIRT_URI:-qemu:///system}" "$@"; else sudo -n virsh -c "${LIBVIRT_URI:-qemu:///system}" "$@"; fi; }
 domain_ip(){ local dom="$1" network="${KVM_NETWORK_NAME:-devops-nat}" ip mac
-  ip="$(vsh domifaddr "$dom" --source agent 2>/dev/null | awk '/ipv4/ {sub(/\/.*/,"",$4); print $4; exit}' || true)"
+  ip="$(vsh domifaddr "$dom" --source agent 2>/dev/null | awk '/ipv4/ && !done {sub(/\/.*/,"",$4); print $4; done=1}' || true)"
   if [[ -z "$ip" ]]; then
-    mac="$(vsh domiflist "$dom" 2>/dev/null | awk -v n="$network" '$3==n {print $5; exit}' || true)"
-    if [[ -n "$mac" ]]; then ip="$(vsh net-dhcp-leases "$network" 2>/dev/null | awk -v m="$mac" '$0~m && $0~/ipv4/ {sub(/\/.*/,"",$5); print $5; exit}' || true)"; fi
+    mac="$(vsh domiflist "$dom" 2>/dev/null | awk -v n="$network" '$3==n && !done {print $5; done=1}' || true)"
+    if [[ -n "$mac" ]]; then ip="$(vsh net-dhcp-leases "$network" 2>/dev/null | awk -v m="$mac" '$0~m && $0~/ipv4/ && !done {sub(/\/.*/,"",$5); print $5; done=1}' || true)"; fi
   fi
   printf '%s\n' "$ip"
 }

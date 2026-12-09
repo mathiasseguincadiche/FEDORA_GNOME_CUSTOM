@@ -24,7 +24,7 @@ hardware_graphics_apply() { install_manifest_packages HARDWARE "$REPO_ROOT/manif
 hardware_graphics_postcheck() {
   is_true "${DRY_RUN:-true}" && return 0
   graphics_find_gpu >/dev/null || return "$EXIT_POSTCHECK_FAILED"
-  vulkaninfo --summary 2>/dev/null | grep -Eqi 'Intel|B580|Battlemage' || log_warn HARDWARE 'Vulkan probe unavailable in current session; run graphics-doctor inside GNOME'
+  vulkaninfo --summary 2>/dev/null | grep -Ei 'Intel|B580|Battlemage' >/dev/null || log_warn HARDWARE 'Vulkan probe unavailable in current session; run graphics-doctor inside GNOME'
   vainfo >/dev/null 2>&1 || log_warn HARDWARE 'VA-API probe unavailable in current session'
-  if journalctl -k -b --no-pager | grep -Eqi '\b(xe|drm)\b.*(gpu hang|reset|wedged|fault|error)'; then log_warn HARDWARE 'current boot contains xe/DRM warning signatures; run graphics-doctor'; fi
+  if journalctl -k -b --no-pager | grep -Ei '\b(xe|drm)\b.*(gpu hang|reset|wedged|fault|error)' >/dev/null; then log_warn HARDWARE 'current boot contains xe/DRM warning signatures; run graphics-doctor'; fi
 }

@@ -8,7 +8,7 @@ root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 fail() { echo "hardware/KVM completion contract: FAIL: $*" >&2; exit 1; }
 
 version="$(<"$root/VERSION")"
-[[ "$(printf '%s\n' '0.8.1' "$version" | sort -V | head -n1)" == 0.8.1 ]] || fail "VERSION below 0.8.1: $version"
+[[ "$(printf '%s\n' '0.8.1' "$version" | sort -V | sed -n 1p)" == 0.8.1 ]] || fail "VERSION below 0.8.1: $version"
 for p in amd-ucode-firmware intel-gpu-firmware; do grep -Fxq "$p" "$root/manifests/packages-system.txt" || fail "system package missing: $p"; done
 for p in iw bluez alsa-utils lm_sensors; do grep -Fxq "$p" "$root/manifests/packages-hardware.txt" || fail "hardware package missing: $p"; done
 # final-certification queries every package of the software matrix: each one must be

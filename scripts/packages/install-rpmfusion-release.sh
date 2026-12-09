@@ -62,7 +62,7 @@ verified_rpm_install() {
     [[ -d "$DNF_CONF_DIR" ]] || die "missing directory $DNF_CONF_DIR"
     rpm -q --whatprovides "system-release($release)" >/dev/null || die "system-release($release) is not installed"
     [[ -f "$key" && ! -L "$key" ]] || die "missing pinned key $key"
-    key_fpr="$(GNUPGHOME="$work" gpg --batch --show-keys --with-colons "$key" 2>/dev/null | awk -F: '$1 == "fpr" { print $10; exit }')"
+    key_fpr="$(GNUPGHOME="$work" gpg --batch --show-keys --with-colons "$key" 2>/dev/null | awk -F: '$1 == "fpr" && !done {print $10; done=1 }')"
     [[ "$key_fpr" == "$fingerprint" ]] || die "key file fingerprint ${key_fpr:-none} is not the pinned $fingerprint"
     signature="$(rpm -qp --qf '%{RSAHEADER:pgpsig}' "$rpm_file" 2>/dev/null)"
     key_id="${fingerprint: -16}"

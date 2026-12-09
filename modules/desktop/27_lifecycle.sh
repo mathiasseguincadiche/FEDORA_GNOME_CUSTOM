@@ -46,7 +46,7 @@ EOF
   run_mutating DESKTOP sudo dconf update || return "$EXIT_APPLY_FAILED"
   run_mutating DESKTOP sudo systemctl enable --now dnf5-automatic.timer || return "$EXIT_APPLY_FAILED"
   if is_true "${LIFECYCLE_ENABLE_FSTRIM:-true}"; then run_mutating DESKTOP sudo systemctl enable --now fstrim.timer || return "$EXIT_APPLY_FAILED"; fi
-  if is_true "${LIFECYCLE_ENABLE_FWUPD_REFRESH:-true}" && systemctl list-unit-files fwupd-refresh.timer --no-legend 2>/dev/null | grep -q '^fwupd-refresh.timer'; then run_mutating DESKTOP sudo systemctl enable --now fwupd-refresh.timer || return "$EXIT_APPLY_FAILED"; fi
+  if is_true "${LIFECYCLE_ENABLE_FWUPD_REFRESH:-true}" && systemctl list-unit-files fwupd-refresh.timer --no-legend 2>/dev/null | grep '^fwupd-refresh.timer' >/dev/null; then run_mutating DESKTOP sudo systemctl enable --now fwupd-refresh.timer || return "$EXIT_APPLY_FAILED"; fi
 }
 
 desktop_lifecycle_postcheck() { is_true "${DRY_RUN:-true}" && return 0; "$REPO_ROOT/diagnostics/lifecycle-doctor" --quiet || return "$EXIT_POSTCHECK_FAILED"; }

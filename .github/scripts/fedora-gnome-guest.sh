@@ -87,7 +87,7 @@ as_user() {
 require_session() {
   local sid
   systemctl is-active --quiet gdm
-  gnome-shell --version | grep -Eq "^GNOME Shell $EXPECTED_GNOME_MAJOR([.]|$)"
+  gnome-shell --version | grep -E "^GNOME Shell $EXPECTED_GNOME_MAJOR([.]|$)" >/dev/null
   pgrep -u "$LAB_UID" -x gnome-shell >/dev/null
   sid="$(loginctl list-sessions --no-legend | awk -v u="$LAB_USER" '$3==u {print $1}')"
   local found=false candidate

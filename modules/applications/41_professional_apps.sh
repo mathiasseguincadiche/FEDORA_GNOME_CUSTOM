@@ -52,7 +52,7 @@ applications_professional_precheck() {
   if is_true "${ENABLE_PROFESSIONAL_FLATPAKS:-true}"; then
     command_exists flatpak || return "$EXIT_PRECHECK_FAILED"
     [[ -r "$REPO_ROOT/manifests/flatpaks-applications-professional.txt" ]] || return "$EXIT_PRECHECK_FAILED"
-    flatpak remotes --columns=name 2>/dev/null | grep -Fxq flathub || { log_error APPLICATIONS 'Flathub is required for the professional Flatpak profile'; return "$EXIT_PRECHECK_FAILED"; }
+    flatpak remotes --columns=name 2>/dev/null | grep -Fx flathub >/dev/null || { log_error APPLICATIONS 'Flathub is required for the professional Flatpak profile'; return "$EXIT_PRECHECK_FAILED"; }
   fi
 }
 

@@ -128,7 +128,7 @@ if [[ -e "$storage_root" ]]; then
   fi
 fi
 
-if find /usr/share -maxdepth 5 -type f \( -name 'OVMF_CODE*.fd' -o -path '*/qemu/firmware/*.json' \) -print -quit 2>/dev/null | grep -q .; then
+if find /usr/share -maxdepth 5 -type f \( -name 'OVMF_CODE*.fd' -o -path '*/qemu/firmware/*.json' \) -print -quit 2>/dev/null | grep . >/dev/null; then
   record OK OVMF available
 else
   record KO OVMF missing

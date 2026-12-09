@@ -96,7 +96,7 @@ for input in config/performance-runtime.policy config/repos/tailscale.repo confi
   [[ "$(hash)" != "$config_base" ]] || fail "effective configuration ignores $input"
   cp "$tmp/saved" "$fixture/$input"
 done
-xml="$(cd "$fixture" && find virtualization/xml -name '*.xml' | head -n1)"
+xml="$(cd "$fixture" && find virtualization/xml -name '*.xml' | sed -n 1p)"
 [[ -n "$xml" ]] || fail 'no versioned KVM XML found'
 printf '<!-- drift -->\n' >> "$fixture/$xml"
 [[ "$(hash)" != "$config_base" ]] || fail "effective configuration ignores $xml"

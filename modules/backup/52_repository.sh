@@ -14,5 +14,5 @@ backup_repository_apply() { :; }
 backup_repository_postcheck() {
   is_true "${DRY_RUN:-true}" && return 0
   command_exists borg || return "$EXIT_POSTCHECK_FAILED"
-  borg --version 2>/dev/null | grep -Eq '^borg 1\.(2|3|4)\.' || return "$EXIT_POSTCHECK_FAILED"
+  borg --version 2>/dev/null | grep -E '^borg 1\.(2|3|4)\.' >/dev/null || return "$EXIT_POSTCHECK_FAILED"
 }

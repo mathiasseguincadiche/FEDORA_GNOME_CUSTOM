@@ -18,9 +18,9 @@ else
 fi
 if systemctl is-enabled --quiet dnf5-automatic.timer; then emit OK 'DNF timer' enabled; else emit KO 'DNF timer' disabled; fi
 if [[ "${LIFECYCLE_FLATPAK_UPDATE_POLICY:-manual}" == manual ]]; then emit OK Flatpak 'application updates are explicit/manual; project owns no unattended updater'; else emit KO Flatpak "unsupported policy=${LIFECYCLE_FLATPAK_UPDATE_POLICY:-unset}"; fi
-if systemctl list-unit-files 'fedora-gnome-custom-flatpak-update.*' --no-legend 2>/dev/null | grep -q .; then emit KO Flatpak 'unexpected project-owned unattended Flatpak updater exists'; fi
+if systemctl list-unit-files 'fedora-gnome-custom-flatpak-update.*' --no-legend 2>/dev/null | grep . >/dev/null; then emit KO Flatpak 'unexpected project-owned unattended Flatpak updater exists'; fi
 if is_true "${LIFECYCLE_ENABLE_FSTRIM:-true}"; then if systemctl is-enabled --quiet fstrim.timer; then emit OK fstrim enabled; else emit KO fstrim disabled; fi; fi
-if is_true "${LIFECYCLE_ENABLE_FWUPD_REFRESH:-true}" && systemctl list-unit-files fwupd-refresh.timer --no-legend 2>/dev/null | grep -q '^fwupd-refresh.timer'; then if systemctl is-enabled --quiet fwupd-refresh.timer; then emit OK fwupd 'metadata refresh enabled'; else emit KO fwupd 'refresh timer disabled'; fi; fi
+if is_true "${LIFECYCLE_ENABLE_FWUPD_REFRESH:-true}" && systemctl list-unit-files fwupd-refresh.timer --no-legend 2>/dev/null | grep '^fwupd-refresh.timer' >/dev/null; then if systemctl is-enabled --quiet fwupd-refresh.timer; then emit OK fwupd 'metadata refresh enabled'; else emit KO fwupd 'refresh timer disabled'; fi; fi
 if [[ -s /etc/dconf/db/fgc && -r /etc/dconf/db/fgc.d/00-updates ]] &&
    grep -Fxq 'system-db:fgc' /etc/dconf/profile/user &&
    grep -Fxq 'download-updates=false' /etc/dconf/db/fgc.d/00-updates &&

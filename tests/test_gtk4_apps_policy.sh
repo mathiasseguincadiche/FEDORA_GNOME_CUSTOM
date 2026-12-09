@@ -14,14 +14,14 @@ grep -Fq 'backup.preflight|BACKUP|kvm.validation' "$ROOT/manifests/module-plan.c
 mapfile -t apps < <(grep -Ev '^[[:space:]]*(#|$)' "$APP_MANIFEST")
 ((${#apps[@]} > 0)) || { echo 'GTK4 application manifest is empty' >&2; exit 1; }
 
-if printf '%s\n' "${apps[@]}" | sort | uniq -d | grep -q .; then
+if printf '%s\n' "${apps[@]}" | sort | uniq -d | grep . >/dev/null; then
   echo 'duplicate application package found' >&2
   exit 1
 fi
 
 if comm -12 \
   <(grep -Ev '^[[:space:]]*(#|$)' "$CORE_MANIFEST" | sort -u) \
-  <(printf '%s\n' "${apps[@]}" | sort -u) | grep -q .; then
+  <(printf '%s\n' "${apps[@]}" | sort -u) | grep . >/dev/null; then
   echo 'GNOME core and GTK4 application manifests must not overlap' >&2
   exit 1
 fi

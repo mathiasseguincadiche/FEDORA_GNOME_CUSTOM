@@ -196,7 +196,7 @@ public class Hello { public static void main(String[] args) { System.out.print("
 EOF
 cd /tmp && javac Hello.java && test "$(java Hello)" = java-smoke && mvn -version >/dev/null'
 ssh "${SSH_OPTS[@]}" "$VM_USER@127.0.0.1" 'glab version >/dev/null && minikube version --short >/dev/null && test "$(minikube config get driver)" = docker'
-ssh "${SSH_OPTS[@]}" "$VM_USER@127.0.0.1" 'yq -n '\''.ready = true'\'' | grep -q '\''ready: true'\'' && k9s version --short >/dev/null && kubectx --help >/dev/null && kubens --help >/dev/null'
+ssh "${SSH_OPTS[@]}" "$VM_USER@127.0.0.1" 'yq -n '\''.ready = true'\'' | grep '\''ready: true'\'' >/dev/null && k9s version --short >/dev/null && kubectx --help >/dev/null && kubens --help >/dev/null'
 
 report '[10/10] Reboot persistence and isolated cold restoration'
 boot_before="$(ssh "${SSH_OPTS[@]}" "$VM_USER@127.0.0.1" 'cat /proc/sys/kernel/random/boot_id')"

@@ -44,7 +44,7 @@ need_pkg tuned-ppd 'GNOME power profiles'
 if systemctl is-active --quiet tuned.service; then emit OK TuneD active; else emit KO TuneD inactive; fi
 if systemctl is-active --quiet tuned-ppd.service; then emit OK 'TuneD PPD' active; else emit KO 'TuneD PPD' inactive; fi
 
-if locale -a 2>/dev/null | grep -Eqi '^fr_FR([.]utf8|[.]UTF-8)?$'; then
+if locale -a 2>/dev/null | grep -Ei '^fr_FR([.]utf8|[.]UTF-8)?$' >/dev/null; then
   emit OK Locale 'fr_FR.UTF-8 available'
 else
   emit KO Locale 'fr_FR.UTF-8 unavailable'

@@ -29,7 +29,7 @@ if command_exists ffmpeg; then
     fi
   done
 fi
-if lspci -Dn 2>/dev/null | grep -Eqi '030[02]:[[:space:]]+8086:e20b'; then
+if lspci -Dn 2>/dev/null | grep -Ei '030[02]:[[:space:]]+8086:e20b' >/dev/null; then
   device="${VAAPI_DRM_DEVICE:-auto}"; [[ "$device" == auto ]] && device="$(drm_render_node_for_pci_id 8086 e20b 2>/dev/null || true)"
   if [[ -z "$device" || ! -e "$device" ]]; then record KO 'Arc B580 render node' 'no matching /dev/dri/renderD* node was proven'
   else

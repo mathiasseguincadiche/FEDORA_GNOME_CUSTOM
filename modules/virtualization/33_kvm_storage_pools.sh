@@ -79,7 +79,7 @@ kvm_storage_apply() {
     return 0
   fi
 
-  if sudo semanage fcontext -l 2>/dev/null | grep -Fq "$root"; then
+  if sudo semanage fcontext -l 2>/dev/null | grep -F "$root" >/dev/null; then
     run_mutating KVM sudo semanage fcontext -m -t "$selinux_type" "$pattern" || return "$EXIT_APPLY_FAILED"
   else
     run_mutating KVM sudo semanage fcontext -a -t "$selinux_type" "$pattern" || return "$EXIT_APPLY_FAILED"
@@ -90,7 +90,7 @@ kvm_storage_apply() {
     run_mutating KVM sudo virsh --connect "${LIBVIRT_URI:-qemu:///system}" pool-define-as "$pool" dir --target "$path" || return "$EXIT_APPLY_FAILED"
   fi
   [[ "$(kvm_storage_pool_state "$pool" "$path")" == present ]] || return "$EXIT_APPLY_FAILED"
-  if ! sudo virsh --connect "${LIBVIRT_URI:-qemu:///system}" pool-info "$pool" 2>/dev/null | grep -Eq '^State:[[:space:]]+running'; then
+  if ! sudo virsh --connect "${LIBVIRT_URI:-qemu:///system}" pool-info "$pool" 2>/dev/null | grep -E '^State:[[:space:]]+running' >/dev/null; then
     run_mutating KVM sudo virsh --connect "${LIBVIRT_URI:-qemu:///system}" pool-start "$pool" || return "$EXIT_APPLY_FAILED"
   fi
   if is_true "${KVM_POOL_AUTOSTART:-true}"; then
@@ -105,8 +105,8 @@ kvm_storage_postcheck() {
   is_true "${ENABLE_KVM:-true}" || return 0
   kvm_storage_validate_mount || return "$EXIT_POSTCHECK_FAILED"
   [[ "$(kvm_storage_pool_state "$pool" "${KVM_POOL_PATH:-/data/libvirt/images}")" == present ]] || return "$EXIT_POSTCHECK_FAILED"
-  sudo virsh --connect "${LIBVIRT_URI:-qemu:///system}" pool-info "$pool" | grep -Eq '^State:[[:space:]]+running' || return "$EXIT_POSTCHECK_FAILED"
-  sudo virsh --connect "${LIBVIRT_URI:-qemu:///system}" pool-info "$pool" | grep -Eq '^Autostart:[[:space:]]+yes' || return "$EXIT_POSTCHECK_FAILED"
+  sudo virsh --connect "${LIBVIRT_URI:-qemu:///system}" pool-info "$pool" | grep -E '^State:[[:space:]]+running' >/dev/null || return "$EXIT_POSTCHECK_FAILED"
+  sudo virsh --connect "${LIBVIRT_URI:-qemu:///system}" pool-info "$pool" | grep -E '^Autostart:[[:space:]]+yes' >/dev/null || return "$EXIT_POSTCHECK_FAILED"
   context="$(stat -c '%C' "$root/images" 2>/dev/null || true)"
   if ! grep -Fq "${KVM_STORAGE_SELINUX_TYPE:-virt_image_t}" <<<"$context"; then
     log_error KVM 'libvirt storage SELinux label is not correct'
