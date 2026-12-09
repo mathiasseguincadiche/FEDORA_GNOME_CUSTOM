@@ -278,13 +278,13 @@ printf '%s  %s\n' "$HELM_LINUX_AMD64_SHA256" "$helm_tmp/$helm_archive" | sha256s
 tar -xzf "$helm_tmp/$helm_archive" -C "$helm_tmp" linux-amd64/helm
 install -m 0755 "$helm_tmp/linux-amd64/helm" /usr/local/bin/helm
 rm -rf "$helm_tmp"
-helm version --short | grep -Fq "$helm_version"
+helm version --short | grep -F "$helm_version" >/dev/null
 
 kubernetes_release="$(kubectl version --client -o json 2>/dev/null | jq -r '.clientVersion.gitVersion // empty')"
 [[ "$kubernetes_release" == "${KUBERNETES_MINOR}."* ]] || fail "kubectl must stay on ${KUBERNETES_MINOR}.x, got ${kubernetes_release:-unknown}"
 
 log 'install AWS CLI v2 from AWS-signed ZIP'
-if command -v aws >/dev/null 2>&1 && aws --version 2>&1 | grep -q '^aws-cli/2[.]'; then
+if command -v aws >/dev/null 2>&1 && aws --version 2>&1 | grep '^aws-cli/2[.]' >/dev/null; then
   log 'AWS CLI v2 already installed; keep current installation'
 else
   aws_tmp="$(mktemp -d)"
@@ -293,7 +293,7 @@ else
   aws_key="$aws_tmp/aws-cli-public-key.asc"
   aws_keyring="$aws_tmp/aws-cli-keyring.gpg"
   write_aws_cli_public_key "$aws_key"
-  aws_actual_fpr="$(gpg --show-keys --with-colons "$aws_key" | awk -F: '$1 == "fpr" {print $10; exit}')"
+  aws_actual_fpr="$(gpg --show-keys --with-colons "$aws_key" | awk -F: '$1 == "fpr" && !done {print $10; done=1}')"
   [[ "$aws_actual_fpr" == "$AWS_CLI_PGP_FINGERPRINT" ]] || fail "unexpected AWS CLI signing key fingerprint: $aws_actual_fpr"
   gpg --batch --yes --dearmor -o "$aws_keyring" "$aws_key"
   download_reviewed_artifact "AWS CLI ZIP" "https://awscli.amazonaws.com/awscli-exe-linux-x86_64.zip" "$aws_zip"
@@ -303,7 +303,7 @@ else
   "$aws_tmp/aws/install" --install-dir /usr/local/aws-cli --bin-dir /usr/local/bin
   rm -rf "$aws_tmp"
 fi
-aws --version 2>&1 | grep -q '^aws-cli/2[.]' || fail 'AWS CLI v2 required'
+aws --version 2>&1 | grep '^aws-cli/2[.]' >/dev/null || fail 'AWS CLI v2 required'
 
 log "install kind ${KIND_VERSION} with its pinned SHA-256"
 kind_version="$KIND_VERSION"
@@ -313,7 +313,7 @@ download_reviewed_artifact "kind ${kind_version}" "https://github.com/kubernetes
 printf '%s  %s\n' "$KIND_LINUX_AMD64_SHA256" "$kind_tmp/kind-linux-amd64" | sha256sum -c -
 install -m 0755 "$kind_tmp/kind-linux-amd64" /usr/local/bin/kind
 rm -rf "$kind_tmp"
-kind version | grep -Fq "$KIND_VERSION" || fail "kind version mismatch: $(kind version)"
+kind version | grep -F "$KIND_VERSION" >/dev/null || fail "kind version mismatch: $(kind version)"
 
 log "install Minikube ${MINIKUBE_VERSION} with its pinned SHA-256"
 minikube_tmp="$(mktemp -d)"
@@ -362,7 +362,7 @@ devops_home="$(getent passwd "$DEVOPS_USER" | cut -d: -f6)"
 runuser -u "$DEVOPS_USER" -- env HOME="$devops_home" PATH="$PATH" minikube config set driver docker >/dev/null
 
 log 'verify SSH and SELinux policy'
-sshd -T | grep -Fxq 'passwordauthentication no' || fail 'SSH password authentication must remain disabled'
+sshd -T | grep -Fx 'passwordauthentication no' >/dev/null || fail 'SSH password authentication must remain disabled'
 [[ "$(getenforce)" == Enforcing ]] || fail 'SELinux enforcement lost'
 dnf clean all
 log 'write completion marker'

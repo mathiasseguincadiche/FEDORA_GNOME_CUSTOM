@@ -8,7 +8,7 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 fail() { echo "desktop lifecycle contract: FAIL: $*" >&2; exit 1; }
 
 version="$(<"$ROOT/VERSION")"
-[[ "$(printf '%s\n%s\n' '0.9.0' "$version" | sort -V | head -n1)" == 0.9.0 ]] || fail "VERSION below 0.9.0: $version"
+[[ "$(printf '%s\n%s\n' '0.9.0' "$version" | sort -V | sed -n 1p)" == 0.9.0 ]] || fail "VERSION below 0.9.0: $version"
 
 (
   set +u

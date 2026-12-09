@@ -12,7 +12,7 @@ case "${1:-status}" in
   install)
     runtime_is_baremetal && hardware_platform_validate_dmi || exit "$EXIT_SECURITY_BLOCK"
     [[ "$EUID" != 0 && "${XDG_CURRENT_DESKTOP:-}" == *GNOME* ]] || exit "$EXIT_PRECHECK_FAILED"
-    lsusb -d "$DEEPCOOL_USB_VENDOR:$DEEPCOOL_USB_PRODUCT" | grep -q . || {
+    lsusb -d "$DEEPCOOL_USB_VENDOR:$DEEPCOOL_USB_PRODUCT" | grep . >/dev/null || {
       ui_error 'Expected LD-series USB 3633:000a is not visible'; exit "$EXIT_PRECHECK_FAILED";
     }
     tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
@@ -39,7 +39,7 @@ case "${1:-status}" in
     systemctl --user is-active --quiet fgc-ld240-display.service
     ;;
   remove)
-    if systemctl --user list-unit-files fgc-ld240-display.service --no-legend | grep -q fgc-ld240; then
+    if systemctl --user list-unit-files fgc-ld240-display.service --no-legend | grep fgc-ld240 >/dev/null; then
       systemctl --user disable --now fgc-ld240-display.service
     fi
     rm -f "$HOME/.config/systemd/user/fgc-ld240-display.service"

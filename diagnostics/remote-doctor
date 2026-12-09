@@ -23,7 +23,7 @@ if $info; then
   ui_meta 'Interface filaire' "$iface"
   ui_meta 'Adresse MAC' "$(cat "$(remote_sysfs_root)/class/net/$iface/address" 2>/dev/null || echo inconnue)"
   ui_meta 'Adresse IPv4 / diffusion' "$(ip -4 -br addr show dev "$iface" 2>/dev/null | awk '{print $3}')"
-  ui_meta 'Adresse Tailscale' "$(tailscale ip -4 2>/dev/null | head -n1 || true)"
+  ui_meta 'Adresse Tailscale' "$(tailscale ip -4 2>/dev/null | sed -n 1p || true)"
   ui_info 'Reporter la MAC et l'"'"'adresse de diffusion du LAN sur le relais : python3 wol-send.py <MAC> --broadcast <diffusion>'
   exit 0
 fi
@@ -43,7 +43,7 @@ if rpm -q tailscale >/dev/null 2>&1 && systemctl is-active --quiet tailscaled.se
   emit OK tailscaled 'package installed and daemon active'
   backend="$(remote_tailscale_backend_state || true)"
   if [[ "$backend" == Running ]]; then
-    emit OK 'Tailnet login' "connected, address $(tailscale ip -4 2>/dev/null | head -n1)"
+    emit OK 'Tailnet login' "connected, address $(tailscale ip -4 2>/dev/null | sed -n 1p)"
   else
     emit WARN 'Tailnet login' "state='${backend:-unknown}': run 'sudo tailscale up' once (interactive login) and disable key expiry for this node"
   fi
@@ -60,7 +60,7 @@ if remote_zone_exists "$zone"; then
     emit KO 'Tailnet interface' "${REMOTE_TAILSCALE_INTERFACE:-tailscale0} not bound to $zone"
   fi
   # La web UI de Sunshine ne doit jamais être exposée.
-  if sudo firewall-cmd --permanent --zone="$zone" --list-ports 2>/dev/null | grep -Fq 47990; then emit KO 'Sunshine web UI' 'port 47990 must never be opened'; fi
+  if sudo firewall-cmd --permanent --zone="$zone" --list-ports 2>/dev/null | grep -F 47990 >/dev/null; then emit KO 'Sunshine web UI' 'port 47990 must never be opened'; fi
 else
   emit KO 'Tailnet zone' "firewalld zone $zone missing"
 fi

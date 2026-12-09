@@ -62,7 +62,7 @@ else emit KO 'Running kernel' "running=$current is outside retained N/N-1 set"; 
 
 if rpm -q dracut-config-rescue >/dev/null 2>&1; then
   emit KO 'GRUB rescue' 'dracut-config-rescue is installed and may generate a third boot entry'
-elif grubby --info=ALL 2>/dev/null | grep -Eq '^kernel=.*vmlinuz-0-rescue-'; then
+elif grubby --info=ALL 2>/dev/null | grep -E '^kernel=.*vmlinuz-0-rescue-' >/dev/null; then
   emit KO 'GRUB rescue' '0-rescue entry exists outside N/N-1 policy'
 else
   emit OK 'GRUB rescue' 'disabled; boot surface is N/N-1 plus the Fedora fallback'
@@ -84,7 +84,7 @@ else
   emit OK 'Latest stable' "kernel.org=$upstream, RPM and installed N agree"
 fi
 
-if lspci -nnk -d 8086:e20b 2>/dev/null | grep -Fq 'Kernel driver in use: xe'; then emit OK 'Arc B580' 'xe bound'; else emit KO 'Arc B580' 'xe not bound'; fi
+if lspci -nnk -d 8086:e20b 2>/dev/null | grep -F 'Kernel driver in use: xe' >/dev/null; then emit OK 'Arc B580' 'xe bound'; else emit KO 'Arc B580' 'xe not bound'; fi
 case "$(kernel_lifecycle_secure_boot_state)" in disabled) emit OK 'Secure Boot' disabled;; enabled) emit KO 'Secure Boot' 'enabled against Golden HOST policy';; *) emit KO 'Secure Boot' 'state unknown on Golden HOST';; esac
 if kernel_journal_require_clean '\bxe\b.*(wedged|reset failed|gpu hang)|kernel panic|Oops:'; then emit OK Journal 'no critical kernel/xe signature'; else emit KO Journal 'journal unavailable or critical kernel/xe signature found'; fi
 if ! $quiet; then ui_meta OK "$ok"; ui_meta WARN "$warn"; ui_meta KO "$ko"; fi

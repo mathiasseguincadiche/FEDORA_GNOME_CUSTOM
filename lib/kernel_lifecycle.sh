@@ -56,13 +56,6 @@ kernel_channel_core_package() {
   esac
 }
 
-kernel_channel_release_marker() {
-  case "$(kernel_channel)" in
-    vanilla) printf 'vanilla\n' ;;
-    *) return 1 ;;
-  esac
-}
-
 kernel_channel_packages() {
   case "$(kernel_channel)" in
     vanilla) printf '%s\n' kernel kernel-core kernel-modules kernel-modules-core kernel-modules-extra ;;
@@ -124,7 +117,7 @@ kernel_lifecycle_version_at_least() {
   local release="$1" version minimum="${KERNEL_MIN_VERSION:-7.3.8}" first
   version="${release%%-*}"
   [[ "$version" =~ ^[0-9]+([.][0-9]+){1,3}$ && "$minimum" =~ ^[0-9]+([.][0-9]+){1,3}$ ]] || return 1
-  first="$(printf '%s\n%s\n' "$minimum" "$version" | sort -V | head -n1)"
+  first="$(printf '%s\n%s\n' "$minimum" "$version" | sort -V | sed -n 1p)"
   [[ "$first" == "$minimum" ]]
 }
 
@@ -266,7 +259,7 @@ kernel_lifecycle_latest_nevras() {
   vr="${release%.*}"
   for pkg in "${required[@]}"; do
     found="$(kernel_lifecycle_query_dnf "${repo_args[@]}" repoquery --available --qf $'%{NAME}-%{VERSION}-%{RELEASE}.%{ARCH}\n' "$pkg" 2>/dev/null \
-      | grep -Fx "$pkg-$release" | head -n1)"
+      | grep -Fx "$pkg-$release" | sed -n 1p)"
     [[ -n "$found" ]] || { ui_error "Exact upstream NEVRA missing for $pkg release=$release"; return 1; }
     printf '%s\n' "$found"
   done
@@ -336,7 +329,7 @@ kernel_lifecycle_previous_installed() {
 
 kernel_lifecycle_release_installed() {
   local release="$1"
-  kernel_lifecycle_installed_releases | grep -Fxq "$release"
+  kernel_lifecycle_installed_releases | grep -Fx "$release" >/dev/null
 }
 
 kernel_lifecycle_default_release() {
@@ -388,7 +381,7 @@ kernel_lifecycle_require_install_gate() {
 
 kernel_lifecycle_dnf_limit() {
   dnf5 --dump-main-config 2>/dev/null \
-    | awk -F= '$1 ~ /^[[:space:]]*installonly_limit[[:space:]]*$/ {gsub(/[[:space:]]/, "", $2); print $2; exit}'
+    | awk -F= '$1 ~ /^[[:space:]]*installonly_limit[[:space:]]*$/ && !done {gsub(/[[:space:]]/, "", $2); print $2; done=1}'
 }
 
 kernel_lifecycle_ensure_tooling_and_repo() {
@@ -532,7 +525,7 @@ kernel_lifecycle_ensure_fedora_fallback() {
   if [[ "$target" != "$current" ]]; then
     for pkg in kernel kernel-core kernel-modules kernel-modules-core kernel-modules-extra; do
       found="$(kernel_lifecycle_query_dnf --repo=fedora --repo=updates repoquery --available \
-        --qf $'%{NAME}-%{VERSION}-%{RELEASE}.%{ARCH}\n' "$pkg" 2>/dev/null | grep -Fx "$pkg-$target" | head -n1)"
+        --qf $'%{NAME}-%{VERSION}-%{RELEASE}.%{ARCH}\n' "$pkg" 2>/dev/null | grep -Fx "$pkg-$target" | sed -n 1p)"
       [[ -n "$found" ]] || { ui_error "Exact Fedora NEVRA missing for $pkg release=$target"; rc="$EXIT_POSTCHECK_FAILED"; break; }
       nevras+=("$found")
     done

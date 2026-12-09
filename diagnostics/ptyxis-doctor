@@ -37,7 +37,7 @@ else
   emit KO Ptyxis 'org.gnome.Ptyxis.desktop missing'
 fi
 
-if command -v gsettings >/dev/null 2>&1 && gsettings list-schemas 2>/dev/null | grep -Fxq org.gnome.Ptyxis; then
+if command -v gsettings >/dev/null 2>&1 && gsettings list-schemas 2>/dev/null | grep -Fx org.gnome.Ptyxis >/dev/null; then
   emit OK Ptyxis 'GSettings schema available'
 else
   emit WARN Ptyxis 'GSettings schema not visible in current runtime'

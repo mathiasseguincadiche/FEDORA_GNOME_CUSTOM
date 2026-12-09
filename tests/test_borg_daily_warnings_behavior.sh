@@ -11,8 +11,8 @@ tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 fail() {
   # ::error:: lines are shown on the PR page (job logs are not always reachable).
-  echo "::error title=borg daily warnings::$* | borg=$(borg --version 2>&1 | head -1)" >&2
-  if [[ -s "$tmp/err" ]]; then sed 's/^/::error title=borg stderr::/' "$tmp/err" | head -n 8 >&2; fi
+  echo "::error title=borg daily warnings::$* | borg=$(borg --version 2>&1 | sed -n 1p)" >&2
+  if [[ -s "$tmp/err" ]]; then sed 's/^/::error title=borg stderr::/' "$tmp/err" | sed -n 1,8p >&2; fi
   echo "borg daily warnings behavior: FAIL: $*" >&2
   exit 1
 }
@@ -42,7 +42,7 @@ rc=0; backup_engine_create daily -- "$tmp/src" "$tmp/does-not-exist" >/dev/null 
 grep -Fq 'refused certification' "$tmp/err" || fail 'refusal not explained'
 grep -Fq 'borg WARNING' "$tmp/err" || fail 'Borg warning not shown to the user'
 [[ "$(backup_engine_pending_count)" == 1 ]] || fail 'refused archive not kept as fgc-pending-*'
-if borg list --short --glob-archives 'fgc-daily-*' | grep -q .; then fail 'refused archive promoted to fgc-daily-*'; fi
+if borg list --short --glob-archives 'fgc-daily-*' | grep . >/dev/null; then fail 'refused archive promoted to fgc-daily-*'; fi
 
 # 3. A clean daily archive still works and reports zero changed files.
 report="$tmp/warnings"
@@ -56,6 +56,6 @@ for _ in 1 2 3 4; do backup_engine_create daily -- "$tmp/src" "$tmp/does-not-exi
 newest="$(borg list --short --glob-archives 'fgc-pending-*' | sort | tail -n1)"
 BACKUP_KEEP_PENDING=3 backup_engine_prune_pending >/dev/null
 [[ "$(backup_engine_pending_count)" == 3 ]] || fail 'pending archives not bounded by retention'
-borg list --short --glob-archives 'fgc-pending-*' | grep -Fxq "$newest" || fail 'newest refused archive was pruned'
-borg list --short | grep -Fxq "$name" || fail 'pending retention touched a certified daily archive'
+borg list --short --glob-archives 'fgc-pending-*' | grep -Fx "$newest" >/dev/null || fail 'newest refused archive was pruned'
+borg list --short | grep -Fx "$name" >/dev/null || fail 'pending retention touched a certified daily archive'
 echo 'borg daily warnings behavior: PASS'

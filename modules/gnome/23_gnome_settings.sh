@@ -7,7 +7,7 @@ set -Eeuo pipefail
 gnome_settings_precheck() {
   is_true "${GNOME_WINDOW_BUTTONS_ENABLED:-true}" || return 0
   command_exists gsettings || return "$EXIT_PRECHECK_FAILED"
-  gsettings list-keys org.gnome.desktop.wm.preferences 2>/dev/null | grep -Fxq 'button-layout' || {
+  gsettings list-keys org.gnome.desktop.wm.preferences 2>/dev/null | grep -Fx 'button-layout' >/dev/null || {
     log_error GNOME 'GNOME window-manager button-layout key is unavailable'
     return "$EXIT_PRECHECK_FAILED"
   }

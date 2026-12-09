@@ -324,11 +324,11 @@ cc_show_module_plan() {
 
 cc_show_logs() {
   printf 'Derniers runs :\n'
-  find "$LOG_ROOT" -mindepth 1 -maxdepth 1 -type d -printf '  %f\n' 2>/dev/null | sort -r | head -n 10 || true
+  find "$LOG_ROOT" -mindepth 1 -maxdepth 1 -type d -printf '  %f\n' 2>/dev/null | sort -r | sed -n 1,10p || true
   printf '\nRapports :\n'
   find "$REPORT_ROOT" -maxdepth 1 -type f -printf '  %f\n' 2>/dev/null | sort | tail -n 15 || true
   printf "\nPreuves d'état :\n"
-  find "$STATE_ROOT" -maxdepth 2 -type f \( -name '*.ok' -o -name '*.json' \) -printf '  %P\n' 2>/dev/null | sort | head -n 30 || true
+  find "$STATE_ROOT" -maxdepth 2 -type f \( -name '*.ok' -o -name '*.json' \) -printf '  %P\n' 2>/dev/null | sort | sed -n 1,30p || true
 }
 
 cc_tail_latest_log() {

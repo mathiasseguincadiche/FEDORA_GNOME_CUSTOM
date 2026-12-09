@@ -27,7 +27,7 @@ else
   emit KO 'Operator libvirt access' 'direct qemu:///system access failed; re-login after libvirt/kvm group enrollment'
 fi
 
-unit_exists(){ systemctl list-unit-files "$1" --no-legend 2>/dev/null | grep -Fq "$1"; }
+unit_exists(){ systemctl list-unit-files "$1" --no-legend 2>/dev/null | grep -F "$1" >/dev/null; }
 if unit_exists virtqemud.socket; then
   for unit in virtqemud.socket virtnetworkd.socket virtstoraged.socket; do
     if systemctl is-active --quiet "$unit"; then emit OK "$unit" active; else emit KO "$unit" inactive; fi

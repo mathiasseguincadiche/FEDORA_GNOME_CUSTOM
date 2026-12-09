@@ -65,7 +65,7 @@ fi
 mapfile -t actual_checks < <(jq -r '.rules[] | select(.type == "required_status_checks") | .parameters.required_status_checks[].context' <<<"$ruleset_json" | sort -u)
 required_checks=(contracts shellcheck guards packages packages-and-integration nautilus-ptyxis)
 for check in "${required_checks[@]}"; do
-  if ! printf '%s\n' "${actual_checks[@]}" | grep -Fxq "$check"; then
+  if ! printf '%s\n' "${actual_checks[@]}" | grep -Fx "$check" >/dev/null; then
     echo "KO: required status check missing from ruleset $ruleset_id: $check" >&2
     exit 1
   fi

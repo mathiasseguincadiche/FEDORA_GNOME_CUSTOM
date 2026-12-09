@@ -133,6 +133,8 @@ jobs:
       - if: ${{ !cancelled() }}
         run: bash tests/test_structure.sh
       - if: ${{ !cancelled() }}
+        run: bash tests/test_pipefail_readers_contract.sh
+      - if: ${{ !cancelled() }}
         run: bash tests/test_policy.sh
       - if: ${{ !cancelled() }}
         run: bash tests/test_baseline_contract.sh
@@ -210,6 +212,8 @@ jobs:
         run: bash tests/test_backup_daily_runtime_behavior.sh
       - if: ${{ !cancelled() }}
         run: bash tests/test_backup_private_keys_behavior.sh
+      - if: ${{ !cancelled() }}
+        run: bash tests/test_backup_capacity_behavior.sh
       - if: ${{ !cancelled() }}
         run: bash tests/test_daily_backup_sources_behavior.sh
       - if: ${{ !cancelled() }}
@@ -361,6 +365,9 @@ jobs:
       - name: Diagrams are reproduced by tools/diagrams
         if: ${{ !cancelled() }}
         run: python3 -B tests/test_diagram_sources.py
+      - name: Every config key is read by the code it configures
+        if: ${{ !cancelled() }}
+        run: python3 -B tests/test_config_keys_used.py
       - name: External link checker classifies statuses offline
         if: ${{ !cancelled() }}
         run: python3 -B tests/test_external_links_behavior.py

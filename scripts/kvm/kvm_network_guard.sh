@@ -12,7 +12,7 @@ BLOCK_ROUTED_HOST_NETWORKS="${KVM_BLOCK_ROUTED_HOST_NETWORKS:-true}"
 log_error() { printf 'ERROR: %s\n' "$*" >&2; }
 
 default_ipv4_device() {
-  ip -4 route show default 2>/dev/null | awk 'NR==1 {for (i=1;i<=NF;i++) if ($i=="dev") {print $(i+1); exit}}'
+  ip -4 route show default 2>/dev/null | awk 'NR==1 {for (i=1;i<=NF;i++) if ($i=="dev") {print $(i+1); break}}'
 }
 
 normalize_route_prefix() {

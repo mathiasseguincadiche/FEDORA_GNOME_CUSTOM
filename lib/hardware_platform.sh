@@ -10,7 +10,7 @@ hardware_platform_wifi_lock_path() { printf '%s/wifi-identity.env\n' "$(hardware
 hardware_platform_value() {
   local path="$1" fallback="${2:-unknown}"
   if [[ -r "$path" ]]; then
-    tr -d '\000' < "$path" | head -n1
+    tr -d '\000' < "$path" | sed -n 1p
   else
     printf '%s\n' "$fallback"
   fi
@@ -79,7 +79,7 @@ hardware_platform_cpu_boost_value() {
 
 hardware_platform_validate_cpu_power() {
   runtime_is_baremetal || return 1
-  lscpu 2>/dev/null | grep -Fq "${EXPECTED_CPU:-AMD Ryzen 7 7700}" || return 1
+  lscpu 2>/dev/null | grep -F "${EXPECTED_CPU:-AMD Ryzen 7 7700}" >/dev/null || return 1
   local driver status boost
   driver="$(hardware_platform_cpu_scaling_driver 2>/dev/null || true)"
   status="$(hardware_platform_cpu_pstate_status 2>/dev/null || true)"

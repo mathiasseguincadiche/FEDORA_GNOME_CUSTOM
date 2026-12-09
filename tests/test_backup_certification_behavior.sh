@@ -122,7 +122,7 @@ manifest="$(backup_runtime_recovery_manifest "$archive")"
 [[ "$(jq -r '.vm_count' <<<"$manifest")" == 0 ]]
 [[ "$(jq -c '.vm_names' <<<"$manifest")" == '[]' ]]
 [[ "$(jq -r '.include_vms' <<<"$manifest")" == false ]]
-if borg list "::$archive" | grep -Fq 'manual-domain.xml'; then
+if borg list "::$archive" | grep -F 'manual-domain.xml' >/dev/null; then
   echo 'Manual libvirt domain XML was archived by Borg' >&2
   exit 1
 fi

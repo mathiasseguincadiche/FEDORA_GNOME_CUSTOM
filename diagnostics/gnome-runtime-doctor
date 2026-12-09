@@ -13,7 +13,7 @@ emit(){ $quiet || ui_check "$1" "$2" "$3"; case "$1" in OK)((ok+=1));; WARN)((wa
 if [[ "${XDG_SESSION_TYPE:-}" == wayland ]]; then emit OK Session 'GNOME/Wayland'; else emit KO Session "expected Wayland, got ${XDG_SESSION_TYPE:-unknown}"; fi
 if pgrep -x gnome-shell >/dev/null 2>&1; then emit OK 'GNOME Shell process' running; else emit KO 'GNOME Shell process' missing; fi
 
-if gdbus call --session --dest org.freedesktop.DBus --object-path /org/freedesktop/DBus --method org.freedesktop.DBus.NameHasOwner org.gnome.Shell 2>/dev/null | grep -Fq true; then
+if gdbus call --session --dest org.freedesktop.DBus --object-path /org/freedesktop/DBus --method org.freedesktop.DBus.NameHasOwner org.gnome.Shell 2>/dev/null | grep -F true >/dev/null; then
   emit OK 'GNOME Shell D-Bus' 'org.gnome.Shell owned'
 else
   emit KO 'GNOME Shell D-Bus' 'org.gnome.Shell has no owner'

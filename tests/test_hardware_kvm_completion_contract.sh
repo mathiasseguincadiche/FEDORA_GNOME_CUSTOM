@@ -8,9 +8,19 @@ root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 fail() { echo "hardware/KVM completion contract: FAIL: $*" >&2; exit 1; }
 
 version="$(<"$root/VERSION")"
-[[ "$(printf '%s\n' '0.8.1' "$version" | sort -V | head -n1)" == 0.8.1 ]] || fail "VERSION below 0.8.1: $version"
+[[ "$(printf '%s\n' '0.8.1' "$version" | sort -V | sed -n 1p)" == 0.8.1 ]] || fail "VERSION below 0.8.1: $version"
 for p in amd-ucode-firmware intel-gpu-firmware; do grep -Fxq "$p" "$root/manifests/packages-system.txt" || fail "system package missing: $p"; done
 for p in iw bluez alsa-utils lm_sensors; do grep -Fxq "$p" "$root/manifests/packages-hardware.txt" || fail "hardware package missing: $p"; done
+# final-certification queries every package of the software matrix: each one must be
+# installed by a Fedora manifest, and none may be a package the policy keeps out.
+matrix="$(sed -n 's/^SOFTWARE_MATRIX_REQUIRED_PACKAGES="\(.*\)"$/\1/p' "$root/config/hardware-components.conf")"
+[[ -n "$matrix" ]] || fail 'software matrix package list missing'
+manifest_packages="$(sed -e 's/#.*//' -e 's/[[:space:]]//g' -e '/^$/d' "$root"/manifests/packages-*.txt | sort -u)"
+legacy="$(source "$root/lib/secret_service.sh"; printf '%s\n' "${SECRET_SERVICE_LEGACY_PACKAGES[@]}")"
+for p in $matrix; do
+  grep -Fxq -- "$p" <<<"$manifest_packages" || fail "software matrix requires a package no manifest installs: $p"
+  ! grep -Fxq -- "$p" <<<"$legacy" || fail "software matrix requires an excluded package: $p"
+done
 grep -Fxq 'HARDWARE_LAN_DRIVER="r8169"' "$root/config/hardware-components.conf" || fail 'LAN driver changed'
 grep -Fxq 'HARDWARE_NCT6683_FORCE="false"' "$root/config/hardware-components.conf" || fail 'nct6683 force must default to false'
 

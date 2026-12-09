@@ -54,13 +54,6 @@ normalize_hex() {
   printf '%s\n' "${value#0x}"
 }
 
-trim() {
-  local value="$*"
-  value="${value#"${value%%[![:space:]]*}"}"
-  value="${value%"${value##*[![:space:]]}"}"
-  printf '%s' "$value"
-}
-
 repo_commit() {
   git -C "$REPO_ROOT" rev-parse HEAD 2>/dev/null || printf 'unknown\n'
 }
@@ -133,10 +126,7 @@ runtime_is_live() {
 }
 
 runtime_is_wsl2() { [[ "$(runtime_environment)" == wsl2 ]]; }
-runtime_is_ci() { [[ "$(runtime_environment)" == ci ]]; }
 runtime_is_vm() { [[ "$(runtime_environment)" == vm ]]; }
-runtime_is_container() { [[ "$(runtime_environment)" == container ]]; }
-runtime_is_unknown() { [[ "$(runtime_environment)" == unknown ]]; }
 
 runtime_vm_vendor_detect() {
   command_exists systemd-detect-virt || return 1
@@ -156,7 +146,7 @@ runtime_virtualbox_dmi_payload() {
 runtime_is_virtualbox() {
   runtime_is_vm || return 1
   [[ "$(runtime_vm_vendor_detect || true)" == oracle ]] || return 1
-  runtime_virtualbox_dmi_payload 2>/dev/null | grep -Eqi 'VirtualBox|Oracle|innotek'
+  runtime_virtualbox_dmi_payload 2>/dev/null | grep -Ei 'VirtualBox|Oracle|innotek' >/dev/null
 }
 
 drm_render_node_for_pci_id() {
@@ -189,7 +179,7 @@ gnome_extension_active() {
 # logs out and back in. It is then scheduled through org.gnome.shell
 # enabled-extensions (read by the Shell at the next login) instead of failing
 # APPLY. Doctors and Gate 3 still require the ACTIVE state after that login.
-gnome_extension_known() { gnome-extensions list 2>/dev/null | grep -Fxq "$1"; }
+gnome_extension_known() { gnome-extensions list 2>/dev/null | grep -Fx "$1" >/dev/null; }
 
 gnome_extension_installed_on_disk() {
   local dir

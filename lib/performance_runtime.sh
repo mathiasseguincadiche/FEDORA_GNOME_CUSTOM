@@ -91,7 +91,7 @@ performance_epp_values() {
 
 performance_tuned_active_profile() {
   command -v tuned-adm >/dev/null 2>&1 || return 1
-  tuned-adm active 2>/dev/null | sed -nE 's/^[Cc]urrent active profile:[[:space:]]*//p' | head -n1
+  tuned-adm active 2>/dev/null | sed -nE 's/^[Cc]urrent active profile:[[:space:]]*//p' | sed -n 1p
 }
 
 performance_mode_from_tuned_profile() {

@@ -12,7 +12,7 @@ runtime_is_baremetal || { ui_error 'NVMe scheduler benchmark is bare-metal only'
 command -v fio >/dev/null 2>&1 || { ui_error 'fio is required'; exit "$EXIT_PRECHECK_FAILED"; }
 persistent_data_validate_mount || { ui_error '/data must be the dedicated persistent T705 EXT4 mount'; exit "$EXIT_PRECHECK_FAILED"; }
 source_dev="$(findmnt -no SOURCE "${EXPECTED_DATA_MOUNT:-/data}")"
-base="$(lsblk -no PKNAME "$source_dev" 2>/dev/null | head -n1)"
+base="$(lsblk -no PKNAME "$source_dev" 2>/dev/null | sed -n 1p)"
 [[ -n "$base" ]] || base="$(basename "$source_dev")"
 sched_file="/sys/block/$base/queue/scheduler"
 [[ -r "$sched_file" ]] || { ui_error "Scheduler control unavailable: $sched_file"; exit "$EXIT_PRECHECK_FAILED"; }

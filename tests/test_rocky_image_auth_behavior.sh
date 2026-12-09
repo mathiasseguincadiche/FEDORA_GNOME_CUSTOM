@@ -6,7 +6,7 @@ trap 'rm -rf "$tmp"' EXIT
 mkdir -m 0700 "$tmp/keys"
 export GNUPGHOME="$tmp/keys"
 gpg --batch --passphrase '' --quick-generate-key 'Rocky fixture <rocky@example.invalid>' rsa2048 cert 0 >/dev/null 2>&1
-pin="$(gpg --with-colons --list-keys 2>/dev/null | awk -F: '$1=="fpr"{print $10;exit}')"
+pin="$(gpg --with-colons --list-keys 2>/dev/null | awk -F: '$1=="fpr" && !done {print $10; done=1}')"
 gpg --batch --passphrase '' --quick-add-key "$pin" rsa2048 sign 0 >/dev/null 2>&1
 gpg --batch --armor --export "$pin" >"$tmp/key.asc"
 # Only the fixture copy gets its ephemeral key. Production has no pin override.
@@ -49,7 +49,7 @@ reject 'modified signed list'
 printf '%s  %s\n' "$hash" "$name" >"$tmp/CHECKSUM"
 sign
 gpg --batch --passphrase '' --quick-generate-key 'Wrong signer <wrong@example.invalid>' rsa2048 sign 0 >/dev/null 2>&1
-wrong="$(gpg --with-colons --list-keys wrong@example.invalid 2>/dev/null | awk -F: '$1=="fpr"{print $10;exit}')"
+wrong="$(gpg --with-colons --list-keys wrong@example.invalid 2>/dev/null | awk -F: '$1=="fpr" && !done {print $10; done=1}')"
 gpg --batch --yes --passphrase '' --local-user "$wrong" --armor --detach-sign --output "$tmp/CHECKSUM.asc" "$tmp/CHECKSUM" >/dev/null 2>&1
 gpg --batch --armor --export "$pin" "$wrong" >"$tmp/key.asc"
 reject 'wrong signer bundled beside trusted key'

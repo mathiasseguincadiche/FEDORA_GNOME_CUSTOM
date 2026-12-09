@@ -52,7 +52,7 @@ gnome_nautilus_apply() {
     install -m 0755 "$REPO_ROOT/scripts/gnome/nautilus-prewarm.sh" "$HOME/.local/libexec/fedora-gnome-nautilus-prewarm" || return "$EXIT_APPLY_FAILED"
     install -m 0644 "$REPO_ROOT/systemd/user/fedora-gnome-nautilus-prewarm.service" "$HOME/.config/systemd/user/fedora-gnome-nautilus-prewarm.service" || return "$EXIT_APPLY_FAILED"
 
-    if command_exists gsettings && gsettings list-schemas | grep -Fxq org.gnome.nautilus.preferences; then
+    if command_exists gsettings && gsettings list-schemas | grep -Fx org.gnome.nautilus.preferences >/dev/null; then
       run_mutating GNOME gsettings set org.gnome.nautilus.preferences show-image-thumbnails "'$preview_policy'" || return "$EXIT_APPLY_FAILED"
     fi
 

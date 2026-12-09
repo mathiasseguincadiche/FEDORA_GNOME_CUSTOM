@@ -33,8 +33,8 @@ system_preflight_precheck() {
   fedora_require_selected || { log_error SYSTEM 'Selected promoted Fedora release required'; return "$EXIT_PRECHECK_FAILED"; }
   system_preflight_collect >/dev/null
   if is_true "${HARDWARE_MATCH_REQUIRED:-true}"; then
-    lscpu | grep -Fq "$EXPECTED_CPU" || { log_error SYSTEM "CPU mismatch: expected $EXPECTED_CPU"; return "$EXIT_PRECHECK_FAILED"; }
-    lspci -nn | grep -Eqi '8086:e20b|\[8086:e20b\]' || { log_error SYSTEM 'Intel Arc B580 PCI 8086:e20b not found'; return "$EXIT_PRECHECK_FAILED"; }
+    lscpu | grep -F "$EXPECTED_CPU" >/dev/null || { log_error SYSTEM "CPU mismatch: expected $EXPECTED_CPU"; return "$EXIT_PRECHECK_FAILED"; }
+    lspci -nn | grep -Ei '8086:e20b|\[8086:e20b\]' >/dev/null || { log_error SYSTEM 'Intel Arc B580 PCI 8086:e20b not found'; return "$EXIT_PRECHECK_FAILED"; }
   fi
 }
 system_preflight_plan() { echo 'READ-ONLY: validate selected Fedora release, hardware identity, mounts, SELinux, KVM availability and preserve an inventory report.'; }

@@ -9,7 +9,7 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 version="$(<"$ROOT/VERSION")"
 [[ "$(printf '%s
 %s
-' '0.12.0' "$version" | sort -V | head -n1)" == "0.12.0" ]]
+' '0.12.0' "$version" | sort -V | sed -n 1p)" == "0.12.0" ]]
 
 # Fedora 45 does not package DING; the reviewed GNOME artifact is unpacked with unzip.
 if grep -Fxq 'gnome-shell-extension-desktop-icons-ng' "$ROOT/manifests/packages-gnome-extensions.txt"; then

@@ -113,7 +113,7 @@ kvm_network_apply() {
   if ! sudo virsh --connect "$uri" net-info "$network" >/dev/null 2>&1; then
     run_mutating KVM sudo virsh --connect "$uri" net-define "$xml" || return "$EXIT_APPLY_FAILED"
   fi
-  if ! sudo virsh --connect "$uri" net-info "$network" | grep -Eq '^Active:[[:space:]]+yes'; then
+  if ! sudo virsh --connect "$uri" net-info "$network" | grep -E '^Active:[[:space:]]+yes' >/dev/null; then
     run_mutating KVM sudo virsh --connect "$uri" net-start "$network" || return "$EXIT_APPLY_FAILED"
   fi
   if is_true "${KVM_NETWORK_AUTOSTART:-true}"; then
@@ -130,8 +130,8 @@ kvm_network_postcheck() {
   sudo nft list table inet "${KVM_NFT_TABLE:-fedora_gnome_custom_kvm}" >/dev/null || return "$EXIT_POSTCHECK_FAILED"
   guard_check="$(sudo /usr/local/libexec/fedora-gnome-custom/kvm-network-guard check 2>/dev/null || true)"
   grep -Fq 'guard_mode=normal' <<<"$guard_check" || return "$EXIT_POSTCHECK_FAILED"
-  sudo virsh --connect "${LIBVIRT_URI:-qemu:///system}" net-info "$network" | grep -Eq '^Active:[[:space:]]+yes' || return "$EXIT_POSTCHECK_FAILED"
-  sudo virsh --connect "${LIBVIRT_URI:-qemu:///system}" net-info "$network" | grep -Eq '^Autostart:[[:space:]]+yes' || return "$EXIT_POSTCHECK_FAILED"
+  sudo virsh --connect "${LIBVIRT_URI:-qemu:///system}" net-info "$network" | grep -E '^Active:[[:space:]]+yes' >/dev/null || return "$EXIT_POSTCHECK_FAILED"
+  sudo virsh --connect "${LIBVIRT_URI:-qemu:///system}" net-info "$network" | grep -E '^Autostart:[[:space:]]+yes' >/dev/null || return "$EXIT_POSTCHECK_FAILED"
   current="$(sudo virsh --connect "${LIBVIRT_URI:-qemu:///system}" net-dumpxml "$network")" || return "$EXIT_POSTCHECK_FAILED"
   kvm_network_validate_xml "$current" || return "$EXIT_POSTCHECK_FAILED"
   zone="$(firewall-cmd --get-zone-of-interface="${KVM_BRIDGE_NAME:-virbr50}" 2>/dev/null || true)"

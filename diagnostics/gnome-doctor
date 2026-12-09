@@ -17,7 +17,7 @@ report_extension() {
     return
   fi
 
-  if command_exists gnome-extensions && gnome-extensions list 2>/dev/null | grep -Fxq "$uuid"; then
+  if command_exists gnome-extensions && gnome-extensions list 2>/dev/null | grep -Fx "$uuid" >/dev/null; then
     if gnome_extension_active "$uuid"; then
       if ! $quiet; then ui_check OK "$label" 'enabled in GNOME Shell'; fi
     else
@@ -48,7 +48,7 @@ report_local_extension() {
     ((ko+=1))
   fi
 
-  if command_exists gnome-extensions && gnome-extensions list 2>/dev/null | grep -Fxq "$uuid"; then
+  if command_exists gnome-extensions && gnome-extensions list 2>/dev/null | grep -Fx "$uuid" >/dev/null; then
     if gnome_extension_active "$uuid"; then
       if ! $quiet; then ui_check OK "$label state" 'enabled in GNOME Shell'; fi
     else

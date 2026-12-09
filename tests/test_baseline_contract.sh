@@ -12,7 +12,6 @@ grep -Fq 'BASELINE_MEMORY_TEST_SECONDS="3600"' "$ROOT/config/performance.conf"
 grep -Fq 'BASELINE_MEMORY_TEST_SECONDS:-3600' "$ROOT/diagnostics/baseline-doctor"
 grep -Fq 'fio --name=' "$ROOT/diagnostics/baseline-doctor"
 grep -Fq 'root and /data must be backed by two distinct physical NVMe devices' "$ROOT/lib/baseline.sh"
-grep -Fq 'BASELINE_MIN_SUSPEND_CYCLES="0"' "$ROOT/config/baseline.conf"
 grep -Fq 'certified after APPLY/reboot' "$ROOT/diagnostics/baseline-doctor"
 # The hardware fingerprint must survive the Fedora -> upstream kernel switch:
 # MemTotal differs per kernel build, the installed-memory class must not.

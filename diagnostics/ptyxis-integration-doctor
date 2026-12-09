@@ -22,7 +22,7 @@ login_shell="$(getent passwd "$(id -un)" 2>/dev/null | awk -F: '{print $7}' || t
 if [[ "${login_shell##*/}" == bash ]]; then emit OK Shell 'Bash login shell'; else emit KO Shell "expected Bash, got ${login_shell:-unknown}"; fi
 
 if [[ "${XDG_CURRENT_DESKTOP:-}" == *GNOME* ]]; then
-  if gdbus call --session --dest org.freedesktop.DBus --object-path /org/freedesktop/DBus --method org.freedesktop.DBus.ListActivatableNames 2>/dev/null | grep -Fq org.gnome.Ptyxis; then
+  if gdbus call --session --dest org.freedesktop.DBus --object-path /org/freedesktop/DBus --method org.freedesktop.DBus.ListActivatableNames 2>/dev/null | grep -F org.gnome.Ptyxis >/dev/null; then
     emit OK GApplication 'org.gnome.Ptyxis activatable'
   else
     emit KO GApplication 'org.gnome.Ptyxis not activatable on user bus'

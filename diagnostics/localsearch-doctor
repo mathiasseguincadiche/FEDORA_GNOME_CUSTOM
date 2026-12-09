@@ -27,7 +27,7 @@ if [[ "${XDG_CURRENT_DESKTOP:-}" == *GNOME* ]]; then
 
   found=false
   for _ in $(seq 1 "${LOCALSEARCH_CANARY_WAIT_SECONDS:-30}"); do
-    if localsearch search --files "$token" 2>/dev/null | grep -Fq "$token"; then found=true; break; fi
+    if localsearch search --files "$token" 2>/dev/null | grep -F "$token" >/dev/null; then found=true; break; fi
     sleep 1
   done
   if $found; then emit OK Search 'new HOME canary became searchable'; else emit KO Search "canary not searchable within ${LOCALSEARCH_CANARY_WAIT_SECONDS:-30}s"; fi

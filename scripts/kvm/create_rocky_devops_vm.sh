@@ -186,7 +186,7 @@ disk_opts="path=${disk},format=${ROCKY_SERVER_DISK_FORMAT:-qcow2},bus=${ROCKY_SE
 grep -Fq 'driver.detect_zeroes' <<<"$disk_help" && disk_opts+=",driver.detect_zeroes=${VM_DISK_DETECT_ZEROES:-unmap}"
 
 extra_iothread=()
-if virt-install --help 2>&1 | grep -q -- '--iothreads' && grep -Fq 'driver.iothread' <<<"$disk_help"; then
+if virt-install --help 2>&1 | grep -- '--iothreads' >/dev/null && grep -Fq 'driver.iothread' <<<"$disk_help"; then
   extra_iothread=(--iothreads "${VM_IOTHREADS:-1}")
   disk_opts+=",driver.iothread=1"
 fi

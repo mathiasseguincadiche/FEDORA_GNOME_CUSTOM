@@ -67,7 +67,7 @@ peripheral_resolve() {
   if [[ "$kind" == camera ]]; then
     local capture_matches=()
     for endpoint in "${matches[@]}"; do
-      v4l2-ctl -d "/dev/$endpoint" --all 2>/dev/null | grep -q 'Video Capture' || continue
+      v4l2-ctl -d "/dev/$endpoint" --all 2>/dev/null | grep 'Video Capture' >/dev/null || continue
       capture_matches+=("$endpoint")
     done
     ((${#capture_matches[@]} == 1)) || return 1

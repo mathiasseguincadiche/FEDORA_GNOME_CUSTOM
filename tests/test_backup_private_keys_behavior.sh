@@ -19,8 +19,8 @@ export PATH="$tmp/bin:$PATH"
 source "$ROOT/lib/backup_runtime.sh"
 
 # The exclusion list itself covers both directories.
-printf '%s\n' "${BACKUP_PRIVATE_KEY_EXCLUDES[@]}" | grep -Fxq '*/.ssh'
-printf '%s\n' "${BACKUP_PRIVATE_KEY_EXCLUDES[@]}" | grep -Fxq '*/.gnupg'
+printf '%s\n' "${BACKUP_PRIVATE_KEY_EXCLUDES[@]}" | grep -Fx '*/.ssh' >/dev/null
+printf '%s\n' "${BACKUP_PRIVATE_KEY_EXCLUDES[@]}" | grep -Fx '*/.gnupg' >/dev/null
 
 for kind in preapply full daily; do
   rm -f "$FAKE_ARGS"

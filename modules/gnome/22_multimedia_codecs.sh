@@ -5,7 +5,7 @@ set -Eeuo pipefail
 # Contrat de module : precheck, plan, apply, postcheck (docs/ARCHITECTURE.md, section « Contrat d'exécution »).
 
 multimedia_arc_b580_present() {
-  lspci -Dn 2>/dev/null | grep -Eqi '030[02]:[[:space:]]+8086:e20b'
+  lspci -Dn 2>/dev/null | grep -Ei '030[02]:[[:space:]]+8086:e20b' >/dev/null
 }
 
 multimedia_vaapi_device() {

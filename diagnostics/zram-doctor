@@ -17,7 +17,7 @@ ok=0; warn=0; ko=0
 emit(){ $quiet || ui_check "$1" "$2" "$3"; case "$1" in OK)((ok+=1));; WARN)((warn+=1));; KO)((ko+=1));; esac; }
 
 if rpm -q zram-generator-defaults >/dev/null 2>&1; then emit OK Package 'zram-generator-defaults installed'; else emit KO Package 'zram-generator-defaults missing'; fi
-zram_swap="$(swapon --noheadings --raw --show=NAME,TYPE,SIZE,USED,PRIO 2>/dev/null | awk '$1 ~ /\/dev\/zram/ {print; exit}')"
+zram_swap="$(swapon --noheadings --raw --show=NAME,TYPE,SIZE,USED,PRIO 2>/dev/null | awk '$1 ~ /\/dev\/zram/ && !done {print; done=1}')"
 if [[ -n "$zram_swap" ]]; then
   emit OK 'Swap-on-zram' "$zram_swap"
 elif $certify; then

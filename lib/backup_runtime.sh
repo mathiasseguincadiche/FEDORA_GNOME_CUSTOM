@@ -190,7 +190,8 @@ BACKUP_DEVOPS_SECRET_EXCLUDES=(
 # mode 000 (for example etc/shadow), so Borg reports "Permission denied" and the
 # archive is refused. Steam's client, Proton, runtimes, shader caches and default
 # library are re-downloadable tens of GiB; only its per-account userdata (local
-# saves, settings) is kept. The Trash holds deleted files.
+# saves, settings) is kept. The Trash holds deleted files. The repository
+# capacity estimate (backup_runtime_source_bytes) applies the same expressions.
 BACKUP_REBUILDABLE_EXCLUDES=(
   're:(^|/)\.local/share/containers(/|$)'
   're:(^|/)\.local/share/Steam/(?!userdata(/|$))'
@@ -478,6 +479,77 @@ backup_runtime_require_staging_space() {
   (( required <= available && reserve <= available - required ))
 }
 
+# Bytes a backup of SOURCE... will read: disk usage counted like du(1) (blocks,
+# hard links once, nested sources once), without entering what Borg skips.
+# The walk applies Borg's own regular expressions from BACKUP_REBUILDABLE_EXCLUDES,
+# so the estimate neither counts the Steam library, Podman storage or Trash nor
+# fails on rootless Podman entries their owner cannot read. Any other unreadable
+# directory still fails, as Borg would refuse the archive.
+backup_runtime_source_bytes() {
+  local pattern
+  local -a regexes=()
+  for pattern in "${BACKUP_REBUILDABLE_EXCLUDES[@]}"; do
+    [[ "$pattern" == re:* ]] || return 1
+    regexes+=("${pattern#re:}")
+  done
+  python3 - "${#regexes[@]}" "${regexes[@]}" "$@" <<'PY_SOURCE_BYTES'
+import os
+import re
+import stat
+import sys
+
+count = int(sys.argv[1])
+excludes = [re.compile(expr) for expr in sys.argv[2:2 + count]]
+sources = sorted(os.path.abspath(path) for path in sys.argv[2 + count:])
+
+
+def skipped(path):
+    # Borg matches its patterns against the path without the leading slash.
+    return any(expr.search(path.lstrip("/")) for expr in excludes)
+
+
+def failed(error):
+    print(f"capacity estimate: cannot read {error.filename}: {error.strerror}", file=sys.stderr)
+    sys.exit(1)
+
+
+links, total, roots = set(), 0, []
+for source in sources:
+    if not any(source.startswith(root.rstrip("/") + "/") or source == root for root in roots):
+        roots.append(source)
+
+
+def account(path):
+    global total
+    info = os.lstat(path)
+    if not stat.S_ISDIR(info.st_mode) and info.st_nlink > 1:
+        key = (info.st_dev, info.st_ino)
+        if key in links:
+            return
+        links.add(key)
+    total += info.st_blocks * 512
+
+
+for root in roots:
+    if skipped(root):
+        continue
+    try:
+        account(root)
+    except OSError as error:
+        failed(error)
+    if not os.path.isdir(root) or os.path.islink(root):
+        continue
+    for parent, dirs, files in os.walk(root, onerror=failed):
+        dirs[:] = [name for name in dirs if not skipped(os.path.join(parent, name))]
+        for name in dirs + [name for name in files if not skipped(os.path.join(parent, name))]:
+            try:
+                account(os.path.join(parent, name))
+            except OSError as error:
+                failed(error)
+print(total)
+PY_SOURCE_BYTES
+}
+
 backup_runtime_require_source_capacity() {
   local repository="$1" bytes reserve
   if backup_runtime_is_remote_repository "$repository"; then
@@ -485,7 +557,7 @@ backup_runtime_require_source_capacity() {
     return 0
   fi
   shift
-  bytes="$(du -scB1 -- "$@" | awk 'END {print $1}')" || return 1
+  bytes="$(backup_runtime_source_bytes "$@")" || return 1
   [[ "${BACKUP_PREAPPLY_MIN_FREE_GIB:-20}" =~ ^[0-9]+$ ]] || return 1
   reserve=$(( ${BACKUP_PREAPPLY_MIN_FREE_GIB:-20} * 1024 * 1024 * 1024 ))
   backup_runtime_require_staging_space "$repository" "$bytes" "$reserve"

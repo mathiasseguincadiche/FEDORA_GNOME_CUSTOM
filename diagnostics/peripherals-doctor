@@ -21,7 +21,7 @@ case "${1:-list}" in
     timeout --signal=TERM --kill-after=3 20 v4l2-ctl -d "/dev/$node" \
       --set-fmt-video=width=1920,height=1080,pixelformat=MJPG \
       --set-parm=30 --stream-mmap --stream-count=60 --stream-to=/dev/null
-    v4l2-ctl -d "/dev/$node" --get-fmt-video | grep -Eq '1920/1080'
+    v4l2-ctl -d "/dev/$node" --get-fmt-video | grep -E '1920/1080' >/dev/null
     ui_check OK Camera '1080p capture completed; visual/WebRTC and resume tests remain required';;
   test-audio)
     runtime_is_baremetal || exit "$EXIT_SECURITY_BLOCK"

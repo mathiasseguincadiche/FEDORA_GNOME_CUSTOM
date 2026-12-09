@@ -30,7 +30,7 @@ for id in com.bitwarden.desktop com.slack.Slack com.github.tchx84.Flatseal; do
   flatpak run "$id" >/dev/null 2>&1 &
   started=false
   for _ in {1..30}; do
-    if flatpak ps --columns=application | grep -Fxq "$id"; then started=true; break; fi
+    if flatpak ps --columns=application | grep -Fx "$id" >/dev/null; then started=true; break; fi
     sleep 1
   done
   $started || { ui_error "$id failed to start"; exit "$EXIT_POSTCHECK_FAILED"; }

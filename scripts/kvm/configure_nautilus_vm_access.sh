@@ -33,11 +33,11 @@ guest_virsh() {
 
 domain_ip() {
   local dom="$1" ip="" mac=""
-  ip="$(guest_virsh domifaddr "$dom" --source agent 2>/dev/null | awk '/ipv4/ {sub(/\/.*/, "", $4); print $4; exit}' || true)"
+  ip="$(guest_virsh domifaddr "$dom" --source agent 2>/dev/null | awk '/ipv4/ && !done {sub(/\/.*/, "", $4); print $4; done=1}' || true)"
   if [[ -z "$ip" ]]; then
-    mac="$(guest_virsh domiflist "$dom" 2>/dev/null | awk -v net="$network" '$3 == net {print $5; exit}' || true)"
+    mac="$(guest_virsh domiflist "$dom" 2>/dev/null | awk -v net="$network" '$3 == net && !done {print $5; done=1}' || true)"
     if [[ -n "$mac" ]]; then
-      ip="$(guest_virsh net-dhcp-leases "$network" 2>/dev/null | awk -v mac="$mac" '$0 ~ mac && $0 ~ /ipv4/ {sub(/\/.*/, "", $5); print $5; exit}' || true)"
+      ip="$(guest_virsh net-dhcp-leases "$network" 2>/dev/null | awk -v mac="$mac" '$0 ~ mac && $0 ~ /ipv4/ && !done {sub(/\/.*/, "", $5); print $5; done=1}' || true)"
     fi
   fi
   printf '%s' "$ip"

@@ -26,7 +26,6 @@ ui_check() {
   ui_record "$1" "$2" "${3:-}"
 }
 ui_info() { printf '[INFO] %s\n' "$*"; ui_record INFO 'Information' "$*"; }
-ui_warn() { printf '[WARN] %s\n' "$*"; ui_record WARN 'Avertissement' "$*"; }
 ui_error() { printf '[KO]   %s\n' "$*" >&2; ui_record KO 'Échec' "$*"; }
 ui_summary() {
   printf '\nVERDICT: %s\nNEXT STEP: %s\nREPORT: %s\nLOGS: %s\n' "$1" "$2" "$3" "$4"

@@ -35,7 +35,7 @@ else
 fi
 
 if [[ "${XDG_CURRENT_DESKTOP:-}" == *GNOME* ]]; then
-  if gdbus call --session --dest org.freedesktop.DBus --object-path /org/freedesktop/DBus --method org.freedesktop.DBus.ListActivatableNames 2>/dev/null | grep -Fq org.gnome.Ptyxis; then
+  if gdbus call --session --dest org.freedesktop.DBus --object-path /org/freedesktop/DBus --method org.freedesktop.DBus.ListActivatableNames 2>/dev/null | grep -F org.gnome.Ptyxis >/dev/null; then
     emit OK 'Ptyxis D-Bus activation' 'org.gnome.Ptyxis advertised'
   else
     emit KO 'Ptyxis D-Bus activation' 'org.gnome.Ptyxis missing from activatable names'

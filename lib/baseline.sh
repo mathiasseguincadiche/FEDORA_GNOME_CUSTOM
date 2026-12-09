@@ -10,7 +10,7 @@ baseline_ensure_dirs() { mkdir -p "$(baseline_evidence_dir)"; }
 baseline_hw_value() {
   local path="$1" fallback="${2:-unknown}"
   if [[ -r "$path" ]]; then
-    tr -d '\000' < "$path" | head -n1
+    tr -d '\000' < "$path" | sed -n 1p
   else
     printf '%s\n' "$fallback"
   fi
@@ -141,7 +141,7 @@ baseline_automatic_health_check(){
   runtime_is_baremetal || return 1
   persistent_data_validate_mount || return 1
   fedora_require_selected || return 1
-  lscpu 2>/dev/null | grep -Fq "${EXPECTED_CPU:-AMD Ryzen 7 7700}" || return 1
+  lscpu 2>/dev/null | grep -F "${EXPECTED_CPU:-AMD Ryzen 7 7700}" >/dev/null || return 1
   hardware_platform_validate_dmi || { log_error BASELINE 'MSI MAG B850M MORTAR WIFI DMI/AMI BIOS validation failed'; return 1; }
   hardware_platform_validate_cpu_power || { log_error BASELINE 'Ryzen AMD P-State/boost validation failed'; return 1; }
   hardware_platform_wifi_lock_valid || { log_error BASELINE 'Wi-Fi identity lock missing/stale'; return 1; }
