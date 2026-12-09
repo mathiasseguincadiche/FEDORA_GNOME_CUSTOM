@@ -8,8 +8,6 @@ validation_outbox_dir() { printf '%s/outbox\n' "$(validation_root)"; }
 validation_import_dir() { printf '%s/imported\n' "$(validation_root)"; }
 validation_gate_proof_path() { [[ "$1" == 2 ]] || return 1; printf '%s/live-%s.json\n' "$(validation_outbox_dir)" "$(repo_commit)"; }
 validation_imported_proof_path() { [[ "$1" == 2 ]] || return 1; printf '%s/live.json\n' "$(validation_import_dir)"; }
-validation_gate_label() { case "$1" in 1) printf 'CI — SOFTWARE CHECKS\n';; 2) printf 'LIVE USB — PRE-INSTALL CHECKS\n';; 3) printf 'INSTALLED FEDORA — FINAL QUALIFICATION\n';; *) return 1;; esac; }
-validation_expected_environment() { case "$1" in 2) printf 'live-usb\n';; 3) printf 'baremetal\n';; *) return 1;; esac; }
 # Same OS identity (FEDORA_OS_RELEASE_FILE, ID=fedora) as the release selection.
 validation_require_selected_fedora() { fedora_require_selected || return "$EXIT_PRECHECK_FAILED"; }
 validation_runtime_is_live() { runtime_is_live; }
@@ -50,15 +48,6 @@ validation_write_live_proof() {
   evidence_atomic_write "$path" 0600 < "$temporary" || { rm -f "$temporary"; return "$EXIT_PRECHECK_FAILED"; }
   rm -f "$temporary"
   printf '%s\n' "$path"
-}
-validation_proof_gate() { python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("gate", ""))' "$1"; }
-validation_proof_field() {
-  python3 - "$1" "$2" <<'PY_FIELD'
-import json,sys
-value=json.load(open(sys.argv[1])).get(sys.argv[2])
-if value is None: raise SystemExit(1)
-print(str(value).lower() if isinstance(value,bool) else value)
-PY_FIELD
 }
 validation_verify_proof() {
   local file="$1" expected_gate="$2" hardware

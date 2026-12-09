@@ -2,12 +2,6 @@
 # Mutation wrapper: run_mutating logs and skips its command when DRY_RUN is true, so
 # modules share one code path for the dry-run and the APPLY.
 
-run_readonly() {
-  local scope="$1"; shift
-  log_info "$scope" "READ: $*"
-  "$@"
-}
-
 run_mutating() {
   local scope="$1"; shift
   if is_true "${DRY_RUN:-true}"; then

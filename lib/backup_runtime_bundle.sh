@@ -49,7 +49,3 @@ backup_runtime_bundle_init() {
   mkdir -p "$STATE_ROOT"
   export STATE_ROOT FEDORA_GNOME_CUSTOM_RUNTIME_SHA
 }
-
-backup_runtime_bundle_metadata() {
-  printf 'runtime_sha=%s\n' "${FEDORA_GNOME_CUSTOM_RUNTIME_SHA:-unknown}"
-}

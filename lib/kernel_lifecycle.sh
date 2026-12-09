@@ -56,13 +56,6 @@ kernel_channel_core_package() {
   esac
 }
 
-kernel_channel_release_marker() {
-  case "$(kernel_channel)" in
-    vanilla) printf 'vanilla\n' ;;
-    *) return 1 ;;
-  esac
-}
-
 kernel_channel_packages() {
   case "$(kernel_channel)" in
     vanilla) printf '%s\n' kernel kernel-core kernel-modules kernel-modules-core kernel-modules-extra ;;
