@@ -217,7 +217,10 @@ jobs:
       - if: ${{ !cancelled() }}
         run: bash tests/test_daily_backup_sources_behavior.sh
       - if: ${{ !cancelled() }}
-        run: bash tests/test_config_schema_contract.sh
+        run: |
+          bash tests/test_config_schema_contract.sh
+          bash tests/test_effective_config_identity.sh
+          python3 scripts/development/audit-shell-references.py
       - if: ${{ !cancelled() }}
         run: bash tests/test_ci_maturity_contract.sh
       - if: ${{ !cancelled() }}

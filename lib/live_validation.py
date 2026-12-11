@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Portable observations from a native Live USB; never an installed-system certificate."""
 import argparse
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import hashlib
 import json
 from pathlib import Path
@@ -87,7 +87,7 @@ def storage_observation(disks, model="CT1000T705SSD3", count=2):
 
 
 def hardware_identity(sysroot=Path("/sys"), cpuinfo=Path("/proc/cpuinfo"), disks=None,
-                      nvme_model="CT1000T705SSD3", nvme_count=2):
+                      nvme_model="CT1000T705SSD3", nvme_count=2, meminfo=Path("/proc/meminfo")):
     """Stable identities only: no root UUID, kernel, user name or GPU card index."""
     status, detail, nvme = storage_observation(read_disks() if disks is None else disks,
                                                nvme_model, nvme_count)
@@ -111,15 +111,25 @@ def hardware_identity(sysroot=Path("/sys"), cpuinfo=Path("/proc/cpuinfo"), disks
             cpu[key.strip()] = value.strip()
     if not cpu:
         raise ValueError("CPU identity is unavailable")
-    board = {key: read_text(sysroot / "class/dmi/id" / key) for key in ("board_vendor", "board_name")}
-    return {"cpu": cpu, "board": board, "gpu": sorted(gpu), "nvme": nvme}
+    board = {key: read_text(sysroot / "class/dmi/id" / key)
+             for key in ("board_vendor", "board_name", "bios_version", "bios_date")}
+    if not all(board.values()):
+        raise ValueError("Board/BIOS identity is unavailable")
+    # Round up to 4 GiB, as the baseline does, to tolerate kernel reservations.
+    match = re.search(r"^MemTotal:\s+(\d+)\s+kB$", meminfo.read_text(), re.MULTILINE)
+    if not match or int(match[1]) <= 0:
+        raise ValueError("Memory identity is unavailable")
+    unit = 4 * 1024 * 1024
+    memory_gib = ((int(match[1]) + unit - 1) // unit) * 4
+    return {"cpu": cpu, "board": board, "gpu": sorted(gpu), "nvme": nvme,
+            "memory_class_gib": memory_gib}
 
 
 def digest_identity(identity):
     return hashlib.sha256(json.dumps(identity, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
 
 
-def verify(data, catalog, commit, module_plan, hardware):
+def verify(data, catalog, commit, module_plan, hardware, max_age_days=None, now=None):
     keys = {"schema", "gate", "verdict", "environment", "project_commit", "module_plan_sha256",
             "source_tree_clean", "hardware_certification", "hardware_fingerprint_sha256",
             "live_kernel", "checks", "created_utc"}
@@ -137,7 +147,15 @@ def verify(data, catalog, commit, module_plan, hardware):
         raise ValueError("Invalid source or hardware identity")
     if not isinstance(data["live_kernel"], str) or not data["live_kernel"]:
         raise ValueError("Observed Live kernel is missing")
-    datetime.strptime(data["created_utc"], "%Y-%m-%dT%H:%M:%SZ")
+    created = datetime.strptime(data["created_utc"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+    now = now or datetime.now(timezone.utc)
+    if created > now:
+        raise ValueError("Live proof creation time is in the future")
+    if max_age_days is not None:
+        if not 1 <= max_age_days <= 365:
+            raise ValueError("Invalid Live proof maximum age")
+        if now - created > timedelta(days=max_age_days):
+            raise ValueError("Live proof is too old for initial installation/APPLY")
     if not isinstance(data["checks"], list):
         raise ValueError("Live checks must be an array")
     checked_results(data["checks"], catalog)
@@ -154,6 +172,7 @@ def main():
     parser.add_argument("--module-plan")
     parser.add_argument("--hardware")
     parser.add_argument("--kernel")
+    parser.add_argument("--max-age-days", type=int)
     args = parser.parse_args()
     try:
         if args.action == "storage":
@@ -174,7 +193,8 @@ def main():
             verify(data, catalog, args.commit, args.module_plan, args.hardware)
             print(json.dumps(data, indent=2, ensure_ascii=False))
         else:
-            verify(json.loads(args.file.read_text()), catalog, args.commit, args.module_plan, args.hardware)
+            verify(json.loads(args.file.read_text()), catalog, args.commit, args.module_plan, args.hardware,
+                   max_age_days=args.max_age_days)
     except (ValueError, KeyError, TypeError, OSError, subprocess.SubprocessError) as error:
         parser.exit(1, f"Live evidence: {error}\n")
 

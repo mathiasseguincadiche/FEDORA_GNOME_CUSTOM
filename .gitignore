@@ -12,3 +12,6 @@ config/local.conf
 .env.*
 .fedora-gnome-lab/
 __pycache__/
+
+# Generated installer contains a password hash; keep it outside the checkout.
+*.ks

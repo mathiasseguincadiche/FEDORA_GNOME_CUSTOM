@@ -8,10 +8,15 @@ logging_init() {
   REPORT_ROOT="$REPO_ROOT/reports"
   STATE_ROOT="$REPO_ROOT/state"
   LOG_DIR="$LOG_ROOT/$RUN_ID"
-  (umask 077; mkdir -p "$LOG_DIR")
+  local directory
+  for directory in "$LOG_ROOT" "$REPORT_ROOT" "$STATE_ROOT" "$STATE_ROOT/releases"; do
+    [[ ! -L "$directory" ]] || return 1
+    (umask 077; mkdir -p "$directory") || return 1
+    chmod 0700 "$directory" || return 1
+  done
+  (umask 077; mkdir -p "$LOG_DIR") || return 1
   [[ ! -L "$LOG_DIR" ]] || { printf 'Refus : dossier de journaux symbolique.\n' >&2; return 1; }
   chmod 0700 "$LOG_DIR"
-  mkdir -p "$REPORT_ROOT" "$STATE_ROOT" "$STATE_ROOT/releases"
   MAIN_LOG="$LOG_DIR/main.log"
   MODULE_LOG="$LOG_DIR/modules.log"
   [[ ! -L "$MAIN_LOG" && ! -L "$MODULE_LOG" ]] || { printf 'Refus : fichier journal symbolique.\n' >&2; return 1; }

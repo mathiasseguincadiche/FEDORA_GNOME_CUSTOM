@@ -173,6 +173,7 @@ Il n'existe pas de commande de changement de version majeure de Fedora : la mise
 
 ```bash
 ./control.sh kernel status
+./control.sh kernel probe-latest # vérifie la disponibilité du dernier stable sans installer
 ./control.sh kernel doctor
 ./control.sh kernel install-latest
 ./control.sh kernel prune

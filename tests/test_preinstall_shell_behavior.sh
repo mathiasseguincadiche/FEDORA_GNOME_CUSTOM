@@ -33,8 +33,8 @@ PYCONFIG
 # hash changes when that flag changes and stays fixed once configuration freezes.
 source "$ROOT/lib/evidence.sh"
 REPO_ROOT="$tmp/fixture"
-mkdir -p "$REPO_ROOT/manifests" "$REPO_ROOT/installer"
-cp "$ROOT/installer/fedora45-media.lock" "$REPO_ROOT/installer/"
+# Use the complete production identity inputs; missing roots must fail closed.
+cp -a "$ROOT/manifests" "$ROOT/installer" "$ROOT/profiles" "$ROOT/virtualization" "$REPO_ROOT/"
 before="$(effective_config_sha256)"
 sed -i 's/REAL_MACHINE_APPROVED="false"/REAL_MACHINE_APPROVED="true"/' "$REPO_ROOT/config/local.conf"
 after="$(effective_config_sha256)"

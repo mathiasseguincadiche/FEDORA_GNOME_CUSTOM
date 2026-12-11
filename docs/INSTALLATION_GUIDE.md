@@ -282,6 +282,8 @@ Les essais mémoire et CPU durent environ deux heures et demie, d'après les dur
 
 ## 6. Lancer le dry-run final
 
+Ne pas utiliser un lien symbolique pour `config/local.conf`. Ne pas modifier le dépôt ni la configuration pendant la confirmation ou l'APPLY : les contrôles d'identité sont répétés aux frontières des phases. Les inventaires RPM NEVRA avant et après APPLY et leurs SHA-256 sont conservés dans `reports/`, associés au rapport par le même identifiant d'exécution. Le manifeste Golden capture séparément l'inventaire lors de la qualification.
+
 Chaque nouveau dry-run révoque d'abord la preuve précédente du commit courant. Une exécution interrompue, un rapport impossible à publier, un changement d'identité ou un diagnostic `--collect-all` ne peut pas réautoriser l'APPLY. La preuve n'est publiée qu'après le rapport réussi et la comparaison de l'identité de départ et de fin. Un APPLY commencé consomme cette preuve : toute nouvelle tentative exige un nouveau dry-run, sans effacer le point de retour Borg d'origine.
 
 **But :** exécuter le plan **sans appliquer de modifications à la configuration cible**, et produire une preuve liée à l'état exact qui sera appliqué. Le dry-run **écrit des journaux et une preuve locale** ; ce n'est pas une commande sans aucune écriture.
@@ -485,3 +487,7 @@ Le générateur affiche le modèle, le numéro de série et la taille du disque,
 ## Étape suivante
 
 Le poste installé se qualifie en Gate 3 : [qualification](QUALIFICATION.md). Pour l'usage courant ensuite, partir du [centre de contrôle](CONTROL_CENTER.md).
+
+Les Kickstarts générés contiennent un hash de mot de passe : conserver ces fichiers hors du dépôt, sur un support privé. Le motif `*.ks` les exclut de Git par défaut.
+
+Avant l'installation ou le dry-run, sur Fedora 45 avec les outils réseau nécessaires, `./control.sh kernel probe-latest` permet de vérifier sans installation de paquets que le RPM du dernier noyau stable est disponible. Un échec est un point d'arrêt, pas une autorisation de contourner le contrôle. Le cache DNF temporaire peut être utilisé pour la consultation.

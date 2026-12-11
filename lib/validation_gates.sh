@@ -64,12 +64,18 @@ validation_write_live_proof() {
   printf '%s\n' "$path"
 }
 validation_verify_proof() {
-  local file="$1" expected_gate="$2" hardware
+  local file="$1" expected_gate="$2" hardware age
+  local -a age_args=()
+  if [[ "${3:-historical}" == fresh ]]; then
+    age="${LIVE_PROOF_MAX_AGE_DAYS:-7}"
+    [[ "$age" =~ ^[1-9][0-9]{0,2}$ ]] && (( age <= 365 )) || return 1
+    age_args=(--max-age-days "$age")
+  fi
   [[ "$expected_gate" == 2 && -s "$file" ]] || return 1
   validation_source_is_clean || return 1
   hardware="$(validation_hardware_fingerprint)" || return 1
   python3 "$REPO_ROOT/lib/live_validation.py" verify --file "$file" --catalog "$(live_check_catalog)" \
-    --commit "$(repo_commit)" --module-plan "$(module_plan_sha256)" --hardware "$hardware"
+    --commit "$(repo_commit)" --module-plan "$(module_plan_sha256)" --hardware "$hardware" "${age_args[@]}"
 }
 # Compare a canonical sidecar against the staged bytes. Treat its filename as text.
 validation_checked_digest() {
@@ -86,7 +92,7 @@ validation_require_imported_gate() {
   local file
   file="$(validation_imported_proof_path "$1")" || return 1
   validation_checked_digest "$file" "$file.sha256" "$(basename -- "$file")" >/dev/null || return 1
-  validation_verify_proof "$file" 2
+  validation_verify_proof "$file" 2 "${2:-historical}"
 }
 validation_import_proof() (
   local source="$1" destination checksum
@@ -103,7 +109,7 @@ validation_import_proof() (
     ui_error 'Live transfer checksum is missing or does not match the JSON; copy both original files again'
     return "$EXIT_SECURITY_BLOCK"
   }
-  validation_verify_proof "$staged" 2 || {
+  validation_verify_proof "$staged" 2 fresh || {
     ui_error 'Live proof is incomplete, stale or belongs to another source/hardware'
     return "$EXIT_SECURITY_BLOCK"
   }
@@ -142,7 +148,7 @@ validation_current_live_proof() {
   local file
   [[ "$(validation_live_decision)" == GO ]] || return 1
   file="$(validation_gate_proof_path 2)" || return 1
-  validation_verify_proof "$file" 2 || return 1
+  validation_verify_proof "$file" 2 fresh || return 1
   printf '%s\n' "$file"
 }
 

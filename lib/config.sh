@@ -19,13 +19,15 @@ config_load() {
   source "$REPO_ROOT/config/gnome-extensions.lock"
 
   for f in "$REPO_ROOT"/config/*.conf; do
-    [[ -r "$f" ]] || continue
     [[ "$f" == "$local_override" ]] && continue
+    [[ -f "$f" && ! -L "$f" && -r "$f" ]] || return 60
     # shellcheck disable=SC1090
     source "$f"
   done
 
-  if [[ -r "$local_override" ]]; then
+  [[ ! -L "$local_override" ]] || return 60
+  if [[ -e "$local_override" ]]; then
+    [[ -f "$local_override" && -r "$local_override" ]] || return 60
     # Local machine-specific values must always win over versioned defaults.
     # shellcheck disable=SC1090
     source "$local_override"

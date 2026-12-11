@@ -25,7 +25,7 @@ jobs:
       - name: Document strict boundaries
         if: always()
         run: |
-          echo 'Candidate QEMU preview only. No Fedora 45 media promotion, production APPLY or hardware Gate 3.' >> "$GITHUB_STEP_SUMMARY"
+          echo 'Curated QEMU qualification only. Does not promote media, perform production APPLY or certify physical Gate 3.' >> "$GITHUB_STEP_SUMMARY"
           echo 'The exact Fedora RPM candidates use explicit QEMU-only updates-testing. Production accepts stable repositories only; promotion refuses missing stable candidates. Shared lock, installer and runtime patch are verified.' >> "$GITHUB_STEP_SUMMARY"
       - name: Retain session and recovery evidence
         if: always()

@@ -16,32 +16,53 @@ evidence_atomic_write() {
 }
 
 evidence_file_sha256() {
-  local file="$1"
-  [[ -r "$file" ]] || return 1
-  sha256sum "$file" | awk '{print $1}'
+  local file="$1" digest
+  [[ -f "$file" && ! -L "$file" && -r "$file" ]] || return 1
+  digest="$(sha256sum -- "$file")" || return 1
+  digest="${digest%% *}"
+  [[ "$digest" =~ ^[0-9a-f]{64}$ ]] || return 1
+  printf '%s\n' "$digest"
 }
 
 effective_config_payload() {
-  local file rel
-  while IFS= read -r file; do
-    rel="${file#"$REPO_ROOT"/}"
-    printf '%s\t%s\n' "$rel" "$(evidence_file_sha256 "$file")"
-  done < <(
+  local file rel digest files links root
+  for root in config manifests virtualization/xml profiles installer; do
+    [[ -d "$REPO_ROOT/$root" && ! -L "$REPO_ROOT/$root" ]] || return 1
+  done
+  [[ ! -L "$REPO_ROOT/virtualization" ]] || return 1
+  links="$(find "$REPO_ROOT/config" "$REPO_ROOT/manifests" "$REPO_ROOT/virtualization/xml" "$REPO_ROOT/profiles" -type l -print)" || return 1
+  [[ -z "$links" ]] || return 1
+  [[ -f "$REPO_ROOT/installer/fedora45-media.lock" && ! -L "$REPO_ROOT/installer/fedora45-media.lock" ]] || return 1
+  files="$(
+    set -o pipefail
     {
       find "$REPO_ROOT/config" -type f \
-        \( -name '*.conf' -o -name '*.lock' -o -name '*.policy' -o -name '*.repo' -o -name 'schema.digest' -o -name 'schema-enums.tsv' \) -print
+        \( -name '*.conf' -o -name '*.lock' -o -name '*.policy' -o -name '*.repo' -o -name 'schema.digest' -o -name 'schema-enums.tsv' \) -print || exit 1
       find "$REPO_ROOT/manifests" -maxdepth 1 -type f \
-        \( -name '*.txt' -o -name '*.tsv' -o -name 'module-plan.conf' \) -print
-      find "$REPO_ROOT/virtualization/xml" -type f -name '*.xml' -print 2>/dev/null || true
+        \( -name '*.txt' -o -name '*.tsv' -o -name 'module-plan.conf' \) -print || exit 1
+      find "$REPO_ROOT/virtualization/xml" -type f -name '*.xml' -print || exit 1
       find "$REPO_ROOT/profiles" -type f \
-        \( -name '*.json' -o -name '*.lock' -o -name '*.txt' \) -print 2>/dev/null || true
-      [[ ! -r "$REPO_ROOT/installer/fedora45-media.lock" ]] || printf '%s\n' "$REPO_ROOT/installer/fedora45-media.lock"
-    } | sort -u
-  )
+        \( -name '*.json' -o -name '*.lock' -o -name '*.txt' \) -print || exit 1
+      printf '%s\n' "$REPO_ROOT/installer/fedora45-media.lock"
+    } | LC_ALL=C sort -u
+  )" || return 1
+  [[ -n "$files" ]] || return 1
+  while IFS= read -r file; do
+    rel="${file#"$REPO_ROOT"/}"
+    digest="$(evidence_file_sha256 "$file")" || return 1
+    [[ "$digest" =~ ^[0-9a-f]{64}$ ]] || return 1
+    printf '%s\t%s\n' "$rel" "$digest" || return 1
+  done <<< "$files"
 }
 
 effective_config_sha256() {
-  effective_config_payload | sha256sum | awk '{print $1}'
+  local payload digest
+  payload="$(effective_config_payload)" || return 1
+  [[ -n "$payload" ]] || return 1
+  digest="$(printf '%s\n' "$payload" | sha256sum)" || return 1
+  digest="${digest%% *}"
+  [[ "$digest" =~ ^[0-9a-f]{64}$ ]] || return 1
+  printf '%s\n' "$digest"
 }
 
 module_plan_sha256() {
@@ -63,7 +84,7 @@ evidence_marker_value() {
 }
 
 evidence_require_current_identity() {
-  local marker="$1" commit config_hash plan_hash hardware
+  local marker="$1" commit config_hash plan_hash hardware current_config current_plan
   [[ -s "$marker" ]] || return 1
   commit="$(evidence_marker_value "$marker" commit 2>/dev/null || true)"
   config_hash="$(evidence_marker_value "$marker" effective_config_sha256 2>/dev/null || true)"
@@ -71,8 +92,10 @@ evidence_require_current_identity() {
   hardware="$(evidence_marker_value "$marker" hardware_fingerprint 2>/dev/null || true)"
   # Outside a Git checkout repo_commit prints "unknown": that is no identity.
   [[ "$commit" =~ ^[0-9a-f]{40}$ && "$commit" == "$(repo_commit)" ]] || return 1
-  [[ "$config_hash" == "$(effective_config_sha256)" ]] || return 1
-  [[ -n "$plan_hash" && "$plan_hash" == "$(module_plan_sha256)" ]] || return 1
+  current_config="$(effective_config_sha256)" || return 1
+  current_plan="$(module_plan_sha256)" || return 1
+  [[ -n "$config_hash" && "$config_hash" == "$current_config" ]] || return 1
+  [[ -n "$plan_hash" && "$plan_hash" == "$current_plan" ]] || return 1
   if runtime_is_baremetal; then
     # An unreadable baseline prints nothing; an empty field never matches it.
     [[ -n "$hardware" && "$hardware" == "$(baseline_fingerprint)" ]] || return 1

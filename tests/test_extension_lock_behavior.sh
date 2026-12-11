@@ -33,7 +33,8 @@ with zipfile.ZipFile(os.environ['FGC_TEST_ZIP'], 'w') as z:
 PY
 # Changing the lock must invalidate prior configuration-bound evidence.
 REPO_ROOT="$tmp"
-mkdir -p "$tmp/manifests" "$tmp/virtualization/xml"
+# Include all required identity roots, preserving the isolated extension lock.
+cp -a "$ROOT/manifests" "$ROOT/virtualization" "$ROOT/installer" "$tmp/"
 source "$ROOT/lib/evidence.sh"
 old_hash="$(effective_config_sha256)"
 fixture_sha="$(sha256sum "$FGC_TEST_ZIP" | cut -d' ' -f1)"

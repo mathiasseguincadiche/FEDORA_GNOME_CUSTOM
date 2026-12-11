@@ -31,6 +31,9 @@ ui_error() { echo "$*" >&2; }
 module_catalog_load() { :; }
 module_catalog_validate() { [[ "${T_SCENARIO:-}" != invalid-catalog ]]; }
 apply_gate_require_clean_git() { return 0; }
+apply_gate_require_live_proof() { :; }
+apply_gate_require_backup() { :; }
+config_load() { :; }
 orchestrator_run_all() {
   [[ ! -e "$STATE_ROOT/dryrun-$(repo_commit).ok" ]] || return 91
   case "${T_SCENARIO:-}" in
@@ -46,7 +49,11 @@ orchestrator_report() {
   printf 'fixture report\n'
 }
 # Other APPLY gates are verified separately in their own real behavior tests.
-apply_gate_open() { apply_gate_require_dryrun; }
+apply_gate_open() {
+  apply_gate_require_dryrun || return 1
+  if [[ "${T_SCENARIO:-}" == confirm-drift ]]; then printf '9\n' > "$STATE_ROOT/config"; fi
+}
+orchestrator_capture_rpm_inventory() { :; }
 BOOT
 proof="$fixture/state/dryrun-$(printf '%040d' 1).ok"
 printf '2\n' > "$fixture/state/config"
@@ -64,6 +71,9 @@ printf '2\n' > "$fixture/state/config"
 valid
 run --dry-run --collect-all
 [[ ! -e "$proof" ]]
+valid
+if T_SCENARIO=confirm-drift run --apply; then echo "Identity drift authorized APPLY" >&2; exit 1; fi
+printf '2\n' > "$fixture/state/config"
 valid
 run --apply
 [[ ! -e "$proof" ]]
