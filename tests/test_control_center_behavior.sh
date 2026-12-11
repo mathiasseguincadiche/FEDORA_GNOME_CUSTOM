@@ -284,6 +284,26 @@ printf '#!/usr/bin/env bash\nprintf "%%s\\n" "%s $*" >> "$CC_CALLS"\n' scripts/v
   [[ "$(cc_cert_state)" == PENDING ]] || fail 'missing certificate not PENDING'
   write_cert
   [[ "$(cc_cert_state)" == VALID ]] || fail 'current certificate not VALID'
+  runtime_environment() { echo baremetal; }
+  validation_gate_state() { echo PASS; }
+  summary="$(validation_pipeline_status)"
+  grep -Fxq 'gate3_certificate=VALID' <<< "$summary" || fail 'summary did not show the recorded certificate'
+  grep -Fxq 'gate3_runtime=NOT_CHECKED' <<< "$summary" || fail 'summary claimed current runtime verification'
+  (
+    REPO_ROOT="$tmp/runtime-probes"
+    mkdir -p "$REPO_ROOT/diagnostics"
+    GAMING_ENABLE=true
+    ENABLE_KVM=false
+    for name in driver application-runtime physical-runtime performance gaming; do
+      printf '#!/usr/bin/env bash\nexit 0\n' > "$REPO_ROOT/diagnostics/$name-doctor"
+      chmod +x "$REPO_ROOT/diagnostics/$name-doctor"
+    done
+    printf '#!/usr/bin/env bash\n[[ "$*" == "--certify-status --quiet" && "${T_BORG_OFFLINE:-false}" == false ]]\n' > "$REPO_ROOT/diagnostics/backup-doctor"
+    chmod +x "$REPO_ROOT/diagnostics/backup-doctor"
+    validation_final_runtime_valid || fail 'healthy runtime status refused'
+    if T_BORG_OFFLINE=true validation_final_runtime_valid; then fail 'runtime status accepted unavailable Borg'; fi
+  )
+  [[ "$(cc_cert_state)" == VALID ]] || fail 'recorded certificate changed after a current runtime failure'
   [[ "$(T_FINGERPRINT=fp2 cc_cert_state)" == STALE ]] || fail 'certificate for another runtime not STALE'
   [[ "$(T_CONFIG=cfg2 cc_cert_state)" == STALE ]] || fail 'certificate for another config not STALE'
   # Checked by the shared validator, not by the old 4-field dashboard check.

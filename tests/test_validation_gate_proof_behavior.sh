@@ -119,7 +119,7 @@ PY_VALIDATE
   if validation_final_certificate_valid; then fail 'Live observations became Golden PASS'; fi
   pipeline="$(validation_pipeline_status)"
   grep -Fxq 'live_usb=PASS' <<< "$pipeline" || fail 'Live proof state was lost'
-  grep -Fxq 'gate3_final=PENDING' <<< "$pipeline" || fail 'Live status claims installed certification'
+  grep -Fxq 'gate3_certificate=PENDING' <<< "$pipeline" || fail 'Live status claims installed certification'
 
   exported="$(validation_export_proof 2 "$fixture_root/external-support")" || fail 'Live export failed'
   cmp -s "$proof" "$exported" || fail 'export changed the proof bytes'

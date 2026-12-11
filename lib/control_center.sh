@@ -161,20 +161,8 @@ cc_backup_detail() {
   printf '%s' "${utc:-preuve présente}"
 }
 
-# The dashboard shows VALID only when the shared certificate check used by
-# the doctors passes: identities, every contract and the imported Live proof.
-cc_cert_state() {
-  local marker="$STATE_ROOT/final/certified.ok"
-  if [[ ! -s "$marker" ]]; then
-    printf 'PENDING'
-    return 0
-  fi
-  if validation_final_certificate_valid 2>/dev/null; then
-    printf 'VALID'
-  else
-    printf 'STALE'
-  fi
-}
+# The dashboard checks recorded evidence quickly. Current probes run in cert status.
+cc_cert_state() { validation_final_certificate_state 2>/dev/null; }
 
 cc_gpu_detail() {
   local dev

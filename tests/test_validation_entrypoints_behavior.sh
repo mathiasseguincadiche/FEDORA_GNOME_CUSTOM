@@ -118,7 +118,7 @@ proof="$state/outbox/live-$commit.json"
 grep -Fq 'Save this JSON outside the Live HOME' "$tmp/out" || fail 'Live run does not tell the operator to save the proof'
 [[ "$(paste -sd'|' "$T_LOG")" == live-preflight ]] || fail "Live run reached another action: $(paste -sd'|' "$T_LOG")"
 control validate live status && grep -Fxq 'live_usb=PASS' "$tmp/out" || fail 'Live status does not see the record'
-control validate status && grep -Fxq 'gate3_final=PENDING' "$tmp/out" || fail 'Live record claims installed certification'
+control validate status && grep -Fxq 'gate3_certificate=PENDING' "$tmp/out" || fail 'Live record claims installed certification'
 control validate export live "$tmp/usb" || fail 'Live proof export failed'
 bundles=("$tmp/usb/live-$commit-"*)
 [[ "${#bundles[@]}" == 1 && -d "${bundles[0]}" ]] || fail 'Live export lacks a unique bundle'
