@@ -1,7 +1,7 @@
 # Centre de contrôle
 
 > Mise à jour : 2026-12-08 · Responsable : @mathiasseguincadiche
-> Dernière vérification : 2026-12-08 — menu interactif, tableau de bord et routes de validation ; commande `upgrade` retirée avec Fedora 44 — matériel : non vérifié
+> Dernière vérification : 2026-12-08 — menu interactif, tableau de bord et routes de validation ; périmètre des mises à jour — matériel : non vérifié
 
 `./control.sh` est le point d'entrée unique de l'opérateur. C'est une façade mince : l'installation, les sauvegardes Borg, les mises à jour DNF5, le cycle de vie du noyau, KVM et les diagnostics restent implémentés dans leurs moteurs dédiés. Cette page fait foi pour la liste des commandes `./control.sh`.
 
@@ -169,7 +169,7 @@ La politique **Kernel Vanilla stable** suit Linux amont officiel : version de ke
 - un noyau Fedora signé conservé comme entrée GRUB de secours, jamais par défaut ([ADR 0020](adr/0020-fedora-kernel-boot-fallback.md)) ;
 - récupération Fedora complète explicite (`rollback-fedora`).
 
-Il n'existe pas de commande de changement de version majeure de Fedora : la mise à niveau 44 → 45 a été retirée avec Fedora 44 ([ADR 0023](adr/0023-remove-fedora44.md)).
+Le centre de contrôle assure les mises à jour de Fedora 45 dans la version majeure installée. Une future mise à niveau majeure nécessitera une procédure dédiée et son propre profil qualifié.
 
 ```bash
 ./control.sh kernel status

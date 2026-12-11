@@ -1,4 +1,4 @@
-name: Fedora 45 GNOME 51 preview readiness
+name: Fedora 45 GNOME 51 readiness
 on:
   schedule:
     - cron: '17 6 * * 1'
@@ -32,14 +32,14 @@ jobs:
           printf '[main]\nminrate=100k\ntimeout=30\n' > /etc/dnf/libdnf5.conf.d/90-ci-mirror-failover.conf
           config="$(dnf5 --dump-main-config 2>/dev/null || true)"
           grep -Fxq 'minrate = 102400' <<<"$config" || { echo '::error::DNF did not load the mirror failover setting'; exit 1; }
-      - name: Install preview dependencies
+      - name: Install readiness dependencies
         run: dnf5 -y install git python3 borgbackup jq dnf5-plugins curl gnome-shell gnome-shell-extension-dash-to-dock gnome-shell-extension-appindicator
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
       - name: Trust the checkout inside the container
         run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
-      - name: Check the actual preview release
+      - name: Check the actual Fedora 45 and GNOME 51 release
         shell: bash
         run: |
           set -Eeuo pipefail
@@ -60,19 +60,19 @@ jobs:
           install -m 0644 config/repos/vscode.repo /etc/yum.repos.d/vscode.repo
           install -m 0644 config/repos/brave-browser.repo /etc/yum.repos.d/brave-browser.repo
           dnf5 -y makecache --refresh || true
-      - name: Collect preview blockers and candidate extension locks
+      - name: Collect readiness blockers and candidate extension locks
         shell: bash
         run: |
           set -Eeuo pipefail
           bash scripts/development/release-readiness.sh --report-only --latest --ding-review --output readiness | tee readiness.log
           {
-            echo '## Fedora 45 / GNOME 51 preview'
+            echo '## Fedora 45 / GNOME 51 readiness'
             echo 'This job collects blockers. Its green result is not production qualification.'
             echo '```text'
             cat readiness.log
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
-      - name: Preserve actual preview evidence
+      - name: Preserve readiness evidence
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

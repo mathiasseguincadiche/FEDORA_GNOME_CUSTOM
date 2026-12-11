@@ -107,7 +107,7 @@ evidence image_sha256 "$FEDORA_CLOUD_SHA256"
 # shellcheck source=config/gnome-extensions.lock
 if [[ "$LAB_RELEASE:$LAB_EXTENSION_MODE" == 45:curated ]]; then
   # Candidate validation is solely for the six-extension QEMU guest. The
-  # native GNOME 51 preview must remain independent from curated ZIPs.
+  # native GNOME 51 lab must remain independent from curated ZIPs.
   python3 "$ROOT/.github/scripts/fedora45-ci-validate-candidate.py" "$ROOT"
   source "$ROOT/profiles/fedora45/gnome-extensions.lock"
 fi

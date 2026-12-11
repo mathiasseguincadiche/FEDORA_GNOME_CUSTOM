@@ -32,7 +32,7 @@ def finalize(report):
         raise ValueError("guest target evidence missing")
     expected_extensions = "six-active" if report["extension_mode"] == "curated" else "DEFERRED"
     if e.get("curated_extensions") != expected_extensions:
-        raise ValueError("native preview cannot certify curated extensions")
+        raise ValueError("native lab cannot certify curated extensions")
     ids = [e[k] for k in ("boot_id", "reboot_id", "restored_boot_id", "rebuilt_boot_id")]
     if any(not re.fullmatch(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}", x) for x in ids) or len(set(ids)) != 4:
         raise ValueError("four distinct kernel boot identities required")

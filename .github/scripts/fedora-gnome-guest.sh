@@ -25,7 +25,7 @@ source "$REPO/.github/scripts/fedora-lab-close-clients.sh"
 # shellcheck source=config/gnome-extensions.lock
 if [[ "$LAB_RELEASE:$LAB_EXTENSION_MODE" == 45:curated ]]; then
   # Reviewed GNOME 51 candidate is read only for the isolated curated lab.
-  # The native preview intentionally has no candidate dependency.
+  # The native lab intentionally has no candidate dependency.
   source "$REPO/profiles/fedora45/gnome-extensions.lock"
 fi
 # shellcheck source=config/gnome.conf
@@ -114,7 +114,7 @@ check_extension_settings() {
 
 check_extensions() {
   check_extension_settings
-  [[ "$LAB_EXTENSION_MODE" == curated ]] || { echo 'DEFERRED: six curated extensions; Fedora 45 native GNOME preview only'; return 0; }
+  [[ "$LAB_EXTENSION_MODE" == curated ]] || { echo 'DEFERRED: six curated extensions; Fedora 45 native GNOME lab only'; return 0; }
   local uuid output info_rc attempt
   for uuid in "$DASH_TO_DOCK_UUID" "$APPINDICATOR_UUID" "$DING_UUID" "$SHOW_DESKTOP_PLUS_UUID" "$RESOURCE_MONITOR_UUID" "$TILING_ASSISTANT_UUID"; do
     # GNOME Shell starts asynchronously and its D-Bus name can briefly be

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Selected release contract: Fedora 45 is the only supported release and
-# requires its reviewed, promoted profile (Fedora 44 removed, ADR 0023).
+# requires its reviewed, promoted profile.
 fedora_install_target_release() { printf '45\n'; }
 
 fedora_require_install_target() {

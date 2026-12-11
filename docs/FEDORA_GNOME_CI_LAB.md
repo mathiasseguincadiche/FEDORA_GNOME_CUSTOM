@@ -1,7 +1,7 @@
 # Laboratoire Fedora/GNOME de la CI
 
 > Mise à jour : 2026-12-08 · Responsable : @mathiasseguincadiche
-> Dernière vérification : 2026-12-08 — schéma responsive relu et contrats CI antérieurs conservés ; laboratoire Fedora 44 retiré des scripts QEMU ; essais physiques non rejoués — matériel : non vérifié
+> Dernière vérification : 2026-12-08 — schéma responsive relu et contrats CI antérieurs conservés ; périmètre des laboratoires QEMU Fedora 45 ; essais physiques non rejoués — matériel : non vérifié
 
 Le laboratoire démarre une vraie session GNOME 51 dans une VM QEMU, sur un runner GitHub jetable. Il redémarre, sauvegarde, restaure puis reconstruit cette VM. Rien ne s'exécute sur le PC de l'opérateur, et aucun runner n'est à installer chez lui.
 
@@ -27,7 +27,7 @@ Sur le runner, une VM Fedora 45 démarre depuis l'image Cloud finale vérifiée.
 
 ## Image et machine virtuelle
 
-Les deux laboratoires partent de l'image finale `Fedora-Cloud-Base-Generic-45-1.4.x86_64.qcow2`, définie dans `.github/fedora45-preview-media.json`. `.github/scripts/fedora45-preview-media.py` vérifie la signature de son `CHECKSUM` par la clé Fedora 45 et son SHA-256, épinglé indépendamment. Jusqu'au 4 novembre 2026, les laboratoires partaient de l'image Beta 1.3, dont la mise à jour coûtait plusieurs minutes à chaque démarrage. Cette image de laboratoire ne remplace jamais le média Workstation de production.
+Les deux laboratoires partent de l'image finale `Fedora-Cloud-Base-Generic-45-1.4.x86_64.qcow2`, définie dans `.github/fedora45-preview-media.json`. `.github/scripts/fedora45-preview-media.py` vérifie la signature de son `CHECKSUM` par la clé Fedora 45 et son SHA-256, épinglé indépendamment. Cette image de laboratoire ne remplace jamais le média Workstation de production.
 
 La VM utilise l'UEFI OVMF, un TPM logiciel (swtpm) et un GPU virtio. Elle tourne avec KVM quand le runner l'expose, sinon en émulation TCG ; l'accélération utilisée est enregistrée. GitHub indique que la virtualisation imbriquée fonctionne sans être officiellement prise en charge ([runners hébergés](https://docs.github.com/en/actions/concepts/runners/github-hosted-runners)).
 

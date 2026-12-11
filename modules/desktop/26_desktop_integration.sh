@@ -37,8 +37,8 @@ EOF
 desktop_integration_apply() {
   install_manifest_packages DESKTOP "$REPO_ROOT/manifests/packages-desktop-integration.txt" \
     "--exclude=$(secret_service_legacy_exclude)" || return "$EXIT_APPLY_FAILED"
-  # Fedora enables this user unit by preset; enabling it again repairs an
-  # upgraded profile where it stayed disabled.
+  # Fedora enables this user unit by preset; explicitly ensure it is active
+  # even if the current user configuration disabled it.
   run_mutating DESKTOP systemctl --user enable --now oo7-daemon.service || return "$EXIT_APPLY_FAILED"
 
   if is_true "${REMOVE_IBUS_TYPING_BOOSTER:-false}" && rpm -q ibus-typing-booster >/dev/null 2>&1; then
