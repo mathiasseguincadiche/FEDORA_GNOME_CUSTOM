@@ -46,7 +46,11 @@ orchestrator_report() {
   printf 'fixture report\n'
 }
 # Other APPLY gates are verified separately in their own real behavior tests.
-apply_gate_open() { apply_gate_require_dryrun; }
+apply_gate_open() {
+  apply_gate_require_dryrun || return 1
+  if [[ "${T_SCENARIO:-}" == confirm-drift ]]; then printf '9\n' > "$STATE_ROOT/config"; fi
+}
+orchestrator_capture_rpm_inventory() { :; }
 BOOT
 proof="$fixture/state/dryrun-$(printf '%040d' 1).ok"
 printf '2\n' > "$fixture/state/config"
@@ -64,6 +68,9 @@ printf '2\n' > "$fixture/state/config"
 valid
 run --dry-run --collect-all
 [[ ! -e "$proof" ]]
+valid
+if T_SCENARIO=confirm-drift run --apply; then echo "Identity drift authorized APPLY" >&2; exit 1; fi
+printf '2\n' > "$fixture/state/config"
 valid
 run --apply
 [[ ! -e "$proof" ]]

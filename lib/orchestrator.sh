@@ -133,3 +133,17 @@ PY
   rm -f "$results_tmp"
   printf '%s\n' "$report"
 }
+
+# Exact before/after package inventories, linked to the orchestrator report by RUN_ID.
+orchestrator_capture_rpm_inventory() (
+  set -o pipefail
+  umask 077
+  local stage="$1" payload path digest
+  [[ "$stage" == before || "$stage" == after ]] || return 1
+  payload="$(rpm -qa --qf '%{NAME}\t%{EPOCHNUM}\t%{VERSION}\t%{RELEASE}\t%{ARCH}\n' | LC_ALL=C sort -u)" || return 1
+  [[ -n "$payload" ]] || return 1
+  path="$REPORT_ROOT/run-$RUN_ID-rpm-$stage.tsv"
+  printf '%s\n' "$payload" | evidence_atomic_write "$path" 0600 || return 1
+  digest="$(evidence_file_sha256 "$path")" || return 1
+  printf '%s  %s\n' "$digest" "$(basename "$path")" | evidence_atomic_write "$path.sha256" 0600
+)

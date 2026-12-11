@@ -53,7 +53,58 @@ fi
 DRY_RUN=false; export DRY_RUN
 ui_banner 'FEDORA WORKSTATION CONTROL' 'PROTECTED REAL APPLY'
 apply_incident_require_clear || exit "$EXIT_SECURITY_BLOCK"
+apply_identity="$(apply_gate_dryrun_identity)" || exit "$EXIT_SECURITY_BLOCK"
 apply_gate_open
+# Confirmation may have waited while files were edited. Never start under a
+# different identity, even if the earlier gate succeeded.
+current_identity="$(apply_gate_dryrun_identity)" || exit "$EXIT_SECURITY_BLOCK"
+[[ "$apply_identity" == "$current_identity" ]] && apply_gate_require_clean_git && apply_gate_require_dryrun || { ui_error "Identity changed during APPLY authorization"; exit "$EXIT_SECURITY_BLOCK"; }
+FGC_APPLY_CONFIG_SHA256="$(effective_config_sha256)" || exit "$EXIT_SECURITY_BLOCK"
+FGC_APPLY_COMMIT="$(repo_commit)" || exit "$EXIT_SECURITY_BLOCK"
+# Bind the exported guards to the identity that was actually approved.
+[[ "$apply_identity" == * || { ui_error "Cannot persist APPLY incident and original Borg point; no modules started"; exit "$EXIT_SECURITY_BLOCK"; }
+apply_gate_invalidate_dryrun || { ui_error "Cannot consume dry-run proof; no modules started"; exit "$EXIT_SECURITY_BLOCK"; }
+if orchestrator_run_all; then
+  report="$(orchestrator_report)"
+  orchestrator_capture_rpm_inventory after || { ui_error "Cannot record post-APPLY RPM inventory; inspect incident"; exit "$EXIT_SECURITY_BLOCK"; }
+  apply_incident_close completed || { ui_error 'Cannot finalize persistent APPLY record; inspect incident before retry'; exit "$EXIT_SECURITY_BLOCK"; }
+  ui_summary 'REAL APPLY COMPLETED' 'RUN ./diagnostic.sh AND REBOOT WHEN REQUESTED' "$report" "$LOG_DIR"
+  exit 0
+else
+  rc=$?
+  report="$(orchestrator_report)"
+  ui_summary "REAL APPLY FAILED rc=$rc" 'SYSTEM MAY BE PARTIALLY CONVERGED — INSPECT REPORT/LOGS BEFORE RETRY OR REBOOT' "$report" "$LOG_DIR"
+  exit "$rc"
+fi
+\n'"effective_config_sha256=$FGC_APPLY_CONFIG_SHA256" || { ui_error "Cannot persist APPLY incident and original Borg point; no modules started"; exit "$EXIT_SECURITY_BLOCK"; }
+apply_gate_invalidate_dryrun || { ui_error "Cannot consume dry-run proof; no modules started"; exit "$EXIT_SECURITY_BLOCK"; }
+if orchestrator_run_all; then
+  report="$(orchestrator_report)"
+  apply_incident_close completed || { ui_error 'Cannot finalize persistent APPLY record; inspect incident before retry'; exit "$EXIT_SECURITY_BLOCK"; }
+  ui_summary 'REAL APPLY COMPLETED' 'RUN ./diagnostic.sh AND REBOOT WHEN REQUESTED' "$report" "$LOG_DIR"
+  exit 0
+else
+  rc=$?
+  report="$(orchestrator_report)"
+  ui_summary "REAL APPLY FAILED rc=$rc" 'SYSTEM MAY BE PARTIALLY CONVERGED — INSPECT REPORT/LOGS BEFORE RETRY OR REBOOT' "$report" "$LOG_DIR"
+  exit "$rc"
+fi
+\n'* && "$apply_identity" == "commit=$FGC_APPLY_COMMIT" || { ui_error "Cannot persist APPLY incident and original Borg point; no modules started"; exit "$EXIT_SECURITY_BLOCK"; }
+apply_gate_invalidate_dryrun || { ui_error "Cannot consume dry-run proof; no modules started"; exit "$EXIT_SECURITY_BLOCK"; }
+if orchestrator_run_all; then
+  report="$(orchestrator_report)"
+  apply_incident_close completed || { ui_error 'Cannot finalize persistent APPLY record; inspect incident before retry'; exit "$EXIT_SECURITY_BLOCK"; }
+  ui_summary 'REAL APPLY COMPLETED' 'RUN ./diagnostic.sh AND REBOOT WHEN REQUESTED' "$report" "$LOG_DIR"
+  exit 0
+else
+  rc=$?
+  report="$(orchestrator_report)"
+  ui_summary "REAL APPLY FAILED rc=$rc" 'SYSTEM MAY BE PARTIALLY CONVERGED — INSPECT REPORT/LOGS BEFORE RETRY OR REBOOT' "$report" "$LOG_DIR"
+  exit "$rc"
+fi
+\n'* ]] || exit "$EXIT_SECURITY_BLOCK"
+export FGC_APPLY_CONFIG_SHA256 FGC_APPLY_COMMIT
+orchestrator_capture_rpm_inventory before || { ui_error "Cannot record pre-APPLY RPM inventory"; exit "$EXIT_SECURITY_BLOCK"; }
 apply_incident_begin || { ui_error "Cannot persist APPLY incident and original Borg point; no modules started"; exit "$EXIT_SECURITY_BLOCK"; }
 apply_gate_invalidate_dryrun || { ui_error "Cannot consume dry-run proof; no modules started"; exit "$EXIT_SECURITY_BLOCK"; }
 if orchestrator_run_all; then
