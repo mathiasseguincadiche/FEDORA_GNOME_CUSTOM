@@ -81,16 +81,18 @@ echo 'fedora-gnome-custom normal block VM to protected host networks'
         secrets.mkdir(parents=True)
         (secrets / "token").write_text("synthetic token only\n")
         arguments_file = self.tmp / "engine-arguments"
+        capacity_file = self.tmp / "capacity-arguments"
         fragment = self.tmp / "preapply-fragment.sh"
         fragment.write_text('''set -Eeuo pipefail
-backup_runtime_require_source_capacity(){ :; }
+source "$REPO_ROOT/lib/backup_runtime.sh"
+backup_runtime_require_source_capacity(){ shift; printf '%s\\n' "$@" > "$CAPACITY_ARGUMENTS_FIXTURE"; }
 git(){ :; }
 backup_engine_create(){ printf '%s\\n' "$@" > "$ARGUMENTS_FIXTURE"; printf 'fgc-preapply-fixture %064d\\n' 1; }
 fail(){ echo "$*" >&2; exit 20; }
 ''' + "\n".join(source[start:end + 1]) + "\n")
         self.env.update(HOME=str(home), REPO_ROOT=str(ROOT),
                         staging=str(self.tmp / "staging"), repo="ssh://synthetic/./repo",
-                        ARGUMENTS_FIXTURE=str(arguments_file))
+                        ARGUMENTS_FIXTURE=str(arguments_file), CAPACITY_ARGUMENTS_FIXTURE=str(capacity_file))
         result = self.run_command("bash", str(fragment))
         self.assertEqual(result.returncode, 0, result.stderr)
         arguments = arguments_file.read_text().splitlines()
@@ -98,6 +100,7 @@ fail(){ echo "$*" >&2; exit 20; }
                       if value == "--exclude"]
         self.assertIn(str(home / ".config"), arguments)
         self.assertIn(str(secrets), exclusions)
+        self.assertEqual(arguments[1:], capacity_file.read_text().splitlines())
 
 
 if __name__ == "__main__":
