@@ -13,6 +13,12 @@ engine_bootstrap
 # provide status, explicit maintenance and rollback surfaces.
 if [[ "${1:-}" == kernel ]]; then
   case "${2:-}" in
+    probe-latest)
+      [[ $# == 2 ]] || exit "$EXIT_USAGE"
+      source "$REPO_ROOT/lib/kernel_lifecycle.sh"
+      kernel_lifecycle_probe_latest_stable
+      exit $?
+      ;;
     install-latest|prune|rollback|fallback|refresh-fallback)
       exec bash "$REPO_ROOT/scripts/kernel/kernel-lifecycle.sh" "$2"
       ;;

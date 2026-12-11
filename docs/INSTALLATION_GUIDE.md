@@ -489,3 +489,5 @@ Le générateur affiche le modèle, le numéro de série et la taille du disque,
 Le poste installé se qualifie en Gate 3 : [qualification](QUALIFICATION.md). Pour l'usage courant ensuite, partir du [centre de contrôle](CONTROL_CENTER.md).
 
 Les Kickstarts générés contiennent un hash de mot de passe : conserver ces fichiers hors du dépôt, sur un support privé. Le motif `*.ks` les exclut de Git par défaut.
+
+Avant l’installation ou le dry-run, sur Fedora 45 avec les outils réseau nécessaires, `./control.sh kernel probe-latest` permet de vérifier sans installation de paquets que le RPM du dernier noyau stable est disponible. Un échec est un point d’arrêt, pas une autorisation de contourner le contrôle. Le cache DNF temporaire peut être utilisé pour la consultation.
