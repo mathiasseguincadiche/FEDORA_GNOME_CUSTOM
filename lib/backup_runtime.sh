@@ -191,12 +191,26 @@ BACKUP_DEVOPS_SECRET_EXCLUDES=(
 # archive is refused. Steam's client, Proton, runtimes, shader caches and default
 # library are re-downloadable tens of GiB; only its per-account userdata (local
 # saves, settings) is kept. The Trash holds deleted files. The repository
-# capacity estimate (backup_runtime_source_bytes) applies the same expressions.
+# capacity estimate uses the same exclusions as archive creation.
 BACKUP_REBUILDABLE_EXCLUDES=(
   're:(^|/)\.local/share/containers(/|$)'
   're:(^|/)\.local/share/Steam/(?!userdata(/|$))'
   're:(^|/)\.local/share/Trash(/|$)'
 )
+BACKUP_STANDARD_EXCLUDES=(
+  "${BACKUP_PRIVATE_KEY_EXCLUDES[@]}"
+  "${BACKUP_DEVOPS_SECRET_EXCLUDES[@]}"
+  "${BACKUP_REBUILDABLE_EXCLUDES[@]}"
+)
+
+# Additional exclusions shared by the full and pre-APPLY system archives.
+backup_system_archive_exclude_args() {
+  printf '%s\0' \
+    --exclude "$HOME/.config/fedora-gnome-custom/secrets" \
+    --exclude '*.qcow2' --exclude '*.vmdk' --exclude '*.vdi' \
+    --exclude '*.vhd' --exclude '*.vhdx' --exclude '*.raw' \
+    --exclude '*/libvirt/*' --exclude '*/libvirt/**'
+}
 
 # Borg only sees fedora-system-config.tar.gz after it has been created: its
 # --exclude rules cannot remove sensitive files *inside* that tarball. Apply
@@ -245,7 +259,7 @@ backup_engine_create() {
   shift
   backup_engine_kind_valid "$kind" || return 2
   local -a opts=()
-  for pattern in "${BACKUP_PRIVATE_KEY_EXCLUDES[@]}" "${BACKUP_DEVOPS_SECRET_EXCLUDES[@]}" "${BACKUP_REBUILDABLE_EXCLUDES[@]}"; do opts+=(--exclude "$pattern"); done
+  for pattern in "${BACKUP_STANDARD_EXCLUDES[@]}"; do opts+=(--exclude "$pattern"); done
   while (($#)) && [[ "$1" != -- ]]; do
     [[ ( "$1" == --exclude || "$1" == --comment ) && -n "${2:-}" ]] || return 2
     if [[ "$1" == --comment ]]; then
@@ -480,32 +494,64 @@ backup_runtime_require_staging_space() {
 }
 
 # Bytes a backup of SOURCE... will read: disk usage counted like du(1) (blocks,
-# hard links once, nested sources once), without entering what Borg skips.
-# The walk applies Borg's own regular expressions from BACKUP_REBUILDABLE_EXCLUDES,
-# so the estimate neither counts the Steam library, Podman storage or Trash nor
-# fails on rootless Podman entries their owner cannot read. Any other unreadable
-# directory still fails, as Borg would refuse the archive.
+# hard links once, nested sources once). Apply the archive's file exclusions
+# and cache tags before visiting a directory. Included unreadable directories
+# still fail the capacity check.
 backup_runtime_source_bytes() {
-  local pattern
-  local -a regexes=()
-  for pattern in "${BACKUP_REBUILDABLE_EXCLUDES[@]}"; do
-    [[ "$pattern" == re:* ]] || return 1
-    regexes+=("${pattern#re:}")
+  local -a excludes=("${BACKUP_STANDARD_EXCLUDES[@]}")
+  while [[ "${1:-}" == --exclude ]]; do
+    [[ -n "${2:-}" ]] || return 1
+    excludes+=("$2")
+    shift 2
   done
-  python3 - "${#regexes[@]}" "${regexes[@]}" "$@" <<'PY_SOURCE_BYTES'
+  if [[ "${1:-}" == -- ]]; then shift; fi
+  (( $# > 0 )) || return 1
+  python3 - "${#excludes[@]}" "${excludes[@]}" "$@" <<'PY_SOURCE_BYTES'
+import fnmatch
 import os
+import posixpath
 import re
 import stat
 import sys
 
 count = int(sys.argv[1])
-excludes = [re.compile(expr) for expr in sys.argv[2:2 + count]]
+regexes, globs = [], []
+for pattern in sys.argv[2:2 + count]:
+    if pattern.startswith("re:"):
+        regexes.append(re.compile(pattern[3:]))
+    elif not re.match(r"^\w\w:", pattern) or pattern.startswith("fm:"):
+        pattern = pattern.removeprefix("fm:")
+        suffix = "/*/" if pattern.endswith("/") else "/*"
+        archived_glob = (posixpath.normpath(pattern).rstrip("/") + suffix).lstrip("/")
+        globs.append(re.compile(fnmatch.translate(archived_glob)))
+    else:
+        sys.exit(f"capacity estimate: unsupported exclusion style: {pattern}")
 sources = sorted(os.path.abspath(path) for path in sys.argv[2 + count:])
+cache_signature = b"Signature: 8a477f597d28d172789f06886806bc55"
 
 
 def skipped(path):
-    # Borg matches its patterns against the path without the leading slash.
-    return any(expr.search(path.lstrip("/")) for expr in excludes)
+    archived = path.lstrip("/")
+    if any(expr.search(archived) for expr in regexes):
+        return True
+    # The trailing slash lets a glob match either this path or an ancestor.
+    return any(expr.fullmatch(archived + "/") for expr in globs)
+
+
+def tagged_cache(path):
+    # Borg --exclude-caches requires the signature at the start of the tag.
+    try:
+        tag = os.path.join(path, "CACHEDIR.TAG")
+        if not stat.S_ISREG(os.stat(tag).st_mode):
+            return False
+        with open(tag, "rb") as stream:
+            return stream.read(len(cache_signature)) == cache_signature
+    except OSError:
+        return False
+
+
+def skip_directory(path):
+    return skipped(path) or (not os.path.islink(path) and tagged_cache(path))
 
 
 def failed(error):
@@ -515,6 +561,8 @@ def failed(error):
 
 links, total, roots = set(), 0, []
 for source in sources:
+    if skipped(source):
+        continue
     if not any(source.startswith(root.rstrip("/") + "/") or source == root for root in roots):
         roots.append(source)
 
@@ -531,7 +579,7 @@ def account(path):
 
 
 for root in roots:
-    if skipped(root):
+    if not os.path.islink(root) and os.path.isdir(root) and tagged_cache(root):
         continue
     try:
         account(root)
@@ -540,7 +588,7 @@ for root in roots:
     if not os.path.isdir(root) or os.path.islink(root):
         continue
     for parent, dirs, files in os.walk(root, onerror=failed):
-        dirs[:] = [name for name in dirs if not skipped(os.path.join(parent, name))]
+        dirs[:] = [name for name in dirs if not skip_directory(os.path.join(parent, name))]
         for name in dirs + [name for name in files if not skipped(os.path.join(parent, name))]:
             try:
                 account(os.path.join(parent, name))
