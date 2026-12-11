@@ -25,7 +25,10 @@ check_apply_identity() {
   [[ -n "${FGC_APPLY_CONFIG_SHA256:-}" ]] || return 0
   local actual
   actual="$(effective_config_sha256)" || return "$EXIT_SECURITY_BLOCK"
-  [[ "$actual" == "$FGC_APPLY_CONFIG_SHA256" && "$(repo_commit)" == "$FGC_APPLY_COMMIT" ]] && apply_gate_require_clean_git || { detail="APPLY source/config identity changed"; return "$EXIT_SECURITY_BLOCK"; }
+  if ! [[ "$actual" == "$FGC_APPLY_CONFIG_SHA256" && "$(repo_commit)" == "$FGC_APPLY_COMMIT" ]] || ! apply_gate_require_clean_git; then
+    detail="APPLY source/config identity changed"
+    return "$EXIT_SECURITY_BLOCK"
+  fi
 }
 check_apply_identity
 config_load
