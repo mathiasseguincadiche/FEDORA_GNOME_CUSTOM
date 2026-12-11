@@ -54,10 +54,16 @@ DRY_RUN=false; export DRY_RUN
 ui_banner 'FEDORA WORKSTATION CONTROL' 'PROTECTED REAL APPLY'
 apply_incident_require_clear || exit "$EXIT_SECURITY_BLOCK"
 apply_identity="$(apply_gate_dryrun_identity)" || exit "$EXIT_SECURITY_BLOCK"
+# Bind the in-memory configuration and module catalog to that exact identity.
+config_load || exit "$EXIT_SECURITY_BLOCK"
+module_catalog_load "$REPO_ROOT/manifests/module-plan.conf"
+module_catalog_validate
+current_identity="$(apply_gate_dryrun_identity)" || exit "$EXIT_SECURITY_BLOCK"
+[[ "$apply_identity" == "$current_identity" ]] || exit "$EXIT_SECURITY_BLOCK"
 apply_gate_open
 # Confirmation may have waited while files were edited.
 current_identity="$(apply_gate_dryrun_identity)" || exit "$EXIT_SECURITY_BLOCK"
-[[ "$apply_identity" == "$current_identity" ]] && apply_gate_require_clean_git && apply_gate_require_dryrun || { ui_error "Identity changed during APPLY authorization"; exit "$EXIT_SECURITY_BLOCK"; }
+[[ "$apply_identity" == "$current_identity" ]] && apply_gate_require_clean_git && apply_gate_require_dryrun && apply_gate_require_live_proof && apply_gate_require_backup || { ui_error "Identity changed during APPLY authorization"; exit "$EXIT_SECURITY_BLOCK"; }
 FGC_APPLY_CONFIG_SHA256="$(effective_config_sha256)" || exit "$EXIT_SECURITY_BLOCK"
 FGC_APPLY_COMMIT="$(repo_commit)" || exit "$EXIT_SECURITY_BLOCK"
 [[ "$apply_identity" == *$'\n'"effective_config_sha256=$FGC_APPLY_CONFIG_SHA256"$'\n'* && "$apply_identity" == "commit=$FGC_APPLY_COMMIT"$'\n'* ]] || exit "$EXIT_SECURITY_BLOCK"

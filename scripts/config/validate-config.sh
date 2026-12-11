@@ -12,6 +12,9 @@ enum_file="$config_dir/schema-enums.tsv"
 [[ ! -L "$config_dir" ]] || { echo "Symbolic config directory refused" >&2; exit 60; }
 for candidate in "$config_dir"/*.conf "$config_dir"/*.lock "$schema_file" "$enum_file"; do
   [[ ! -L "$candidate" ]] || { echo "Symbolic config input refused: $candidate" >&2; exit 60; }
+  if [[ -e "$candidate" ]]; then
+    [[ -f "$candidate" && -r "$candidate" ]] || { echo "Non-regular or unreadable config input: $candidate" >&2; exit 60; }
+  fi
 done
 CONFIG_LITERAL_DOLLAR_PAREN="\$("
 CONFIG_LITERAL_HOME="\$HOME/"
@@ -170,6 +173,7 @@ if [[ "$mode" == '--emit-schema' || "$mode" == emit ]]; then
   exit 0
 fi
 [[ "$mode" == validate ]] || { echo "Unknown mode: $mode" >&2; exit 2; }
+[[ -f "$enum_file" && -r "$enum_file" ]] || { echo "Missing config enum policy: $enum_file" >&2; exit 60; }
 [[ -r "$schema_file" ]] || { echo "Missing config schema: $schema_file" >&2; exit 60; }
 
 declare -A expected_digest=()

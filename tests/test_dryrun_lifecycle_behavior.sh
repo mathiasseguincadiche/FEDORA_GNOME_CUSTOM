@@ -31,6 +31,9 @@ ui_error() { echo "$*" >&2; }
 module_catalog_load() { :; }
 module_catalog_validate() { [[ "${T_SCENARIO:-}" != invalid-catalog ]]; }
 apply_gate_require_clean_git() { return 0; }
+apply_gate_require_live_proof() { :; }
+apply_gate_require_backup() { :; }
+config_load() { :; }
 orchestrator_run_all() {
   [[ ! -e "$STATE_ROOT/dryrun-$(repo_commit).ok" ]] || return 91
   case "${T_SCENARIO:-}" in

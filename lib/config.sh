@@ -19,8 +19,8 @@ config_load() {
   source "$REPO_ROOT/config/gnome-extensions.lock"
 
   for f in "$REPO_ROOT"/config/*.conf; do
-    [[ -r "$f" ]] || continue
     [[ "$f" == "$local_override" ]] && continue
+    [[ -f "$f" && ! -L "$f" && -r "$f" ]] || return 60
     # shellcheck disable=SC1090
     source "$f"
   done

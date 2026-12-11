@@ -15,6 +15,7 @@ if [[ "${1:-}" == kernel ]]; then
   case "${2:-}" in
     probe-latest)
       [[ $# == 2 ]] || exit "$EXIT_USAGE"
+      fedora_require_selected || exit "$EXIT_PRECHECK_FAILED"
       source "$REPO_ROOT/lib/kernel_lifecycle.sh"
       kernel_lifecycle_probe_latest_stable
       exit $?
