@@ -1,9 +1,9 @@
 # Installation neuve Fedora 45 / GNOME 51 : référence du projet
 
 > Mise à jour : 2026-12-08 · Responsable : @mathiasseguincadiche
-> Dernière vérification : 2026-12-08 — préconditions APPLY et résultat CI du commit de promotion vérifiés ; retrait de Fedora 44 relu contre `lib/fedora_release.sh` et `config/schema-enums.tsv` — matériel : non vérifié
+> Dernière vérification : 2026-12-08 — préconditions APPLY et résultat CI du commit de promotion vérifiés ; sélection exclusive de Fedora 45 relue contre `lib/fedora_release.sh` et `config/schema-enums.tsv` — matériel : non vérifié
 
-Fedora 45 Workstation et GNOME 51 sont la seule version prise en charge : `config/workstation.conf` sélectionne `HOST_RELEASE="45"`, la seule valeur acceptée. Le [guide d'installation](INSTALLATION_GUIDE.md) est le parcours principal. Fedora 44 a été retiré du dépôt le 8 décembre 2026 ([ADR 0023](adr/0023-remove-fedora44.md)).
+Fedora 45 Workstation et GNOME 51 sont la seule version prise en charge : `config/workstation.conf` sélectionne `HOST_RELEASE="45"`, la seule valeur acceptée. Le [guide d'installation](INSTALLATION_GUIDE.md) est le parcours principal.
 
 ## Configuration sélectionnée et installation autorisée
 

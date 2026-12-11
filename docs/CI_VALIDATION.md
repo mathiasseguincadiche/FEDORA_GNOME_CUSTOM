@@ -1,7 +1,7 @@
 # CI et validation
 
 > Mise à jour : 2026-12-08 · Responsable : @mathiasseguincadiche
-> Dernière vérification : 2026-12-08 — déclencheurs release, dépendances CI et contrôle exact main relus ; laboratoire Fedora 44 retiré ; bascule des miroirs Fedora lents — matériel : non vérifié
+> Dernière vérification : 2026-12-08 — déclencheurs release, dépendances CI et contrôle exact main relus ; laboratoires Fedora 45 natif et personnalisé ; bascule des miroirs Fedora lents — matériel : non vérifié
 
 La CI de GitHub vérifie le logiciel : contrats statiques, paquets Fedora 45 réels, sessions GNOME 51 et VM Rocky dans des machines jetables. Elle ne touche jamais le PC et ne le certifie pas : seule la [Gate 3](QUALIFICATION.md) le fait.
 

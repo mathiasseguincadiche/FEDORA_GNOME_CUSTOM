@@ -29,7 +29,7 @@ emit_no_updates = false
 EOF
   run_mutating DESKTOP sudo install -m 0644 "$tmp" /etc/dnf/automatic.conf || { rm -f "$tmp"; return "$EXIT_APPLY_FAILED"; }
   rm -f "$tmp"
-  # GNOME Software remains a catalogue/installer; system upgrades use control.sh.
+  # GNOME Software remains a catalogue/installer; system updates use control.sh.
   # Locks also prevent a user preference from silently re-enabling background installs.
   tmp="$(mktemp -d)"
   mkdir -p "$tmp/locks"
