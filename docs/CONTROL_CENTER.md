@@ -84,7 +84,7 @@ Depuis le Live :
 Après installation et redémarrage sur SSD :
 
 ```bash
-./control.sh validate import /chemin/live-SHA_DU_COMMIT_AUDITE.json
+./control.sh validate import /chemin/du/dossier-exporte/live-SHA_DU_COMMIT_AUDITE.json
 ./control.sh validate status
 ./control.sh validate gate3 status
 ./control.sh validate help

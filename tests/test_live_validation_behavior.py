@@ -237,6 +237,17 @@ class StableHardwareIdentity(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     self.identity(disks)
 
+    def test_storage_observation_and_proof_use_the_same_model_and_count(self):
+        wrong_model = copy.deepcopy(self.disks)
+        wrong_model[0]["model"] = "CT2000T705SSD3"
+        extra_disk = self.disks + [dict(self.disks[0], model="OTHER", serial="EXTRA")]
+        for disks in (wrong_model, extra_disk):
+            with self.subTest(disks=disks):
+                self.assertEqual(LIVE.storage_observation(disks)[0], "FAIL")
+                with self.assertRaises(ValueError):
+                    self.identity(disks)
+        self.assertEqual(LIVE.storage_observation(self.disks + [{"type": "disk", "tran": "usb"}])[0], "PASS")
+
     def test_changed_physical_serial_or_board_changes_the_identity(self):
         original = LIVE.digest_identity(self.identity())
         disks = copy.deepcopy(self.disks)

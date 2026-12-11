@@ -53,7 +53,7 @@ Le catalogue affiché par `plan` fait foi. Il distingue les observations automat
 | --- | --- | --- |
 | Session | Requis | Fedora 45, GNOME Shell 51 réellement démarré, Wayland, exécution native |
 | Intel Arc B580 | Requis | Carte `8086:e20b` réellement liée au pilote `xe` |
-| Stockage | Requis | Présence de deux Crucial T705 NVMe ; inventaire sans écriture |
+| Stockage | Requis | Deux Crucial T705 NVMe du modèle prévu par le profil et deux numéros de série distincts ; inventaire sans écriture |
 | Mode de l'écran | Requis | Mode actif 2560 × 1440 à 240 Hz, lu automatiquement ou confirmé dans Paramètres → Écrans |
 | Image affichée | Requis | Observation humaine : blancs lisibles, mouvements, absence d'artefacts ou d'écran noir |
 | Internet | Requis | Accès HTTPS réellement réussi, automatiquement ou confirmé après un essai |
@@ -93,7 +93,7 @@ La décision est recalculée à partir des résultats :
 | `NO-GO` | Au moins un `FAIL`, même sur un point complémentaire | Comprendre et corriger le défaut, puis refaire les observations |
 | `A_VERIFIER` | Aucun `FAIL`, mais un point requis reste `NOT_TESTED` | Effectuer le contrôle requis manquant et relancer |
 
-Un `GO` peut conserver des points complémentaires `NOT_TESTED` : ils restent explicitement visibles et ne deviennent pas des fonctions certifiées. La commande réussit seulement pour `GO` et produit alors un JSON portable `state/validation/outbox/live-COMMIT.json`.
+Un `GO` peut conserver des points complémentaires `NOT_TESTED`. La commande publique annonce `GO` après création du JSON portable `state/validation/outbox/live-COMMIT.json`. Si les observations réussissent mais que la preuve ne peut pas être produite, le verdict reste `A_VERIFIER`. `validate live status` affiche la dernière décision dans `live_decision` et signale la disponibilité d'une preuve vérifiée dans `live_usb`.
 
 ## 5. Exporter avant le redémarrage
 
@@ -113,7 +113,7 @@ Seulement si la décision est `GO` **et** le support vérifié :
 ./control.sh validate export live "$SUPPORT"
 ```
 
-L'export copie le JSON et son fichier SHA-256. Vérifier dans Fichiers que ces deux fichiers sont bien sur le support externe, puis conserver aussi le SHA du commit. **Le fichier à importer après installation est le JSON**, pas le TSV.
+L'export crée un nouveau dossier `live-COMMIT-IDENTIFIANT` par export. Garder ensemble le JSON, son fichier `.sha256` et le `live-preflight.tsv` de la même tentative. Vérifier leur présence sur le support et conserver le SHA du commit. Si l'export signale une erreur, reprendre l'export et utiliser le nouveau dossier complet. Après un nouvel essai, relire sa décision avant de choisir un dossier à transmettre. Les dossiers déjà copiés conservent le résultat de leur tentative d'origine. Pour l'import, passer le JSON en argument et laisser le `.sha256` à côté, avec son nom d'origine.
 
 **Pour les trois décisions (`GO`, `NO-GO`, `A_VERIFIER`)**, conserver aussi les observations et les identités permettant de distinguer les disques. Une fois le support externe vérifié dans Fichiers :
 
@@ -149,11 +149,11 @@ Le JSON Live contient une empreinte matérielle ; l'inventaire séparé, lui, co
 Redémarrer sur le SSD, cloner le dépôt au **même SHA audité**, puis importer le fichier sauvegardé. Le [guide d'installation](INSTALLATION_GUIDE.md#premier-démarrage-sur-le-ssd) donne la séquence complète :
 
 ```bash
-./control.sh validate import /chemin/du/support/live-SHA_DU_COMMIT_AUDITE.json
+./control.sh validate import /chemin/du/dossier-exporte/live-SHA_DU_COMMIT_AUDITE.json
 ./control.sh validate status
 ```
 
-L'import vérifie les résultats, le commit, le plan des modules et les identités physiques. Le noyau Live peut différer du noyau installé ; cela ne transforme pas le contrôle Live en preuve du noyau installé. Un autre commit ou un autre matériel demande un nouveau compte rendu Live correspondant.
+L'import vérifie les octets du JSON contre le `.sha256` d'origine, puis les résultats, le commit, le plan des modules et les identités physiques. Le noyau Live peut différer du noyau installé ; cela ne transforme pas le contrôle Live en preuve du noyau installé. Un autre commit ou un autre matériel demande un nouveau compte rendu Live correspondant.
 
 Poursuivre ensuite le [guide d'installation](INSTALLATION_GUIDE.md#le-parcours), qui fait foi pour l'ordre des étapes suivantes.
 

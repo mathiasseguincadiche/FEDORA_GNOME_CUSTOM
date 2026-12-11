@@ -22,14 +22,6 @@ fi
 if live_expected_cpu_model 'AMD Ryzen 7 77000 8-Core Processor'; then
   echo 'incorrectly accepted unrelated Ryzen SKU' >&2; exit 1
 fi
-nvme_good='nvme0n1 nvme CT1000T705SSD3
-nvme1n1 nvme CT1000T705SSD3'
-[[ "$(live_t705_status "$nvme_good")" == match ]]
-[[ "$(live_t705_status 'nvme0n1 nvme CT1000T705SSD3')" == count-mismatch ]]
-[[ "$(live_t705_status 'nvme0n1 nvme CT1000T705SSD3
-nvme1n1 nvme CT1000T700SSD3')" == model-mismatch ]]
-[[ "$(live_t705_status 'nvme0n1 nvme CT1000T705SSD3
-nvme1n1 nvme')" == model-unverified ]]
 # Missing human evidence is never inferred from hardware inventory.
 [[ "$(live_manual_status o)" == PASS ]]
 [[ "$(live_manual_status oui)" == PASS ]]
@@ -113,7 +105,15 @@ gnome-shell() { echo 'GNOME Shell 51.0'; }
 gdbus() { echo '(true,)'; }
 systemd-detect-virt() { return "${fixture_native_rc:-1}"; }
 lspci() { [[ "$*" == -Dnnk ]]; printf '%s\n' "$pci_good"; }
-lsblk() { [[ "$*" == '-dn -o NAME,TRAN,MODEL' ]]; printf '%s\n' "$nvme_good"; }
+cat > "$tmp/lsblk" <<'LSBLK'
+#!/usr/bin/env bash
+[[ "$*" == '--json --nodeps -o NAME,TYPE,TRAN,MODEL,SERIAL' ]] || exit 2
+cat -- "$FGC_LSBLK_FIXTURE"
+LSBLK
+chmod +x "$tmp/lsblk"
+export PATH="$tmp:$PATH" FGC_LSBLK_FIXTURE="$tmp/disks.json"
+nvme_good='{"blockdevices":[{"type":"disk","tran":"nvme","model":"CT1000T705SSD3","serial":"ROOT"},{"type":"disk","tran":"nvme","model":"CT1000T705SSD3","serial":"DATA"}]}'
+printf '%s\n' "$nvme_good" > "$FGC_LSBLK_FIXTURE"
 gdctl() { [[ "$*" == show ]]; printf '%s\n' "${fixture_display:-$display_good}"; }
 nmcli() { [[ "$*" == '-t -f DEVICE,TYPE,STATE device status' ]]; printf '%s\n' "${fixture_network:-$nm_good}"; }
 curl() {
@@ -160,6 +160,14 @@ grep -Fq 'installed system NOT_CERTIFIED' "$tmp/report"
 grep -Fq -- '--interface enp5s0' "$tmp/https.calls"
 [[ "$(awk -F '\t' '$1~/^(PASS|FAIL|NOT_TESTED)$/ {count++; seen[$2]++} END {for(id in seen) if(seen[id]!=1) exit 1; print count}' "$tmp/report")" == 16 ]]
 diff <(live_check_catalog | cut -f1) <(awk -F '\t' '$1~/^(PASS|FAIL|NOT_TESTED)$/ {print $2}' "$tmp/report")
+
+printf '%s\n' "${nvme_good/DATA/ROOT}" > "$FGC_LSBLK_FIXTURE"
+fixture_report 1
+row_is storage NOT_TESTED; decision_is A_VERIFIER
+printf '%s\n' "${nvme_good/CT1000T705SSD3/CT2000T705SSD3}" > "$FGC_LSBLK_FIXTURE"
+fixture_report 1
+row_is storage FAIL; decision_is NO-GO
+printf '%s\n' "$nvme_good" > "$FGC_LSBLK_FIXTURE"
 
 fixture_visual=NOT_TESTED fixture_report 1
 decision_is A_VERIFIER

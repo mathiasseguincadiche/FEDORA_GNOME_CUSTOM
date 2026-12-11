@@ -9,6 +9,8 @@ engine_bootstrap
 source "$REPO_ROOT/lib/validation_gates.sh"
 
 [[ $# -eq 1 ]] || { echo 'Usage: scripts/validation/import-proof.sh PROOF.json' >&2; exit "$EXIT_USAGE"; }
+source "$REPO_ROOT/lib/install_lock.sh"
+install_lock_acquire || exit $?
 validation_require_clean_source || exit $?
 destination="$(validation_import_proof "$1")" || exit $?
 ui_check OK 'Validation proof imported' "$destination"

@@ -40,6 +40,7 @@ Avant toute modification du PC, réunir :
 - l'ISO Fedora 45 Workstation finale et son CHECKSUM signé ;
 - le dépôt sur un commit audité, dont la CI est verte ;
 - le numéro de série de chacun des deux T705 : l'un recevra le système, l'autre `/data` ;
+- si un SSD contient des données à conserver, une copie sur un support externe avec au moins un fichier important relu depuis cette copie ;
 - un support Borg externe en ext4, non chiffré, pour la sauvegarde pré-APPLY ;
 - un second support externe, accessible en écriture, pour la preuve Live ;
 - Secure Boot désactivé dans l'UEFI.
@@ -157,6 +158,8 @@ git rev-parse HEAD                  # doit afficher le commit audité
 
 ### Installer Fedora sur le T705 système
 
+Si l'un des SSD contient des données à conserver, vérifier leur copie sur un support externe avant d'ouvrir l'installateur. La sauvegarde Borg pré-APPLY intervient après cette installation.
+
 Lancer l'installateur depuis la session Live.
 
 Avant d'ouvrir l'installateur, retrouver dans l'[inventaire privé enregistré depuis le Live](FEDORA45_LIVE_PREFLIGHT.md#5-exporter-avant-le-redémarrage) les **deux numéros de série** et le rôle prévu pour chacun. Dans **la même session Live**, vérifier la correspondance avec les périphériques effectivement présents :
@@ -184,11 +187,11 @@ Retirer la clé, démarrer sur le T705 système et ouvrir la session GNOME. Inst
 git clone https://github.com/mathiasseguincadiche/FEDORA_GNOME_CUSTOM.git
 cd FEDORA_GNOME_CUSTOM
 git switch --detach SHA_DU_COMMIT_AUDITE
-./control.sh validate import /chemin/du/support-externe/preinstallation/live-SHA_DU_COMMIT_AUDITE.json
+./control.sh validate import /chemin/du/dossier-exporte/live-SHA_DU_COMMIT_AUDITE.json
 ./control.sh validate status
 ```
 
-L'import vérifie le commit, le plan de modules et les identités physiques du PC ; il ne compare pas le noyau du Live à celui du système installé. Il publie le JSON et son empreinte SHA-256 locale. L'APPLY revalide obligatoirement les deux et les identités courantes avant de demander la confirmation. Une importation incomplète est refusée ; relancer `validate import`. Cette empreinte contrôle l'intégrité des octets, pas une signature indépendante de la preuve.
+Le JSON doit rester à côté du fichier `.sha256` produit lors de l'export. L'import vérifie l'empreinte d'origine, le commit, le plan de modules et les identités physiques du PC. Il accepte un noyau installé différent du noyau Live et publie le JSON avec son empreinte SHA-256 locale. L'APPLY revalide obligatoirement les deux et les identités courantes avant de demander la confirmation. Une importation incomplète est refusée ; relancer `validate import`. Cette empreinte contrôle l'intégrité des octets, pas une signature indépendante de la preuve.
 
 **Réussite :** `validate status` montre la preuve Live importée pour ce PC et ce commit. Une preuve d'un autre commit ou d'un autre PC est refusée : refaire alors le contrôle Live au bon commit.
 
