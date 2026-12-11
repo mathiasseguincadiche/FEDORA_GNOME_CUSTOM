@@ -6,7 +6,8 @@ set -Eeuo pipefail
 
 system_preflight_collect() {
   local report="$REPORT_ROOT/$RUN_ID-system-preflight.txt"
-  {
+  (umask 077
+   {
     echo '[os-release]'; cat /etc/os-release
     echo '[kernel]'; uname -a
     echo '[cpu]'; lscpu
@@ -19,7 +20,9 @@ system_preflight_collect() {
     if command -v mokutil >/dev/null 2>&1; then mokutil --sb-state 2>&1 || true; else echo 'mokutil unavailable'; fi
     echo '[kvm]'; if [[ -c /dev/kvm ]]; then echo present; else echo missing; fi
     echo '[boot-errors]'; journalctl -k -b -p warning..alert --no-pager 2>/dev/null || true
-  } > "$report"
+   } > "$report"
+  ) || return 1
+  chmod 0600 "$report" || return 1
   printf '%s\n' "$report"
 }
 

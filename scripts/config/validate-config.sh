@@ -8,6 +8,11 @@ mode="${2:-validate}"
 [[ -n "$config_dir" && -d "$config_dir" ]] || { echo 'Usage: validate-config.sh <config-dir> [validate|--emit-schema]' >&2; exit 2; }
 schema_file="$config_dir/schema.digest"
 enum_file="$config_dir/schema-enums.tsv"
+# Refuse symlinks before the validated inputs are sourced.
+[[ ! -L "$config_dir" ]] || { echo "Symbolic config directory refused" >&2; exit 60; }
+for candidate in "$config_dir"/*.conf "$config_dir"/*.lock "$schema_file" "$enum_file"; do
+  [[ ! -L "$candidate" ]] || { echo "Symbolic config input refused: $candidate" >&2; exit 60; }
+done
 CONFIG_LITERAL_DOLLAR_PAREN="\$("
 CONFIG_LITERAL_HOME="\$HOME/"
 CONFIG_LITERAL_BRACED_HOME="\${HOME}/"
@@ -192,7 +197,8 @@ fi
 validate_overlay() {
   local file="$1" line stripped key raw value expected lineno=0 allowed
   declare -A local_seen=()
-  [[ -r "$file" ]] || return 0
+  [[ ! -e "$file" ]] && return 0
+  [[ -f "$file" && -r "$file" && ! -L "$file" ]] || return 60
   while IFS= read -r line || [[ -n "$line" ]]; do
     ((lineno+=1))
     trim_into stripped "$line"
