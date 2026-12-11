@@ -1,9 +1,7 @@
 #!/usr/bin/env bash
 # Real execution of the repository capacity estimate used by the pre-APPLY and
-# full backups: it skips exactly the rebuildable data Borg skips (Podman
-# storage, Steam client and library, Trash), keeps Steam userdata and similarly
-# named files, and a rootless Podman entry its owner cannot read does not make
-# the estimate fail. Borg's own exclusions are proven by test_borg_roundtrip.sh.
+# full backups. Exercise shared exclusions, archive-specific exclusions and
+# the difference between unreadable excluded and included directories.
 set -Eeuo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 tmp="$(mktemp -d)"
@@ -49,9 +47,33 @@ bytes="$(estimate "$home/.local/share" "$home/Documents")" || fail 'estimate fai
 # 6 MiB kept plus directory blocks; nothing of the 20 MiB skipped by Borg.
 (( bytes >= 6 * MIB && bytes < 7 * MIB )) || fail "estimate $bytes is not the 6 MiB Borg keeps"
 
-# The same rules apply when the home directory itself is the source.
-bytes="$(estimate "$home")" || fail 'estimate failed for the home directory'
+# Included and excluded mode-000 directories must be tested unprivileged.
+mkdir -p "$home/.ssh/private" "$home/Development/project/.aws" \
+  "$home/Development/project/libvirt/volumes" "$home/Development/project/cache/nested"
+put 'Development/project/disk.qcow2' 8
+put 'Development/project/cache/nested/download' 8
+printf 'Signature: 8a477f597d28d172789f06886806bc55\n' > "$home/Development/project/cache/CACHEDIR.TAG"
+chmod 000 "$home/.ssh" "$home/Development/project/.aws" "$home/Development/project/libvirt/volumes" \
+  "$home/Development/project/cache/nested"
+
+source "$ROOT/lib/backup_runtime.sh"
+mapfile -d '' -t archive_excludes < <(HOME="$home" backup_system_archive_exclude_args)
+bytes="$(estimate "${archive_excludes[@]}" -- "$home")" || fail 'estimate entered an excluded directory'
 (( bytes >= 6 * MIB && bytes < 7 * MIB )) || fail "home estimate $bytes is not the 6 MiB Borg keeps"
+
+mkdir -p "$home/Documents/unreadable" "$home/Documents/ordinary"
+printf 'invalid tag\n' > "$home/Documents/ordinary/CACHEDIR.TAG"
+mkdir "$home/Documents/ordinary/included"
+chmod 000 "$home/Documents/unreadable" "$home/Documents/ordinary/included"
+if estimate "${archive_excludes[@]}" -- "$home" >/dev/null 2>"$tmp/error"; then
+  fail 'estimate accepted unreadable included directories'
+fi
+grep -Fq 'capacity estimate: cannot read' "$tmp/error" || fail 'failure did not identify an unreadable directory'
+chmod 700 "$home/Documents/unreadable"
+if estimate "${archive_excludes[@]}" -- "$home" >/dev/null 2>"$tmp/error"; then
+  fail 'invalid cache tag hid an unreadable included directory'
+fi
+grep -Fq 'ordinary/included' "$tmp/error" || fail 'invalid cache fixture did not reach the included directory'
 
 # A remote repository is never measured locally; a local one keeps its reserve.
 (

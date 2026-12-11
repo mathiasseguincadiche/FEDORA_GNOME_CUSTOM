@@ -68,14 +68,12 @@ sources=("$staging")
 [[ -d "$HOME/.local/share/gnome-shell" ]] && sources+=("$HOME/.local/share/gnome-shell")
 while IFS= read -r -d '' tracked; do sources+=("$REPO_ROOT/$tracked"); done < <(git -C "$REPO_ROOT" ls-files -z)
 
-backup_runtime_require_source_capacity "$repo" "${sources[@]}" || fail 'insufficient repository capacity for source data'
+mapfile -d '' -t archive_excludes < <(backup_system_archive_exclude_args)
+backup_runtime_require_source_capacity "$repo" "${archive_excludes[@]}" -- "${sources[@]}" ||
+  fail 'insufficient repository capacity for source data'
 printf 'Creating pre-APPLY archive (unencrypted Borg)...\n'
-read -r archive snap < <(backup_engine_create preapply \
-  --exclude "$HOME/.config/fedora-gnome-custom/secrets" \
-  --exclude '*.qcow2' --exclude '*.vmdk' --exclude '*.vdi' \
-  --exclude '*.vhd' --exclude '*.vhdx' --exclude '*.raw' \
-  --exclude '*/libvirt/*' --exclude '*/libvirt/**' \
-  -- "${sources[@]}") || fail 'Borg archive creation failed'
+read -r archive snap < <(backup_engine_create preapply "${archive_excludes[@]}" -- "${sources[@]}") ||
+  fail 'Borg archive creation failed'
 [[ "$snap" =~ ^[0-9a-f]{64}$ && -n "$archive" ]] || fail 'Borg did not return one valid archive id'
 
 printf 'Running Borg repository check and full data verification of this archive...\n'
