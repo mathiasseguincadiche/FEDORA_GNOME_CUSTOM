@@ -153,7 +153,7 @@ scripts/backup/backup-now.sh --prune                             # applique ensu
 scripts/backup/backup-now.sh --staging-root /chemin/absolu/staging   # autre espace de capture
 ```
 
-La capture du système passe par un espace de travail (`state/backup-staging` par défaut). Avant d'archiver, le script vérifie que la taille estimée des sources et la réserve configurée (20 Gio par défaut, `BACKUP_PREAPPLY_MIN_FREE_GIB`) tiennent sur le support externe ; l'estimation est volontairement prudente, sans compter sur la compression ni la déduplication. Elle ignore les mêmes données reconstructibles que Borg (stockage Podman/Toolbox, client et bibliothèque Steam hors `userdata`, corbeille) : une grosse bibliothèque de jeux ou un conteneur Toolbox ne bloque donc ni la sauvegarde complète ni `update all`. La capacité d'un dépôt distant ne se mesure pas localement : une erreur Borg y reste bloquante.
+La capture du système passe par un espace de travail (`state/backup-staging` par défaut). Avant d'archiver, le script vérifie que la taille estimée des sources et la réserve configurée (20 Gio par défaut, `BACKUP_PREAPPLY_MIN_FREE_GIB`) tiennent sur le support externe ; l'estimation est volontairement prudente, sans compter sur la compression ni la déduplication. L'estimation applique les exclusions communes et celles de l'archive à créer. Elle ignore notamment les dossiers de secrets exclus, les données reconstructibles (Podman/Toolbox, Steam hors `userdata`, corbeille), les images de VM et les caches correctement marqués. Un dossier inclus mais illisible bloque le contrôle. La capacité d'un dépôt distant ne se mesure pas localement : une erreur Borg y reste bloquante.
 
 ### Sauvegarde quotidienne
 
