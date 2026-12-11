@@ -58,7 +58,7 @@ live_report_finish() {
 }
 
 live_identity_checks() {
-  local gnome_ver='' native_rc=127 shell_running=unknown bus='' pci disks state
+  local gnome_ver='' native_rc=127 shell_running=unknown bus='' pci storage state detail
   if command -v gnome-shell >/dev/null 2>&1; then gnome_ver="$(gnome-shell --version 2>/dev/null || true)"; fi
   if command -v systemd-detect-virt >/dev/null 2>&1; then
     native_rc=0; systemd-detect-virt --quiet >/dev/null 2>&1 || native_rc=$?
@@ -76,12 +76,10 @@ live_identity_checks() {
   else
     emit NOT_TESTED gpu 'PCI inventory unavailable; driver binding not proven'
   fi
-  if command -v lsblk >/dev/null 2>&1 && disks="$(lsblk -dn -o NAME,TRAN,MODEL 2>/dev/null)"; then
-    case "$(live_t705_status "$disks")" in
-      match) emit PASS storage 'Two Crucial T705 NVMe enumerated read-only; health and installation target NOT_CERTIFIED';;
-      model-unverified) emit NOT_TESTED storage 'Both T705 model identities not readable';;
-      *) emit FAIL storage 'Expected exactly two Crucial T705 NVMe';;
-    esac
+  if storage="$(python3 "$ROOT/lib/live_validation.py" storage \
+      --nvme-model "${EXPECTED_NVME_MODEL:-CT1000T705SSD3}" --nvme-count "${EXPECTED_NVME_COUNT:-2}")"; then
+    IFS=$'\t' read -r state detail <<<"$storage"
+    emit "$state" storage "$detail"
   else
     emit NOT_TESTED storage 'Block-device inventory unavailable; SSD identities not proven'
   fi

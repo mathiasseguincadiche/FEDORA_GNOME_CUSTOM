@@ -134,23 +134,6 @@ live_expected_cpu_model() {
   [[ "$1" =~ AMD[[:space:]]Ryzen[[:space:]]7[[:space:]]7700([^[:alnum:]]|$) ]]
 }
 
-live_t705_status() {
-  # Input: lsblk -dn -o NAME,TRAN,MODEL (the model may contain spaces).
-  awk '
-    tolower($2) == "nvme" {
-      total++
-      if (toupper($0) ~ /CT[0-9]+T705SSD[0-9]+/) t705++
-      if (NF < 3) unknown++
-    }
-    END {
-      if (total != 2) print "count-mismatch"
-      else if (t705 == 2) print "match"
-      else if (unknown > 0) print "model-unverified"
-      else print "model-mismatch"
-    }
-  ' <<<"$1"
-}
-
 # Manual checks are never inferred from lspci or a connection icon.
 live_manual_status() {
   local answer="$1"

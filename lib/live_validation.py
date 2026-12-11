@@ -67,17 +67,32 @@ def read_text(path):
     return path.read_text().strip()
 
 
-def hardware_identity(sysroot=Path("/sys"), cpuinfo=Path("/proc/cpuinfo"), disks=None):
-    """Stable identities only: no root UUID, kernel, user name or GPU card index."""
-    if disks is None:
-        disks = json.loads(subprocess.check_output(
-            ["lsblk", "--json", "--nodeps", "-o", "NAME,TYPE,TRAN,MODEL,SERIAL"], text=True))["blockdevices"]
+def read_disks():
+    return json.loads(subprocess.check_output(
+        ["lsblk", "--json", "--nodeps", "-o", "NAME,TYPE,TRAN,MODEL,SERIAL"], text=True))["blockdevices"]
+
+
+def storage_observation(disks, model="CT1000T705SSD3", count=2):
     nvme = sorted(({"model": str(d.get("model") or "").strip(),
                     "serial": str(d.get("serial") or "").strip()}
-                   for d in disks if d.get("type") == "disk" and d.get("tran") == "nvme"
-                   and "T705" in str(d.get("model") or "")), key=lambda d: d["serial"])
-    if len(nvme) != 2 or any(not d["serial"] for d in nvme) or nvme[0]["serial"] == nvme[1]["serial"]:
-        raise ValueError("Two distinct T705 serial numbers are required for the Live record")
+                   for d in disks if d.get("type") == "disk" and d.get("tran") == "nvme"),
+                  key=lambda d: d["serial"])
+    if len(nvme) != count:
+        return "FAIL", f"Expected {count} NVMe disks; observed {len(nvme)}", nvme
+    if any(d["model"] and d["model"] != model for d in nvme):
+        return "FAIL", f"Unexpected NVMe model; expected {model} on all target disks", nvme
+    if any(not d["model"] or not d["serial"] for d in nvme) or len({d["serial"] for d in nvme}) != count:
+        return "NOT_TESTED", "NVMe models and distinct serial numbers could not be established", nvme
+    return "PASS", f"{count} {model} disks with distinct serials; health and target NOT_CERTIFIED", nvme
+
+
+def hardware_identity(sysroot=Path("/sys"), cpuinfo=Path("/proc/cpuinfo"), disks=None,
+                      nvme_model="CT1000T705SSD3", nvme_count=2):
+    """Stable identities only: no root UUID, kernel, user name or GPU card index."""
+    status, detail, nvme = storage_observation(read_disks() if disks is None else disks,
+                                               nvme_model, nvme_count)
+    if status != "PASS":
+        raise ValueError(detail)
     gpu = []
     for card in (sysroot / "class/drm").glob("card*"):
         if not re.fullmatch(r"card\d+", card.name):
@@ -130,7 +145,9 @@ def verify(data, catalog, commit, module_plan, hardware):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=("hardware", "create", "verify"))
+    parser.add_argument("action", choices=("hardware", "storage", "create", "verify"))
+    parser.add_argument("--nvme-model", default="CT1000T705SSD3")
+    parser.add_argument("--nvme-count", type=int, default=2)
     parser.add_argument("--file", type=Path)
     parser.add_argument("--catalog")
     parser.add_argument("--commit")
@@ -139,8 +156,12 @@ def main():
     parser.add_argument("--kernel")
     args = parser.parse_args()
     try:
+        if args.action == "storage":
+            status, detail, _ = storage_observation(read_disks(), args.nvme_model, args.nvme_count)
+            print(f"{status}\t{detail}")
+            return
         if args.action == "hardware":
-            print(digest_identity(hardware_identity()))
+            print(digest_identity(hardware_identity(nvme_model=args.nvme_model, nvme_count=args.nvme_count)))
             return
         catalog = catalog_items(args.catalog)
         if args.action == "create":

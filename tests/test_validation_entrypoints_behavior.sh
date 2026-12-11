@@ -26,7 +26,10 @@ cat >> "$fixture/lib/apply_gate.sh" <<'SH'
 runtime_environment_detect() { echo "${T_RUNTIME:-baremetal}"; }
 SH
 cat >> "$fixture/lib/validation_gates.sh" <<'SH'
-validation_hardware_fingerprint() { printf '%064d\n' "${T_HARDWARE:-3}"; }
+validation_hardware_fingerprint() {
+  [[ "${T_IDENTITY_FAIL:-false}" != true ]] || return 1
+  printf '%064d\n' "${T_HARDWARE:-3}"
+}
 SH
 # The Live preflight prints a complete report from the real catalog.
 cat > "$fixture/diagnostics/live-preflight.sh" <<'SH'
@@ -38,7 +41,7 @@ while IFS=$'\t' read -r id requirement evidence; do
   if [[ "$requirement" == required ]]; then status="${T_REQUIRED_STATUS:-PASS}"; else status=NOT_TESTED; fi
   printf '%s\t%s\trequirement=%s evidence=%s; fixture\n' "$status" "$id" "$requirement" "$evidence"
 done < <(live_check_catalog)
-printf 'SUMMARY\tFAIL=0\trequired NOT_TESTED=0\nDECISION\tGO\tpreinstallation only; installed system NOT_CERTIFIED\n'
+printf 'SUMMARY\tFAIL=0\trequired NOT_TESTED=0\nDECISION\t%s\tfixture verdict\n' "${T_DECISION:-GO}"
 exit "${T_PREFLIGHT_RC:-0}"
 SH
 # The real certification and release entrypoints stay callable under .real.
@@ -100,7 +103,15 @@ live
 T_PREFLIGHT_RC=1 refused "$EXIT_PRECHECK_FAILED" 'a failed Live preflight' validate live run
 [[ ! -e "$state/outbox/live-$commit.json" ]] || fail 'proof written after a failed preflight'
 [[ -s "$state/live-preflight.tsv" ]] || fail 'failed preflight report not kept for review'
-T_REQUIRED_STATUS=NOT_TESTED refused "$EXIT_PRECHECK_FAILED" 'required Live checks not tested' validate live run
+T_REQUIRED_STATUS=NOT_TESTED T_DECISION=A_VERIFIER T_PREFLIGHT_RC=1 \
+  refused "$EXIT_PRECHECK_FAILED" 'required Live checks not tested' validate live run
+control validate live status && grep -Fxq 'live_decision=A_VERIFIER' "$tmp/out" || fail 'Live status lost the last decision'
+T_IDENTITY_FAIL=true refused "$EXIT_PRECHECK_FAILED" 'observations passed but the identity is unavailable' validate live run
+if grep -Fq $'DECISION\tGO\t' "$tmp/out" "$state/live-preflight.tsv"; then
+  fail 'GO displayed without a portable proof'
+fi
+control validate live status && grep -Fxq 'live_decision=A_VERIFIER' "$tmp/out" &&
+  grep -Fxq 'live_usb=PENDING' "$tmp/out" || fail 'missing proof reported ready'
 rm -f "$T_LOG"; control validate live run || { cat "$tmp/out" >&2; fail 'Live record refused on a clean Live session'; }
 proof="$state/outbox/live-$commit.json"
 [[ -s "$proof" && "$(stat -c %a "$proof")" == 600 ]] || fail 'Live proof missing or readable by others'
@@ -109,7 +120,16 @@ grep -Fq 'Save this JSON outside the Live HOME' "$tmp/out" || fail 'Live run doe
 control validate live status && grep -Fxq 'live_usb=PASS' "$tmp/out" || fail 'Live status does not see the record'
 control validate status && grep -Fxq 'gate3_final=PENDING' "$tmp/out" || fail 'Live record claims installed certification'
 control validate export live "$tmp/usb" || fail 'Live proof export failed'
-cmp "$proof" "$tmp/usb/live-$commit.json" && (cd "$tmp/usb" && sha256sum --check --status "live-$commit.json.sha256") || fail 'exported proof differs'
+bundles=("$tmp/usb/live-$commit-"*)
+[[ "${#bundles[@]}" == 1 && -d "${bundles[0]}" ]] || fail 'Live export lacks a unique bundle'
+bundle="${bundles[0]}"
+exported="$bundle/live-$commit.json"
+cmp "$proof" "$exported" && (cd "$bundle" && sha256sum --check --status "live-$commit.json.sha256") || fail 'exported proof differs'
+cmp "$state/live-preflight.tsv" "$bundle/live-preflight.tsv" || fail 'exported TSV differs'
+T_DECISION=NO-GO T_PREFLIGHT_RC=1 refused "$EXIT_PRECHECK_FAILED" 'a later Live failure' validate live run
+control validate live status && grep -Fxq 'live_decision=NO-GO' "$tmp/out" &&
+  grep -Fxq 'live_usb=PENDING' "$tmp/out" || fail 'status retained an older GO'
+refused "$EXIT_PRECHECK_FAILED" 'export after later Live failure' validate export live "$tmp/usb"
 
 # Gate 3 refuses a Live session before reaching any doctor.
 real "$EXIT_SECURITY_BLOCK" 'Final certification is bare-metal only' diagnostics/final-certification.real certify
@@ -123,12 +143,12 @@ installed; rm -rf "$fixture/state/validation"
 refused "$EXIT_PRECHECK_FAILED" 'Gate 3 without the imported Live proof' validate gate3 status
 real "$EXIT_PRECHECK_FAILED" 'requires a current native Live USB proof' diagnostics/final-certification.real certify
 real "$EXIT_PRECHECK_FAILED" 'requires the current native Live USB proof' scripts/release/capture-golden-release.real.sh
-T_HARDWARE=4 refused "$EXIT_SECURITY_BLOCK" 'a Live proof from another PC' validate import "$tmp/usb/live-$commit.json"
-control validate import "$tmp/usb/live-$commit.json" || { cat "$tmp/out" >&2; fail 'matching Live proof not imported'; }
+T_HARDWARE=4 refused "$EXIT_SECURITY_BLOCK" 'a Live proof from another PC' validate import "$exported"
+control validate import "$exported" || { cat "$tmp/out" >&2; fail 'matching Live proof not imported'; }
 # A Live record attempted on the installed system never wipes the imported proof.
 refused "$EXIT_SECURITY_BLOCK" 'Live record from the installed system' validate live run
 [[ -s "$state/imported/live.json" ]] || fail 'installed system lost its imported Live proof'
-cmp "$tmp/usb/live-$commit.json" "$state/imported/live.json" || fail 'imported proof differs'
+cmp "$exported" "$state/imported/live.json" || fail 'imported proof differs'
 
 # An unpromoted Fedora 45 profile is refused by Gate 3, whatever the repository status;
 # the selected promoted release runs.

@@ -6,6 +6,17 @@ source "$REPO_ROOT/lib/live_preflight_probe.sh"
 validation_root() { printf '%s/validation\n' "$STATE_ROOT"; }
 validation_outbox_dir() { printf '%s/outbox\n' "$(validation_root)"; }
 validation_import_dir() { printf '%s/imported\n' "$(validation_root)"; }
+validation_live_report_path() { printf '%s/live-preflight.tsv\n' "$(validation_root)"; }
+validation_live_decision() {
+  local report
+  report="$(validation_live_report_path)"
+  [[ -f "$report" ]] || { printf 'PENDING\n'; return; }
+  awk -F '\t' '$1 == "DECISION" {decision = $2; count++}
+    END {
+      if (count == 1 && decision ~ /^(GO|NO-GO|A_VERIFIER)$/) print decision
+      else print "INCOMPLETE"
+    }' "$report"
+}
 validation_gate_proof_path() { [[ "$1" == 2 ]] || return 1; printf '%s/live-%s.json\n' "$(validation_outbox_dir)" "$(repo_commit)"; }
 validation_imported_proof_path() { [[ "$1" == 2 ]] || return 1; printf '%s/live.json\n' "$(validation_import_dir)"; }
 # Same OS identity (FEDORA_OS_RELEASE_FILE, ID=fedora) as the release selection.
@@ -31,16 +42,19 @@ validation_source_is_clean() {
 validation_require_clean_source() {
   validation_source_is_clean || { ui_error 'Use a clean Git checkout for portable Live evidence'; return "$EXIT_SECURITY_BLOCK"; }
 }
-validation_file_sha256() { [[ -r "$1" ]] || return 1; sha256sum "$1" | awk '{print $1}'; }
-validation_hardware_fingerprint() { python3 "$REPO_ROOT/lib/live_validation.py" hardware; }
+validation_file_sha256() { [[ -r "$1" ]] || return 1; sha256sum -- "$1" | awk '{print $1}'; }
+validation_hardware_fingerprint() {
+  python3 "$REPO_ROOT/lib/live_validation.py" hardware \
+    --nvme-model "${EXPECTED_NVME_MODEL:-CT1000T705SSD3}" --nvme-count "${EXPECTED_NVME_COUNT:-2}"
+}
 validation_write_live_proof() {
   local report="$1" path temporary hardware
   validation_require_live_runtime || return $?
   validation_require_clean_source || return $?
   hardware="$(validation_hardware_fingerprint)" || return "$EXIT_PRECHECK_FAILED"
   path="$(validation_gate_proof_path 2)"
-  mkdir -p "$(dirname "$path")"
-  temporary="$(mktemp)"
+  mkdir -p "$(dirname "$path")" || return "$EXIT_PRECHECK_FAILED"
+  temporary="$(mktemp)" || return "$EXIT_PRECHECK_FAILED"
   if ! python3 "$REPO_ROOT/lib/live_validation.py" create --file "$report" --catalog "$(live_check_catalog)" \
       --commit "$(repo_commit)" --module-plan "$(module_plan_sha256)" --hardware "$hardware" --kernel "$(uname -r)" > "$temporary"; then
     rm -f "$temporary"; return "$EXIT_PRECHECK_FAILED"
@@ -57,35 +71,54 @@ validation_verify_proof() {
   python3 "$REPO_ROOT/lib/live_validation.py" verify --file "$file" --catalog "$(live_check_catalog)" \
     --commit "$(repo_commit)" --module-plan "$(module_plan_sha256)" --hardware "$hardware"
 }
-validation_require_imported_gate() {
-  local file checksum recorded
-  [[ "$1" == 2 ]] || return 1
-  file="$(validation_imported_proof_path 2)" || return 1
+# Compare a canonical sidecar against the staged bytes. Treat its filename as text.
+validation_checked_digest() {
+  local file="$1" sidecar="$2" name="$3" checksum recorded
   [[ -f "$file" && ! -L "$file" && -s "$file" &&
-     -f "$file.sha256" && ! -L "$file.sha256" && -s "$file.sha256" ]] || return 1
+     -f "$sidecar" && ! -L "$sidecar" && -s "$sidecar" ]] || return 1
   checksum="$(validation_file_sha256 "$file")" || return 1
   [[ "$checksum" =~ ^[0-9a-f]{64}$ ]] || return 1
-  # Compare the exact canonical sidecar, never follow a filename from it.
-  recorded="$(cat -- "$file.sha256")" || return 1
-  [[ "$recorded" == "$checksum  $(basename "$file")" ]] || return 1
+  recorded="$(cat -- "$sidecar")" || return 1
+  [[ "$recorded" == "$checksum  $name" ]] || return 1
+  printf '%s\n' "$checksum"
+}
+validation_require_imported_gate() {
+  local file
+  file="$(validation_imported_proof_path "$1")" || return 1
+  validation_checked_digest "$file" "$file.sha256" "$(basename -- "$file")" >/dev/null || return 1
   validation_verify_proof "$file" 2
 }
-validation_import_proof() {
+validation_import_proof() (
   local source="$1" destination checksum
-  [[ -s "$source" ]] || { ui_error "Live proof missing: $source"; return "$EXIT_PRECHECK_FAILED"; }
-  validation_verify_proof "$source" 2 || { ui_error 'Live proof is incomplete, stale or belongs to another source/hardware'; return "$EXIT_SECURITY_BLOCK"; }
+  [[ -f "$source" && ! -L "$source" && -s "$source" ]] || {
+    ui_error "Live proof missing or not a regular file: $source"
+    return "$EXIT_PRECHECK_FAILED"
+  }
   destination="$(validation_imported_proof_path 2)"
   mkdir -p "$(dirname "$destination")" || return "$EXIT_PRECHECK_FAILED"
-  # A valid source may replace the previous import. Invalidate the completion
-  # marker first so an interrupted JSON/hash/sidecar write cannot authorize APPLY.
+  staged="$(mktemp "$(dirname "$destination")/.live-import.XXXXXXXX")" || return "$EXIT_PRECHECK_FAILED"
+  trap 'rm -f -- "$staged"' EXIT
+  cat -- "$source" > "$staged" || return "$EXIT_PRECHECK_FAILED"
+  checksum="$(validation_checked_digest "$staged" "$source.sha256" "$(basename -- "$source")")" || {
+    ui_error 'Live transfer checksum is missing or does not match the JSON; copy both original files again'
+    return "$EXIT_SECURITY_BLOCK"
+  }
+  validation_verify_proof "$staged" 2 || {
+    ui_error 'Live proof is incomplete, stale or belongs to another source/hardware'
+    return "$EXIT_SECURITY_BLOCK"
+  }
+  # Only validated input can supersede an existing import. The local checksum
+  # is the completion marker and is published after the exact staged bytes.
   rm -f -- "$destination.sha256" || return "$EXIT_PRECHECK_FAILED"
-  evidence_atomic_write "$destination" 0600 < "$source" || return "$EXIT_PRECHECK_FAILED"
-  validation_verify_proof "$destination" 2 || return "$EXIT_SECURITY_BLOCK"
-  checksum="$(validation_file_sha256 "$destination")" || return "$EXIT_PRECHECK_FAILED"
-  printf '%s  %s\n' "$checksum" "$(basename "$destination")" | evidence_atomic_write "$destination.sha256" 0600 || return "$EXIT_PRECHECK_FAILED"
-  validation_require_imported_gate 2 || return "$EXIT_SECURITY_BLOCK"
+  evidence_atomic_write "$destination" 0600 < "$staged" || return "$EXIT_PRECHECK_FAILED"
+  printf '%s  %s\n' "$checksum" "$(basename -- "$destination")" |
+    evidence_atomic_write "$destination.sha256" 0600 || return "$EXIT_PRECHECK_FAILED"
+  if ! validation_require_imported_gate 2; then
+    rm -f -- "$destination.sha256" || return "$EXIT_PRECHECK_FAILED"
+    return "$EXIT_SECURITY_BLOCK"
+  fi
   printf '%s\n' "$destination"
-}
+)
 # Kept as a common internal predicate: Live observations -> installed qualification.
 validation_require_chain() { validation_require_imported_gate 2; }
 
@@ -105,25 +138,46 @@ validation_suspend_evidence_valid() {
   [[ "$(evidence_marker_value "$file" cycle_id)" =~ ^[0-9a-f]{64}$ ]]
 }
 
-validation_export_proof() {
-  local gate="$1" destination_dir="$2" source destination checksum
+validation_current_live_proof() {
+  local file
+  [[ "$(validation_live_decision)" == GO ]] || return 1
+  file="$(validation_gate_proof_path 2)" || return 1
+  validation_verify_proof "$file" 2 || return 1
+  printf '%s\n' "$file"
+}
+
+validation_export_proof() (
+  local gate="$1" destination_dir="$2" source report='' bundle destination checksum
   case "$gate" in 2) ;; *) return "$EXIT_USAGE" ;; esac
-  source="$(validation_gate_proof_path "$gate")"
-  if ! validation_verify_proof "$source" "$gate"; then
+  if validation_runtime_is_live; then
+    source="$(validation_current_live_proof)" || return "$EXIT_PRECHECK_FAILED"
+    report="$(validation_live_report_path)"
+  else
     source="$(validation_imported_proof_path "$gate")"
     validation_require_imported_gate "$gate" || return "$EXIT_PRECHECK_FAILED"
   fi
-  mkdir -p "$destination_dir"
-  destination="$destination_dir/$(basename "$source")"
-  install -m 0600 "$source" "$destination" || return "$EXIT_PRECHECK_FAILED"
-  checksum="$(validation_file_sha256 "$destination")" || return "$EXIT_PRECHECK_FAILED"
-  printf '%s  %s\n' "$checksum" "$(basename "$destination")" > "$destination.sha256" || return "$EXIT_PRECHECK_FAILED"
+  checksum="$(validation_file_sha256 "$source")" || return "$EXIT_PRECHECK_FAILED"
+  [[ "$checksum" =~ ^[0-9a-f]{64}$ ]] || return "$EXIT_PRECHECK_FAILED"
+  mkdir -p -- "$destination_dir" || return "$EXIT_PRECHECK_FAILED"
+  bundle="$(mktemp -d -- "$destination_dir/live-$(repo_commit)-XXXXXXXX")" || return "$EXIT_PRECHECK_FAILED"
+  destination="$bundle/$(basename -- "$source")"
+  umask 077
+  cp -- "$source" "$destination" || return "$EXIT_PRECHECK_FAILED"
+  if [[ -n "$report" ]]; then
+    cp -- "$report" "$bundle/live-preflight.tsv" || return "$EXIT_PRECHECK_FAILED"
+  fi
+  # Respect mount permissions on FAT/exFAT. Publish the completion sidecar
+  # only after the JSON and its corresponding Live report have been copied.
+  [[ "$(validation_file_sha256 "$destination")" == "$checksum" ]] || return "$EXIT_PRECHECK_FAILED"
+  printf '%s  %s\n' "$checksum" "$(basename -- "$destination")" > "$bundle/.sha256.tmp" || return "$EXIT_PRECHECK_FAILED"
+  mv -T -- "$bundle/.sha256.tmp" "$destination.sha256" || return "$EXIT_PRECHECK_FAILED"
   printf '%s\n' "$destination"
-}
+)
 
 validation_gate_state() {
   local gate="$1"
-  if validation_require_imported_gate "$gate" || { validation_runtime_is_live && validation_verify_proof "$(validation_gate_proof_path "$gate")" "$gate"; }; then
+  if validation_require_imported_gate "$gate" ||
+     { [[ "$gate" == 2 ]] && validation_runtime_is_live && validation_current_live_proof >/dev/null; }; then
     printf 'PASS\n'
   else
     printf 'PENDING\n'

@@ -12,28 +12,46 @@ usage() {
 Usage: ./control.sh validate live [plan|run|status]
   plan    Show the native Live USB checks without running them.
   run     Observe this PC, collect explicit human answers and save a portable record.
-  status  Show the local/imported Live record for this source and hardware.
+  status  Show the last Live decision and the available proof.
 
 After a successful run, save the record outside the temporary Live session:
   ./control.sh validate export live /path/to/writable/external-support
 After installation, clone the same source and import the saved JSON:
-  ./control.sh validate import /path/to/live-COMMIT.json
+  ./control.sh validate import /path/to/export-directory/live-COMMIT.json
 TXT
 }
 
 live_run() {
   local report proof
   validation_require_live_runtime || return $?
-  # Invalidate both local forms before a new attempt, including failed prechecks.
-  rm -f "$(validation_gate_proof_path 2)" "$(validation_imported_proof_path 2)" "$(validation_imported_proof_path 2).sha256"
+  source "$REPO_ROOT/lib/install_lock.sh"
+  install_lock_acquire || return $?
+  umask 077
+  report="$(validation_live_report_path)"
+  # Invalidate the previous attempt before collecting new observations.
+  rm -f -- "$report" "$(validation_gate_proof_path 2)" \
+    "$(validation_imported_proof_path 2)" "$(validation_imported_proof_path 2).sha256"
   validation_require_clean_source || return $?
-  report="$(validation_root)/live-preflight.tsv"
   mkdir -p "$(dirname "$report")"
-  if ! bash "$REPO_ROOT/diagnostics/live-preflight.sh" | tee "$report"; then
+  # The diagnostic can confirm observations only. Publish the GO row after
+  # the portable proof exists. Keep failed observations visible as they arrive.
+  if ! EXPECTED_NVME_MODEL="${EXPECTED_NVME_MODEL:-CT1000T705SSD3}" \
+      EXPECTED_NVME_COUNT="${EXPECTED_NVME_COUNT:-2}" bash "$REPO_ROOT/diagnostics/live-preflight.sh" |
+      awk -F '\t' '$1 != "DECISION" || $2 != "GO" { print; fflush() }' | tee "$report"; then
     ui_error "Live checks are incomplete or failed; review $report"
     return "$EXIT_PRECHECK_FAILED"
   fi
-  proof="$(validation_write_live_proof "$report")" || return $?
+  if ! proof="$(validation_write_live_proof "$report")"; then
+    printf 'DECISION\tA_VERIFIER\tObservations completed but no portable Live proof could be created\n' | tee -a "$report"
+    ui_error "No portable proof is available; review the identity or write error above and retry"
+    return "$EXIT_PRECHECK_FAILED"
+  fi
+  if ! printf 'DECISION\tGO\tPREINSTALL_ONLY: portable proof ready; installed system NOT_CERTIFIED\n' >> "$report"; then
+    rm -f -- "$proof"
+    ui_error "Cannot record the final Live decision in $report"
+    return "$EXIT_PRECHECK_FAILED"
+  fi
+  printf 'DECISION\tGO\tPREINSTALL_ONLY: portable proof ready; installed system NOT_CERTIFIED\n'
   ui_check OK 'Live USB compatibility record' "$proof"
   printf '\nSave this JSON outside the Live HOME before rebooting. The session is temporary.\n'
   printf 'This records pre-installation observations only; installed services and Rocky remain to qualify.\n'
@@ -48,7 +66,7 @@ case "${1:-plan}" in
   run) live_run ;;
   status)
     ui_banner 'LIVE USB PRE-INSTALLATION' 'CURRENT SOURCE AND PHYSICAL IDENTITIES'
-    printf 'live_usb=%s\n' "$(validation_gate_state 2)"
+    printf 'live_decision=%s\nlive_usb=%s\n' "$(validation_live_decision)" "$(validation_gate_state 2)"
     ;;
   -h|--help) usage ;;
   *) usage >&2; exit "$EXIT_USAGE" ;;

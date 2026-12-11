@@ -24,7 +24,7 @@ cp "$fixture_root/repo/manifests/module-plan.conf" "$fixture_root/original-plan"
   FIXTURE_FAIL_WRITE=''
   FIXTURE_FAIL_HASH=''
   FIXTURE_CAT_FAIL=false
-  FIXTURE_INSTALL_FAIL=false
+  FIXTURE_EXPORT_FAILURE=''
   source "$ROOT/lib/constants.sh"
   source "$ROOT/lib/evidence.sh"
   source "$ROOT/lib/validation_gates.sh"
@@ -49,9 +49,14 @@ cp "$fixture_root/repo/manifests/module-plan.conf" "$fixture_root/original-plan"
     fi
     command cat "$@"
   }
-  install() {
-    [[ "$FIXTURE_INSTALL_FAIL" != true ]] || return 37
-    command install "$@"
+  cp() {
+    local target="${*: -1}"
+    case "$FIXTURE_EXPORT_FAILURE" in
+      json) [[ "$target" != *.json ]] || return 37 ;;
+      report) [[ "$target" != */live-preflight.tsv ]] || return 37 ;;
+      checksum) [[ "$target" != *.json ]] || mkdir -- "$target.sha256" || return 37 ;;
+    esac
+    command cp "$@"
   }
   # Keep the actual atomic writer for normal paths and inject a precise failure
   # for the selected artifact. This also works when the runner itself is root.
@@ -62,7 +67,7 @@ cp "$fixture_root/repo/manifests/module-plan.conf" "$fixture_root/original-plan"
   }
   eval "$(declare -f validation_file_sha256 | sed '1s/validation_file_sha256/fixture_file_sha256/')"
   validation_file_sha256() {
-    [[ "$1" != "$FIXTURE_FAIL_HASH" ]] || return 37
+    [[ "$1" != "$FIXTURE_FAIL_HASH" && "$1" != "$fixture_root/export-hash-failure/"* ]] || return 37
     fixture_file_sha256 "$@"
   }
   assert_fails() {
@@ -91,6 +96,8 @@ cp "$fixture_root/repo/manifests/module-plan.conf" "$fixture_root/original-plan"
     printf 'DECISION\tGO\tpreinstallation only; installed system NOT_CERTIFIED\n'
   } > "$report"
 
+  mkdir -p "$(validation_root)"
+  cp "$report" "$(validation_live_report_path)"
   validation_require_live_runtime || fail 'native Live runtime was rejected'
   assert_fails 'Live runtime certifying installed services' validation_require_installed_runtime
   proof="$(validation_write_live_proof "$report")" || fail 'Live proof creation failed'
@@ -117,6 +124,17 @@ PY_VALIDATE
   exported="$(validation_export_proof 2 "$fixture_root/external-support")" || fail 'Live export failed'
   cmp -s "$proof" "$exported" || fail 'export changed the proof bytes'
   check_sidecar "$exported"
+  cmp -s "$report" "$(dirname "$exported")/live-preflight.tsv" || fail 'exported report differs'
+  repeated="$(validation_export_proof 2 "$fixture_root/external-support")" || fail 'second export failed'
+  [[ "$exported" != "$repeated" ]] || fail 'second export overwrote an earlier bundle'
+  FIXTURE_EXPORT_FAILURE=report
+  assert_fails 'report copy interrupted' validation_export_proof 2 "$fixture_root/export-report-failure"
+  FIXTURE_EXPORT_FAILURE=''
+  [[ -z "$(find "$fixture_root/export-report-failure" -name '*.sha256' -print)" ]] ||
+    fail 'incomplete export has a completion checksum'
+  printf 'DECISION\tNO-GO\tfailed subsequent attempt\n' > "$(validation_live_report_path)"
+  assert_fails 'latest attempt failed' validation_export_proof 2 "$fixture_root/external-support"
+  check_sidecar "$exported"
   assert_fails 'obsolete gate 1 export' validation_export_proof 1 "$fixture_root/obsolete-export"
 
   # Same source and physical identities after installation, with a different
@@ -133,6 +151,18 @@ PY_VALIDATE
   validation_require_chain || fail 'installed qualification did not find its matching Live proof'
   apply_gate_require_live_proof || fail 'real APPLY prerequisite refused valid imported proof'
   cp "$imported.sha256" "$fixture_root/valid-sidecar"
+  mkdir -p "$fixture_root/interrupted-transfer"
+  transfer="$fixture_root/interrupted-transfer/$(basename -- "$exported")"
+  cp "$exported" "$transfer"
+  assert_fails 'input checksum missing' validation_import_proof "$transfer"
+  cp "$exported.sha256" "$transfer.sha256"
+  printf '\n' >> "$transfer"
+  assert_fails 'input bytes changed with unchanged semantics' validation_import_proof "$transfer"
+  printf '{' > "$transfer"
+  assert_fails 'interrupted input JSON' validation_import_proof "$transfer"
+  cmp -s "$imported" "$exported" || fail 'invalid transport replaced the previously imported JSON'
+  cmp -s "$imported.sha256" "$fixture_root/valid-sidecar" || fail 'invalid transport replaced the previously imported checksum'
+  apply_gate_require_live_proof || fail 'invalid transport revoked the previous valid import'
   rm -f "$imported.sha256"
   assert_fails 'missing imported checksum' validation_require_imported_gate 2
   assert_fails 'APPLY with missing Gate 2 checksum' apply_gate_require_live_proof
@@ -182,6 +212,7 @@ elif sys.argv[3]=='virtualbox': data['environment']='virtualbox'
 else: data['checks'][-1]['status']='FAIL'
 with open(sys.argv[2], 'w') as handle: json.dump(data,handle)
 PY_FORGE
+    (cd "$fixture_root" && sha256sum -- "$(basename "$forged")") > "$forged.sha256"
     assert_fails "$variant import" validation_import_proof "$forged"
     [[ "$(validation_file_sha256 "$imported")" == "$before" ]] || fail 'rejected proof overwrote a valid imported record'
   done
@@ -220,15 +251,12 @@ PY_FORGE
   FIXTURE_FAIL_HASH=''
   assert_fails 'hash failure invalidates incomplete import' apply_gate_require_live_proof
   imported="$(validation_import_proof "$exported")" || fail 'reimport after hash failure failed'
-  FIXTURE_INSTALL_FAIL=true
-  assert_fails 'export JSON install failure' validation_export_proof 2 "$fixture_root/export-json-failure"
-  FIXTURE_INSTALL_FAIL=false
-  export_dir="$fixture_root/export-checksum-failure"
-  mkdir -p "$export_dir/$(basename "$imported").sha256"
-  assert_fails 'export checksum write failure' validation_export_proof 2 "$export_dir"
-  FIXTURE_FAIL_HASH="$fixture_root/export-hash-failure/$(basename "$imported")"
-  assert_fails 'export checksum calculation failure' validation_export_proof 2 "$fixture_root/export-hash-failure"
-  FIXTURE_FAIL_HASH=''
+  FIXTURE_EXPORT_FAILURE=json
+  assert_fails 'export JSON copy failure' validation_export_proof 2 "$fixture_root/export-json-failure"
+  FIXTURE_EXPORT_FAILURE=checksum
+  assert_fails 'export checksum write failure' validation_export_proof 2 "$fixture_root/export-checksum-failure"
+  FIXTURE_EXPORT_FAILURE=''
+  assert_fails 'export destination checksum calculation failure' validation_export_proof 2 "$fixture_root/export-hash-failure"
   exported_after_error="$(validation_export_proof 2 "$fixture_root/export-recovered")" || fail 'export failed after restoring the target'
   check_sidecar "$exported_after_error"
 )
@@ -240,7 +268,7 @@ PY_FORGE
 wrapper_repo="$fixture_root/wrapper-repo"
 mkdir -p "$wrapper_repo/lib" "$wrapper_repo/scripts/validation" "$wrapper_repo/diagnostics"
 cp "$ROOT/scripts/validation/live-usb.sh" "$wrapper_repo/scripts/validation/live-usb.sh"
-cp "$ROOT/lib/validation_gates.sh" "$ROOT/lib/live_preflight_probe.sh" "$wrapper_repo/lib/"
+cp "$ROOT/lib/validation_gates.sh" "$ROOT/lib/live_preflight_probe.sh" "$ROOT/lib/install_lock.sh" "$wrapper_repo/lib/"
 command cat > "$wrapper_repo/lib/bootstrap.sh" <<'BOOTSTRAP'
 engine_bootstrap() {
   STATE_ROOT="${FGC_TEST_LIVE_STATE:?}"
@@ -260,10 +288,10 @@ wrapper_state="$fixture_root/wrapper-state"
 old_outbox="$wrapper_state/validation/outbox/live-1111111111111111111111111111111111111111.json"
 old_imported="$wrapper_state/validation/imported/live.json"
 mkdir -p "$(dirname "$old_outbox")" "$(dirname "$old_imported")"
-cp "$fixture_root/external-support/$(basename "$old_outbox")" "$old_outbox"
+printf 'previous proof\n' > "$old_outbox"
 cp "$old_outbox" "$old_imported"
 printf 'previous checksum\n' > "$old_imported.sha256"
-if FGC_TEST_LIVE_STATE="$wrapper_state" FGC_TEST_REAL_ROOT="$ROOT" \
+if FGC_TEST_LIVE_STATE="$wrapper_state" FGC_TEST_REAL_ROOT="$ROOT" XDG_RUNTIME_DIR="$fixture_root" \
     bash "$wrapper_repo/scripts/validation/live-usb.sh" run > "$fixture_root/wrapper-output.log" 2>&1; then
   fail 'failed new Live observations were incorrectly reported successful'
 fi
