@@ -45,20 +45,6 @@ record_suspend(){
 }
 
 valid_coldstart(){ local f="$evidence_dir/nautilus-coldstart.ok" elapsed; [[ -s "$f" ]] || return 1; grep -Fxq "fingerprint=$(final_fingerprint)" "$f" || return 1; elapsed="$(awk -F= '$1=="elapsed_ms" {print $2; exit}' "$f")"; [[ "$elapsed" =~ ^[0-9]+$ ]] || return 1; (( elapsed <= ${NAUTILUS_COLDSTART_HARD_LIMIT_MS:-2000} )); }
-runtime_stack_valid(){
-  validation_require_installed_runtime || return 1
-  "$REPO_ROOT/diagnostics/driver-doctor" --quiet || return 1
-  "$REPO_ROOT/diagnostics/application-runtime-doctor" --quiet || return 1
-  "$REPO_ROOT/diagnostics/backup-doctor" --certify-status --quiet || return 1
-  "$REPO_ROOT/diagnostics/physical-runtime-doctor" --quiet status || return 1
-  "$REPO_ROOT/diagnostics/performance-doctor" --quiet --certify || return 1
-  is_true "${GAMING_ENABLE:-false}" || return 1
-  "$REPO_ROOT/diagnostics/gaming-doctor" --quiet || return 1
-  if is_true "${ENABLE_KVM:-true}"; then
-    "$REPO_ROOT/diagnostics/kvm-domain-doctor" --quiet --require-guests || return 1
-  fi
-}
-
 certify(){
   require_baremetal; require_validation_chain
   # A previous certificate cannot stand in for this attempt: if any check below
@@ -96,13 +82,21 @@ certify(){
 }
 
 status(){
-  local marker_valid=false runtime_valid=false
+  local recorded runtime=NOT_CHECKED
   ui_banner 'GOLDEN WORKSTATION' 'POST-APPLY CERTIFICATION'; ui_meta Kernel "$(uname -r)"; ui_meta Fingerprint "$(final_fingerprint)"; ui_meta Gaming "${GAMING_ENABLE:-false}"
   validation_require_chain && ui_check OK 'Live USB pre-installation proof' PASS || ui_check WARN 'Live USB pre-installation proof' 'missing/stale for current source'
   "$REPO_ROOT/diagnostics/host-security-policy-doctor" --quiet && ui_meta 'HOST policy' 'Secure Boot OFF / disk encryption forbidden' || ui_meta 'HOST policy' 'NON-COMPLIANT'
   ui_meta 'Unique suspend PASS cycles' "$(suspend_count) / ${FINAL_CERT_MIN_SUSPEND_CYCLES:-5}"; valid_coldstart && ui_check OK 'Nautilus cold-start' PASS || ui_check WARN 'Nautilus cold-start' missing
-  validation_final_certificate_valid && marker_valid=true
-  runtime_stack_valid && runtime_valid=true
-  if [[ "$marker_valid" == true && "$runtime_valid" == true ]]; then ui_check OK Certification 'valid and live runtime contracts still match'; elif [[ "$marker_valid" == true ]]; then ui_check WARN Certification 'STALE: live driver/application/backup/physical/performance/gaming/KVM contract drifted'; else ui_check WARN Certification 'not yet certified for current runtime/configuration/validation stack'; fi
+  recorded="$(validation_final_certificate_state)"
+  if runtime_is_baremetal && ! validation_runtime_is_live; then
+    runtime=FAIL
+    validation_final_runtime_valid && runtime=PASS
+  fi
+  ui_meta 'Recorded certificate' "$recorded"
+  case "$runtime" in
+    PASS) ui_check OK 'Current runtime checks' PASS ;;
+    FAIL) ui_check WARN 'Current runtime checks' 'FAIL: inspect driver, applications, backup, physical, performance, gaming or KVM diagnostics' ;;
+    *) ui_meta 'Current runtime checks' "$runtime" ;;
+  esac
 }
 case "${1:-status}" in status) status;; record-suspend) record_suspend;; certify) certify;; *) echo 'Usage: final-certification [status|record-suspend|certify]' >&2; exit "$EXIT_USAGE";; esac

@@ -207,9 +207,32 @@ validation_final_certificate_valid() {
   fi
 }
 
+validation_final_certificate_state() {
+  if [[ ! -s "$STATE_ROOT/final/certified.ok" ]]; then
+    printf 'PENDING\n'
+  elif validation_final_certificate_valid; then
+    printf 'VALID\n'
+  else
+    printf 'STALE\n'
+  fi
+}
+
+validation_final_runtime_valid() {
+  validation_require_installed_runtime || return 1
+  "$REPO_ROOT/diagnostics/driver-doctor" --quiet || return 1
+  "$REPO_ROOT/diagnostics/application-runtime-doctor" --quiet || return 1
+  "$REPO_ROOT/diagnostics/backup-doctor" --certify-status --quiet || return 1
+  "$REPO_ROOT/diagnostics/physical-runtime-doctor" --quiet status || return 1
+  "$REPO_ROOT/diagnostics/performance-doctor" --quiet --certify || return 1
+  is_true "${GAMING_ENABLE:-false}" || return 1
+  "$REPO_ROOT/diagnostics/gaming-doctor" --quiet || return 1
+  if is_true "${ENABLE_KVM:-true}"; then
+    "$REPO_ROOT/diagnostics/kvm-domain-doctor" --quiet --require-guests || return 1
+  fi
+}
+
 validation_pipeline_status() {
-  local live final='PENDING'
-  live="$(validation_gate_state 2)"
-  if validation_final_certificate_valid; then final=PASS; fi
-  printf 'runtime=%s\nproject_commit=%s\nlive_usb=%s\ngate3_final=%s\n' "$(runtime_environment)" "$(repo_commit)" "$live" "$final"
+  printf 'runtime=%s\nproject_commit=%s\nlive_usb=%s\n' \
+    "$(runtime_environment)" "$(repo_commit)" "$(validation_gate_state 2)"
+  printf 'gate3_certificate=%s\ngate3_runtime=NOT_CHECKED\n' "$(validation_final_certificate_state)"
 }

@@ -59,6 +59,8 @@ L'APPLY n'est autorisé qu'avec : preuve Gate 2 importée et valide, baseline ce
 
 ## 4. Gate 3 — système installé
 
+`./control.sh validate status` affiche la validité de la preuve enregistrée (`gate3_certificate`) et indique `gate3_runtime=NOT_CHECKED`. Utiliser `./control.sh validate gate3 status` pour vérifier l'état actuel des composants. Un certificat enregistré peut rester `VALID` alors qu'un contrôle courant échoue, par exemple si le dépôt Borg est devenu inaccessible.
+
 Tout se fait sur le PC, dans la vraie session GNOME Wayland, avec l'écran et les périphériques du quotidien. Aucun essai long ou interactif ne s'exécute pendant l'APPLY. La [fiche physique](PHYSICAL_QUALIFICATION_CHECKLIST.md) sert à consigner les résultats.
 
 ### Diagnostics de l'hôte

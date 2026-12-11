@@ -109,7 +109,7 @@ cc_header() {
   printf ' %s\n' "${CC_DASHBOARD[performance_detail]}"
   printf '  Backup      '
   cc_badge "${CC_DASHBOARD[backup]}"
-  printf ' %-24s Certif.  ' "${CC_DASHBOARD[backup_detail]}"
+  printf ' %-24s Certificat (preuve) ' "${CC_DASHBOARD[backup_detail]}"
   cc_badge "${CC_DASHBOARD[cert]}"
   printf '\n'
   printf '  KVM         '
