@@ -160,8 +160,8 @@ PY_VALIDATE
   assert_fails 'input bytes changed with unchanged semantics' validation_import_proof "$transfer"
   printf '{' > "$transfer"
   assert_fails 'interrupted input JSON' validation_import_proof "$transfer"
-  cmp -s "$imported" "$exported" && cmp -s "$imported.sha256" "$fixture_root/valid-sidecar" ||
-    fail 'invalid transport replaced the previously imported proof'
+  cmp -s "$imported" "$exported" || fail 'invalid transport replaced the previously imported JSON'
+  cmp -s "$imported.sha256" "$fixture_root/valid-sidecar" || fail 'invalid transport replaced the previously imported checksum'
   apply_gate_require_live_proof || fail 'invalid transport revoked the previous valid import'
   rm -f "$imported.sha256"
   assert_fails 'missing imported checksum' validation_require_imported_gate 2
