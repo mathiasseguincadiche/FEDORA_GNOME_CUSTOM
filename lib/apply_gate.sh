@@ -67,7 +67,7 @@ apply_gate_require_clean_git() {
   [[ -z "$status" ]]
 }
 
-apply_gate_require_live_proof() { validation_require_imported_gate 2; }
+apply_gate_require_live_proof() { validation_require_imported_gate 2 fresh; }
 
 apply_gate_require_dryrun() {
   is_true "${REQUIRE_SAME_COMMIT_DRYRUN:-true}" || return 0

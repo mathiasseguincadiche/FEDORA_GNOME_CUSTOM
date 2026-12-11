@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Live observations stay portable preinstallation evidence, using only fixtures."""
 import copy
+from datetime import datetime, timedelta, timezone
 import importlib.util
 import json
 from pathlib import Path
@@ -43,7 +44,7 @@ def proof():
             "project_commit": COMMIT, "module_plan_sha256": PLAN,
             "source_tree_clean": True, "hardware_certification": "PREINSTALL_ONLY",
             "hardware_fingerprint_sha256": HARDWARE, "live_kernel": "7.1.8-live.fc45.x86_64",
-            "checks": results(), "created_utc": "2026-10-27T12:00:00Z"}
+            "checks": results(), "created_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")}
 
 
 def verify(value, commit=COMMIT, plan=PLAN, hardware=HARDWARE):
@@ -176,6 +177,19 @@ class LiveProofPolicy(unittest.TestCase):
             self.assertEqual(schema["properties"]["hardware_certification"]["const"], "PREINSTALL_ONLY")
 
 
+    def test_initial_admission_age_and_future_timestamp(self):
+        now = datetime(2026, 12, 11, tzinfo=timezone.utc)
+        value = proof()
+        value["created_utc"] = (now - timedelta(days=8)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        LIVE.verify(value, CATALOG, COMMIT, PLAN, HARDWARE, now=now)
+        with self.assertRaises(ValueError):
+            LIVE.verify(value, CATALOG, COMMIT, PLAN, HARDWARE, max_age_days=7, now=now)
+        LIVE.verify(value, CATALOG, COMMIT, PLAN, HARDWARE, max_age_days=9, now=now)
+        value["created_utc"] = (now + timedelta(seconds=1)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        with self.assertRaises(ValueError):
+            LIVE.verify(value, CATALOG, COMMIT, PLAN, HARDWARE, now=now)
+
+
 class StableHardwareIdentity(unittest.TestCase):
     def setUp(self):
         self.temporary = tempfile.TemporaryDirectory(prefix="fgc-live-hardware-")
@@ -186,6 +200,10 @@ class StableHardwareIdentity(unittest.TestCase):
         board.mkdir(parents=True)
         (board / "board_vendor").write_text("Micro-Star International Co., Ltd.\n")
         (board / "board_name").write_text("MAG B850M MORTAR WIFI\n")
+        (board / "bios_version").write_text("1.0\n")
+        (board / "bios_date").write_text("11/01/2026\n")
+        self.meminfo = self.root / "meminfo"
+        self.meminfo.write_text("MemTotal:       49000000 kB\n")
         self.card = self.sysroot / "class/drm/card7"
         self.add_gpu(self.card)
         self.add_gpu(self.sysroot / "class/drm/card7-DP-1")
@@ -207,7 +225,7 @@ class StableHardwareIdentity(unittest.TestCase):
         with mock.patch.object(LIVE.subprocess, "check_output",
                                side_effect=AssertionError("fixture identity must not inspect host disks")):
             return LIVE.hardware_identity(self.sysroot, self.cpuinfo,
-                                          self.disks if disks is None else disks)
+                                          self.disks if disks is None else disks, meminfo=self.meminfo)
 
     def test_two_serials_are_sorted_and_gpu_connector_is_not_an_extra_gpu(self):
         identity = self.identity()
@@ -223,7 +241,7 @@ class StableHardwareIdentity(unittest.TestCase):
                         mountpoints=["/" if number == 8 else "/data"])
         self.cpuinfo.write_text(self.cpuinfo.read_text().replace("cpu MHz : 2000", "cpu MHz : 5500"))
         self.assertEqual(LIVE.digest_identity(before), LIVE.digest_identity(self.identity(disks)))
-        self.assertEqual(set(before), {"cpu", "board", "gpu", "nvme"})
+        self.assertEqual(set(before), {"cpu", "board", "gpu", "nvme", "memory_class_gib"})
         self.assertTrue(all(set(disk) == {"model", "serial"} for disk in before["nvme"]))
 
     def test_missing_duplicate_or_extra_t705_serials_are_refused(self):
@@ -247,6 +265,14 @@ class StableHardwareIdentity(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     self.identity(disks)
         self.assertEqual(LIVE.storage_observation(self.disks + [{"type": "disk", "tran": "usb"}])[0], "PASS")
+
+    def test_changed_bios_or_memory_changes_identity(self):
+        before = self.identity()
+        (self.sysroot / "class/dmi/id/bios_version").write_text("2.0\n")
+        self.assertNotEqual(before, self.identity())
+        (self.sysroot / "class/dmi/id/bios_version").write_text("1.0\n")
+        self.meminfo.write_text("MemTotal:       32000000 kB\n")
+        self.assertNotEqual(before, self.identity())
 
     def test_changed_physical_serial_or_board_changes_the_identity(self):
         original = LIVE.digest_identity(self.identity())

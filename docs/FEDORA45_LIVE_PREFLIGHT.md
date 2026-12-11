@@ -158,3 +158,5 @@ L'import vérifie les octets du JSON contre le `.sha256` d'origine, puis les ré
 Poursuivre ensuite le [guide d'installation](INSTALLATION_GUIDE.md#le-parcours), qui fait foi pour l'ordre des étapes suivantes.
 
 Le contrôle Live ne sélectionne pas le SSD à effacer et ne valide pas sa santé. Voir deux T705 ne suffit pas : identifier séparément le SSD système et le SSD `/data` par leurs numéros de série. Le script ne lance ni installation, ni formatage, ni montage des SSD, ni modification de firmware, ni installation de paquets.
+
+Pour une première importation et l’APPLY initial, la preuve Live doit dater de sept jours au maximum par défaut (`LIVE_PROOF_MAX_AGE_DAYS`, entier de 1 à 365, à définir de façon identique lors de l’import et de l’APPLY). Les dates futures sont refusées. Ce délai ne périme pas à lui seul un certificat Golden déjà enregistré. L’identité Live inclut aussi la version et la date du BIOS ainsi que la classe de mémoire (arrondie à 4 Gio pour tolérer les réservations du noyau). Refaire les essais après une modification du BIOS ou de la mémoire, y compris les réglages de fréquence que cette classe ne détecte pas.
