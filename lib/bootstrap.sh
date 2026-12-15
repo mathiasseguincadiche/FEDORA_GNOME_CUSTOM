@@ -31,7 +31,7 @@ engine_load_libraries() {
 
 engine_bootstrap() {
   engine_load_libraries
-  logging_init
+  logging_init || return 1
   config_load
   RUNTIME_ENVIRONMENT="$(runtime_environment_detect)"
   export RUNTIME_ENVIRONMENT

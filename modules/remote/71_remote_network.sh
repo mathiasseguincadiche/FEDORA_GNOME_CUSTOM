@@ -5,6 +5,7 @@ set -Eeuo pipefail
 # Contrat de module : precheck, plan, apply, postcheck (docs/ARCHITECTURE.md, section « Contrat d'exécution »).
 
 source "$REPO_ROOT/lib/remote_access.sh"
+source "$REPO_ROOT/lib/vendor_keys.sh"
 
 remote_network_precheck() {
   remote_enabled || return 0
@@ -13,6 +14,8 @@ remote_network_precheck() {
   for file in config/repos/tailscale.repo manifests/packages-remote-fedora.txt manifests/packages-remote-vendor.txt; do
     [[ -r "$REPO_ROOT/$file" ]] || { log_error REMOTE "missing $file"; return "$EXIT_PRECHECK_FAILED"; }
   done
+  # Pinned Tailscale key: an unapproved rotation stops the run before any change.
+  vendor_key_check "$REPO_ROOT" tailscale-stable || return "$EXIT_PRECHECK_FAILED"
 }
 
 remote_network_plan() {
@@ -125,7 +128,7 @@ remote_network_wol() {
 
 remote_network_apply() {
   remote_enabled || return 0
-  run_mutating REMOTE sudo install -m 0644 "$REPO_ROOT/config/repos/tailscale.repo" /etc/yum.repos.d/tailscale.repo || return "$EXIT_APPLY_FAILED"
+  run_mutating REMOTE sudo bash "$REPO_ROOT/scripts/packages/install-vendor-repo.sh" tailscale-stable || return "$EXIT_APPLY_FAILED"
   install_manifest_packages REMOTE "$REPO_ROOT/manifests/packages-remote-fedora.txt" || return "$EXIT_APPLY_FAILED"
   install_manifest_packages REMOTE "$REPO_ROOT/manifests/packages-remote-vendor.txt" || return "$EXIT_APPLY_FAILED"
   run_mutating REMOTE sudo systemctl enable --now tailscaled.service || return "$EXIT_APPLY_FAILED"

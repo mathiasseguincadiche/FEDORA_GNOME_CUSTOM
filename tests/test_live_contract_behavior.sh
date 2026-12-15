@@ -310,7 +310,9 @@ classified = {
     # Constants and Bash internals.
     "internal": {"BASHPID", "BASH_SOURCE", "EXIT_PRECHECK_FAILED", "EXIT_SECURITY_BLOCK", "EXIT_USAGE",
                  "VALIDATION_LIVE_PARAMETERS", "VALIDATION_LIVE_OVERRIDES",
-                 "VALIDATION_LIVE_PROOF_MAX_AGE_DAYS"},
+                 "VALIDATION_LIVE_PROOF_MAX_AGE_DAYS",
+                 # lib/run_id.sh: fixed RUN_ID shape checked by logging_init (lot 2).
+                 "RUN_ID_PATTERN"},
 }
 unclassified = read - config_keys - set().union(*classified.values())
 assert not unclassified, sorted(unclassified)

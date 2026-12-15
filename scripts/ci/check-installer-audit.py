@@ -7,10 +7,15 @@ annotation so the cause is readable from the PR page without downloading logs.
 import json
 import os
 import pathlib
+import re
 import sys
 
 root = pathlib.Path(__file__).resolve().parents[2]
 run_id = os.environ.get('RUN_ID', 'ci-installer-audit')
+# Same rule as lib/run_id.sh: RUN_ID names the report read below.
+if not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_.-]{0,63}', run_id) or '..' in run_id:
+    print(f'::error::invalid RUN_ID {run_id!r}')
+    sys.exit(2)
 errors = []
 
 # Only documented container limitations may fail. Each exception is scoped to

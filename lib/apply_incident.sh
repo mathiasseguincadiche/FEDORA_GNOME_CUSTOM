@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Persistent, per-user incident guard. Call mutators only under install_lock.
 # No trap clears this record: kill, failure and unexpected exits leave it open.
+# shellcheck source=lib/run_id.sh
+source "$(dirname "${BASH_SOURCE[0]}")/run_id.sh"
 apply_incident_root() {
   printf '%s/fedora-gnome-custom/apply-incidents\n' "${XDG_STATE_HOME:-$HOME/.local/state}"
 }
@@ -18,7 +20,7 @@ apply_incident_require_clear() {
 apply_incident_begin() {
   local root active marker="$STATE_ROOT/preapply-backup.ok" digest
   apply_incident_require_clear || return $?
-  [[ "$RUN_ID" =~ ^[A-Za-z0-9_.-]+$ && "$RUN_ID" != . && "$RUN_ID" != .. ]] || return 50
+  run_id_is_valid "${RUN_ID-}" || return 50
   [[ -f "$marker" && ! -L "$marker" ]] || return 50
   # Recheck the exact Borg point after human confirmation, before mutations.
   apply_gate_require_backup || return 50
@@ -44,7 +46,7 @@ apply_incident_close() {
   [[ -d "$root/history" && ! -L "$root" && ! -L "$root/history" &&
      -f "$active" && ! -L "$active" && -s "$active" ]] || return 50
   run="$(evidence_marker_value "$active" incident_run_id)" || return 50
-  [[ "$run" =~ ^[A-Za-z0-9_.-]+$ && "$run" != . && "$run" != .. ]] || return 50
+  run_id_is_valid "$run" || return 50
   if [[ "$resolution" == completed ]]; then [[ "$run" == "$RUN_ID" ]] || return 50; fi
   destination="$root/history/$run.marker"
   # If interrupted after history publication, preserve the active record and

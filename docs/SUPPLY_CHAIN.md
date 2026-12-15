@@ -1,7 +1,7 @@
 # Chaîne d'approvisionnement et provenance
 
-> Mise à jour : 2026-12-08 · Responsable : @mathiasseguincadiche
-> Dernière vérification : 2026-12-08 — sources de provenance et politique Flatpak relues contre `installer/fedora45-media.lock`, les verrous, les moteurs d'installation, `modules/system/04_package_sources.sh`, `modules/gnome/24_gnome_extensions.sh` et `modules/desktop/27_lifecycle.sh` — matériel : non vérifié
+> Mise à jour : 2026-12-15 · Responsable : @mathiasseguincadiche
+> Dernière vérification : 2026-12-15 — RPM Fusion et clés éditeurs relus contre `lib/verified_rpm.sh`, `lib/vendor_keys.sh`, `config/keys/vendor-keys.tsv` et les sources officielles citées ; sources de provenance et politique Flatpak relues le 2026-12-08 contre `installer/fedora45-media.lock`, les verrous, les moteurs d'installation, `modules/system/04_package_sources.sh`, `modules/gnome/24_gnome_extensions.sh` et `modules/desktop/27_lifecycle.sh` — matériel : non vérifié
 
 Cette page dit d'où vient chaque logiciel installé et comment le projet vérifie qu'il n'a pas été altéré. La liste complète des paquets est dans l'[inventaire logiciel](SOFTWARE_INVENTORY.md).
 
@@ -37,24 +37,59 @@ Dash to Dock et AppIndicator viennent des dépôts Fedora, aux versions exactes 
 
 Une archive dont le contenu change derrière la même URL est refusée **avant** `gnome-extensions install`. Gtk4 DING v148 ne reçoit aucun correctif local : l'archive et son gestionnaire amont sont vérifiés par le script dont l'empreinte est inscrite dans le profil ([laboratoire](FEDORA_GNOME_CI_LAB.md#correctif-darrêt-de-gtk4-ding)).
 
+## Installation d'un RPM téléchargé directement
+
+Un RPM qui ne vient pas d'un dépôt configuré passe par un seul chemin, `verified_local_rpm_install` (`lib/verified_rpm.sh`, [ADR 0025](adr/0025-verified-rpm-supply-chain.md)). Tout ce qui n'est pas prouvé est refusé :
+
+1. **Téléchargement** : une seule fois, dans un dossier privé `0700` supprimé à chaque sortie. HTTPS uniquement, redirections HTTPS uniquement, TLS 1.2 minimum, taille et durée bornées, URL égale à l'une des URL approuvées. L'URL n'est jamais transmise à DNF ni à rpm.
+2. **Signature** : `rpmkeys -Kv` dans un trousseau isolé qui contient exactement la clé épinglée (empreinte complète), avec `_pkgverify_level all`. Une signature absente, BAD, NOKEY, NOTTRUSTED ou faite par une autre clé est refusée. Une clé présente dans le trousseau système n'est jamais utilisée. Des condensats valides ne prouvent pas l'authenticité : un paquet non signé a lui aussi des condensats « OK ».
+3. **Identité et sceau** : nom, epoch, version, release éventuelle et architecture exacts ; SHA-256 du fichier, `SHA256HEADER` et `PAYLOADSHA256` relevés.
+4. **Transaction contrôlée avant exécution** : `dnf5 install --store`, sans aucun dépôt ni greffon. Le `transaction.json` produit par DNF5 doit contenir une seule action, `Install` de la NEVRA attendue. Une installation supplémentaire, une suppression (par exemple par `Obsoletes`), une mise à niveau, une rétrogradation ou une dépendance à télécharger sont refusées sans rien modifier.
+5. **Exécution** : la clé épinglée est importée dans le trousseau système seulement à ce stade. Le fichier est haché de nouveau, puis la transaction stockée est rejouée (`dnf5 replay`, `localpkg_gpgcheck=1`) : DNF5 refuse un fichier substitué ou un système qui a changé depuis la validation, et revérifie la signature.
+6. **Contrôle après installation** : l'inventaire RPM d'après doit différer de celui d'avant par la seule ligne attendue (NEVRA et `SHA256HEADER`), et les condensats installés doivent être ceux du sceau. Un écart échoue (code 14) ; l'incident APPLY ouvert par l'APPLY reste ouvert pour revue.
+
+Limite assumée : aucun outil ne prouve **avant** l'exécution que rpm exécutera exactement la transaction validée. Le rejeu sans dépôt et la comparaison exacte d'après installation réduisent l'écart à une détection immédiate.
+
 ## Dépôts RPM Fusion
 
-Le module `system.sources` et la CI installent `rpmfusion-free-release` et `rpmfusion-nonfree-release` par le même script, `scripts/packages/install-rpmfusion-release.sh`, depuis `mirrors.rpmfusion.org` puis `download1.rpmfusion.org`.
+Le module `system.sources` et la CI installent `rpmfusion-free-release` et `rpmfusion-nonfree-release` par le même script, `scripts/packages/install-rpmfusion-release.sh`, depuis `mirrors.rpmfusion.org` puis `download1.rpmfusion.org`, par le chemin vérifié ci-dessus. `mirrors.rpmfusion.org` redirige vers des miroirs tiers imprévisibles : l'authenticité repose sur la signature, pas sur le serveur.
 
-Le chemin normal est `dnf install` de l'URL officielle. Depuis le 3 novembre 2026, dnf5 5.4.6 refuse les paquets `45-1` : ils déclarent la dépendance `/usr/share/dnf5/libdnf.conf.d/`, avec une barre oblique finale, qu'aucun paquet ne fournit sous cette forme. Pour ce seul cas, le script installe le paquet avec `rpm -i --nodeps` après avoir vérifié :
+Une tentative qui n'a rien modifié (téléchargement ou vérification refusés) passe à l'URL officielle suivante ; une transaction refusée s'arrête ; un échec en cours d'installation ou un écart d'inventaire s'arrête sans nouvelle tentative.
 
-- son nom, sa version et son architecture ;
-- que ses dépendances sont exactement ce répertoire et `system-release(N)`, et que les deux sont présents ;
-- sa signature, par la clé RPM Fusion épinglée du dépôt.
+Les paquets `45-1` déclaraient la dépendance `/usr/share/dnf5/libdnf.conf.d/`, avec une barre oblique finale, que DNF5 5.4.6 ne sait pas résoudre. Pour ce seul cas déclaré, le helper installe avec `rpm -i --nodeps`, après `rpm -i --test`, si DNF5 n'a pas pu résoudre la transaction, si les dépendances sont exactement ce répertoire et `system-release(N)`, et si les deux sont présents. Les paquets `45-2`, publiés au 15 décembre 2026, dépendent de `libdnf5` et passent par DNF5.
 
-Les clés publiques sont versionnées dans `config/keys/`. Le script refuse un fichier dont l'empreinte diffère de celles publiées sur [rpmfusion.org/keys](https://rpmfusion.org/keys) :
+Les clés publiques sont versionnées dans `config/keys/`, avec les empreintes publiées sur [rpmfusion.org/keys](https://rpmfusion.org/keys) (clés 2020, valables pour Fedora 33 à 46) :
 
 | Dépôt | Empreinte |
 |---|---|
 | free (2020) | `E9A4 91A3 DE24 7814 E7E0 67EA E06F 8ECD D651 FF2E` |
 | nonfree (2020) | `79BD B88F 9BBF 7391 0FD4 095B 6A2A F961 9484 3C65` |
 
-Toute autre situation échoue sans rien installer. Le chemin normal ne vérifie pas la signature du paquet de configuration installé depuis une URL (dnf l'annonce : « skipped OpenPGP checks ») ; les paquets installés ensuite depuis les dépôts RPM Fusion sont, eux, vérifiés par dnf. `tests/test_rpmfusion_release_behavior.sh` exerce le chemin normal, le repli et chaque refus.
+Vérifié le 2026-12-15 sur Fedora 45 (rpm 6.1.0, dnf5 5.4.6) : `rpmfusion-free-release-45-2` et `rpmfusion-nonfree-release-45-2`, téléchargés depuis `download1.rpmfusion.org`, sont signés par ces clés et s'installent par la transaction stockée. Tests : `tests/test_verified_rpm_f45_behavior.sh` (vrai rpm et DNF5, paquets et clés de fixture) et `tests/test_rpmfusion_release_behavior.sh` (politique du script).
+
+## Dépôts éditeurs : clés épinglées
+
+VS Code, Brave et Tailscale sont installés depuis le dépôt signé de leur éditeur. Le fichier `.repo` ne télécharge plus la clé : il désigne une clé locale (`gpgkey=file:///etc/pki/rpm-gpg/RPM-GPG-KEY-fgc-…`). `config/keys/vendor-keys.tsv` donne pour chaque dépôt la clé versionnée et l'ensemble exact des empreintes approuvées. `scripts/packages/install-vendor-repo.sh` vérifie cet ensemble dans un trousseau isolé, installe la clé puis le fichier `.repo` ; DNF importe la clé au premier usage, depuis ce fichier local seulement. `gpgcheck=1` est conservé partout, et `repo_gpgcheck=1` pour Tailscale. Le precheck des modules `applications.professional` et `remote.network` fait la même vérification avant toute modification.
+
+| Dépôt (`repo_id`) | Empreinte(s) approuvée(s) | Source officielle | Recoupement |
+|---|---|---|---|
+| `code` (VS Code) | `BC528686B50D79E339D3721CEB3E94ADBE1229CF` | `packages.microsoft.com/keys/microsoft.asc` | Listée sur learn.microsoft.com (Linux packages) ; signe `code-1.150.0` du dépôt `yumrepos/vscode`. La clé `microsoft-2025.asc` (`AA86 F75E…`) ne signe pas ce dépôt : `NOKEY`. |
+| `brave-browser` | `DBF1A116C220B8C7164F98230686B78420038257`, `47D32A74E9A9E013A4B4926C68D513D36A73CD96`, `B2A3DCA350E67256740DF904DE4EC67BE4B0DCA0` | `brave-browser-rpm-release.s3.brave.com/brave-core.asc` | Les trois clés du canal Release publiées sur brave.com/signing-keys sont identiques ; `DBF1 A116…` signe `brave-browser-1.101.63`. |
+| `tailscale-stable` | `2596A99EAAB33821893C0A79458CA832957F5868` | `pkgs.tailscale.com/stable/fedora/repo.gpg` | Même clé servie pour CentOS, Debian et Ubuntu ; elle signe `repomd.xml` et `tailscale-1.106.6`. Tailscale ne publie pas l'empreinte dans sa documentation. |
+
+Qualification du 2026-12-15, sur Fedora 45 (rpm 6.1.0) : téléchargement HTTPS des fichiers officiels (fins de ligne du fichier Brave, servi en CRLF, ramenées à LF dans le dépôt, sans effet sur les clés), empreintes complètes relevées, signature d'en-tête du paquet le plus récent de chaque dépôt vérifiée avec la seule clé épinglée. `tests/test_vendor_keys_contract.sh` recalcule les empreintes avec gpg ; `tests/test_vendor_keys_f45_behavior.sh` prouve les refus.
+
+Le préflight Fedora 45 (`scripts/ci/check-vendor-signers.sh`, chaque semaine) compare la clé publiée par chaque éditeur et le signataire de son paquet le plus récent aux empreintes approuvées. Une différence n'est jamais acceptée automatiquement.
+
+### Requalifier une clé éditeur
+
+Un refus cite le dépôt, l'empreinte attendue, l'empreinte observée et demande une requalification. Avant de modifier `config/keys/` :
+
+1. Obtenir la nouvelle clé depuis la source officielle de l'éditeur, en HTTPS.
+2. Relever l'empreinte complète de chaque clé du fichier.
+3. La recouper avec une autre publication officielle de l'éditeur (page de documentation, annonce de rotation).
+4. Vérifier qu'elle signe réellement un paquet du dépôt utilisé (`scripts/ci/check-vendor-signers.sh`).
+5. Mettre à jour dans le même commit le fichier de clé, `config/keys/vendor-keys.tsv` (empreintes et date) et le tableau ci-dessus, avec la source et la date.
 
 ## Applications de l'hôte
 
@@ -98,7 +133,7 @@ Les versions sont dans l'[inventaire](SOFTWARE_INVENTORY.md#23-outils-hors-paque
 
 Rien n'est installé sans `REMOTE_ENABLE="true"`.
 
-- **Tailscale** : dépôt éditeur `pkgs.tailscale.com`, défini dans `config/repos/tailscale.repo`. Les métadonnées et les paquets sont vérifiés (`repo_gpgcheck=1` et `gpgcheck=1`), comme l'exigent les contrats du projet. Avant la première installation, comparer encore cette définition à la publication officielle : la présence de clés et de directives ne prouve pas à elle seule la provenance.
+- **Tailscale** : dépôt éditeur `pkgs.tailscale.com`, défini dans `config/repos/tailscale.repo`. Les métadonnées et les paquets sont vérifiés (`repo_gpgcheck=1` et `gpgcheck=1`) par la clé épinglée (voir [Dépôts éditeurs](#dépôts-éditeurs--clés-épinglées)).
 - **Sunshine** : COPR `lizardbyte/stable` du projet amont, seulement avec `REMOTE_SUNSHINE_ENABLE="true"`. Même classe de confiance que le COPR du noyau ; la valeur est contrainte par `config/schema-enums.tsv`.
 - Aucun port exposé à Internet.
 

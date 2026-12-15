@@ -124,6 +124,10 @@ Ce cas **n'est pas un simple refus de la Gate**. `install.sh` s'arrête au premi
 
 **DNF ou un dépôt échoue.** `dnf repolist`, `dnf check`, `dnf repoquery --available bash`. Pour VS Code ou Brave, vérifier le dépôt (`dnf repoquery --available code`, `brave-browser`) plutôt que de télécharger un RPM sur un site tiers. Une rupture côté éditeur peut être temporaire : la CI de préflight des paquets la verrait aussi.
 
+**« vendor key: repository … is not approved ».** La clé d'un dépôt éditeur (VS Code, Brave, Tailscale) n'a pas les empreintes approuvées : rotation chez l'éditeur ou fichier modifié. Le message donne l'empreinte attendue et l'empreinte observée. Ne pas remplacer la clé ni revenir à `gpgkey=https` : suivre la [requalification d'une clé éditeur](SUPPLY_CHAIN.md#requalifier-une-clé-éditeur).
+
+**« verified-rpm: REFUSED » (RPM Fusion).** Un paquet téléchargé a été refusé avant toute modification : URL non approuvée, téléchargement interrompu, signature absente ou faite par une autre clé, identité inattendue, transaction qui ajouterait ou retirerait un autre paquet. Lire la ligne `REFUSED`, ne pas installer le RPM à la main. Les codes 13 (échec pendant l'installation) et 14 (inventaire différent de la transaction validée) signifient que le système a pu changer : l'incident APPLY reste ouvert ; comparer `rpm -qa` aux attentes avant de le clore ([APPLY interrompu](#apply-commencé-puis-interrompu)).
+
 **Application Flathub absente.** `flatpak remotes`, `flatpak list`, `flatpak remote-info flathub <APP_ID>`. Les mises à jour Flatpak sont manuelles (`flatpak update` ou `./control.sh update flatpak`) : aucun timer automatique, c'est normal.
 
 **Validation d'une application en échec.** Relever la ligne `Applications : RPM` ou `Applications : Flatpak` : elle indique l'identifiant manquant et le manifeste à comparer. Si un doctor échoue, relancer la commande `./diagnostics/...` indiquée **sans `--quiet`** pour lire le détail, puis vérifier l'installation et la provenance. Ne pas remplacer un paquet manquant par une source non validée.

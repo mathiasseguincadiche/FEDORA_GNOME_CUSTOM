@@ -23,7 +23,7 @@ install_release() {
   local channel="$1"
   local package="rpmfusion-${channel}-release"
   local filename="${package}-${release}.noarch.rpm"
-  local attempt url
+  local attempt url rc
   local -a endpoints=(
     "https://mirrors.rpmfusion.org/${channel}/fedora/${filename}"
     "https://download1.rpmfusion.org/${channel}/fedora/${filename}"
@@ -37,11 +37,14 @@ install_release() {
   for ((attempt = 1; attempt <= attempts; attempt++)); do
     for url in "${endpoints[@]}"; do
       echo "RPM Fusion ${channel}: cycle ${attempt}/${attempts} via ${url}"
-      # Shared with production: dnf first, then the signed rpm fallback for the known dnf5 case.
-      if timeout 150 bash "$ROOT/scripts/packages/install-rpmfusion-release.sh" "$release" "$channel" "$url"; then
-        rpm -q "$package"
-        return 0
-      fi
+      # Shared with production: verified download, isolated signature check, stored DNF5 transaction.
+      rc=0
+      timeout 150 bash "$ROOT/scripts/packages/install-rpmfusion-release.sh" "$release" "$channel" "$url" || rc=$?
+      case "$rc" in
+        0) rpm -q "$package"; return 0 ;;
+        # 13/14: the installation failed mid-way or diverged; never retry over it.
+        13|14) echo "RPM Fusion ${channel}: installation diverged (rc=$rc); not retrying" >&2; return "$rc" ;;
+      esac
     done
     if ((attempt < attempts)); then
       sleep $((attempt * 5))

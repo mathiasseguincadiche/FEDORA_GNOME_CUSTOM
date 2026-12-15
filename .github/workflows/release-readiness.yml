@@ -57,8 +57,9 @@ jobs:
           dnf5 -y copr enable @kernel-vanilla/stable || true
           # Optional Sunshine manifest (REMOTE_SUNSHINE_ENABLE) resolves only through its COPR.
           dnf5 -y copr enable lizardbyte/stable || true
-          install -m 0644 config/repos/vscode.repo /etc/yum.repos.d/vscode.repo
-          install -m 0644 config/repos/brave-browser.repo /etc/yum.repos.d/brave-browser.repo
+          # Pinned vendor keys: fingerprints checked before the key and the repository file are installed.
+          bash scripts/packages/install-vendor-repo.sh code
+          bash scripts/packages/install-vendor-repo.sh brave-browser
           dnf5 -y makecache --refresh || true
       - name: Collect readiness blockers and candidate extension locks
         shell: bash

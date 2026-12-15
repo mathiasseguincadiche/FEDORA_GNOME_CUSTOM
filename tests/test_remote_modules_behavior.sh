@@ -107,7 +107,7 @@ done
 
 # 2. Enabled, dry-run: network module.
 expect_rc "$(phase 71_remote_network.sh remote_network_apply REMOTE_ENABLE=true DRY_RUN=true | tail -n1)" 0 'network apply'
-calls_have 'install -m 0644 '"$ROOT"'/config/repos/tailscale.repo /etc/yum.repos.d/tailscale.repo'
+calls_have 'bash '"$ROOT"'/scripts/packages/install-vendor-repo.sh tailscale-stable'
 calls_have 'PKGS packages-remote-fedora.txt'
 calls_have 'PKGS packages-remote-vendor.txt'
 calls_have 'systemctl enable --now tailscaled.service'

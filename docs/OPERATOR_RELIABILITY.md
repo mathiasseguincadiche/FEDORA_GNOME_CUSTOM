@@ -24,7 +24,7 @@ Ces états ne garantissent pas tous le même niveau de preuve : un `PASS` d'inve
 
 ## 2. Où se trouvent les informations ?
 
-Chaque moteur initialisé crée une session `logs/<RUN_ID>/` : l'identifiant porte une date/heure **UTC** et un identifiant de processus. La session contient différents niveaux de détail :
+Chaque moteur initialisé crée une session `logs/<RUN_ID>/` : l'identifiant porte une date/heure **UTC** et un identifiant de processus. Un `RUN_ID` fourni par l'environnement doit compter 1 à 64 caractères parmi lettres, chiffres, `_`, `.` et `-`, commencer par une lettre ou un chiffre et ne pas contenir `..` ; une valeur vide ou invalide est refusée avant la création du moindre dossier. La session contient différents niveaux de détail :
 
 | Support | Contenu | Présentation |
 | --- | --- | --- |
