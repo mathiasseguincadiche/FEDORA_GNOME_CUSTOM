@@ -24,7 +24,7 @@ Le projet ne **rétrograde jamais** automatiquement : si la cible n'est pas plus
 
 ### Cible validée et APPLY
 
-L'APPLY sélectionne la cible avant la confirmation et l'affiche (« this APPLY installs exactly … »). Après la confirmation et avant toute modification, il refait la sélection : une cible différente arrête l'APPLY sans rien changer (il suffit de le relancer pour examiner la nouvelle cible). Le module noyau revérifie ensuite que chaque paquet de **cette** cible est toujours disponible, puis installe exactement ces NEVRA et contrôle par `rpm -q` ceux réellement installés. Aucune autre version n'est choisie en silence pendant l'APPLY : un paquet disparu entre-temps arrête l'étape noyau.
+L'APPLY sélectionne la cible avant la confirmation et l'affiche (« this APPLY installs exactly … »). Après la confirmation et avant toute modification, il refait la sélection : une cible différente arrête l'APPLY sans rien changer (il suffit de le relancer pour examiner la nouvelle cible). Le module noyau revérifie ensuite que **cette** cible ne dépasse toujours pas la stable de kernel.org et que chacun de ses paquets est toujours disponible, puis installe exactement ces NEVRA et contrôle par `rpm -q` ceux réellement installés. Aucune autre version n'est choisie en silence pendant l'APPLY : un paquet disparu entre-temps arrête l'étape noyau.
 
 Pour une installation **explicite** du dernier noyau, commencer par vérifier l'état et les préconditions de l'hôte. La commande `install-latest` installe directement des RPM et modifie la sélection GRUB : ce n'est pas une simulation et ses gardes d'installation doivent être satisfaits.
 
@@ -47,7 +47,7 @@ Les RPM sont empaquetés par les mainteneurs Kernel Vanilla : kernel.org ne dist
 
 Si kernel.org est injoignable, ou si aucun ensemble stable complet ne peut être vérifié dans les dépôts autorisés, le noyau en cours est conservé :
 
-- lors d'une **mise à jour système**, seul le noyau est reporté : il est exclu de la transaction DNF, le noyau en cours reste N, et toutes les autres mises à jour, sécurité comprise, sont appliquées. Si un paquet du noyau disparaît entre la vérification et la préparation de la transaction hors ligne, la transaction est annulée puis préparée de nouveau sans le noyau. L'état enregistre `kernel_deferred=true`, le bilan final l'indique, et relancer la mise à jour plus tard installe le noyau. Pour bloquer toute la mise à jour dans ce cas, régler `KERNEL_DEFER_WHEN_UNAVAILABLE="false"` ;
+- lors d'une **mise à jour système**, seul le noyau est reporté : il est exclu de la transaction DNF, le noyau en cours reste N, et toutes les autres mises à jour, sécurité comprise, sont appliquées. La transaction hors ligne préparée par DNF5 est relue avant le redémarrage : elle doit contenir chaque paquet de la cible (action `Install`, ou `Upgrade` pour `kernel` et pour `perf` déjà installé ; `perf` absent du système n'est pas exigé). Si un paquet manque, ou si aucune transaction n'a été préparée alors qu'un nouveau noyau était retenu, la transaction est annulée puis préparée de nouveau sans le noyau. L'état enregistre `kernel_deferred=true`, le bilan final l'indique, et relancer la mise à jour plus tard installe le noyau. Pour bloquer toute la mise à jour dans ce cas, régler `KERNEL_DEFER_WHEN_UNAVAILABLE="false"` ;
 - une installation explicite (`./control.sh kernel install-latest`) et l'APPLY s'arrêtent, avec le même message, sans rien modifier.
 
 Les contrôles de signature et d'intégrité ne sont jamais assouplis dans ces cas.

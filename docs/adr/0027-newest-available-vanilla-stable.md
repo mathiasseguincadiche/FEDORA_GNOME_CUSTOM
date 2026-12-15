@@ -31,12 +31,12 @@ Une autre faiblesse touchait l'APPLY : la version était résolue au début, pui
 3. **APPLY sans resélection silencieuse.**
    - Le gate sélectionne la cible et l'affiche avant la confirmation.
    - Après la confirmation, la sélection est refaite : une cible différente arrête l'APPLY avant toute modification.
-   - La cible validée est transmise au module noyau (`KERNEL_APPLY_TARGET`), qui revérifie la présence de chacun de ses paquets puis l'installe exactement.
+   - La cible validée est transmise au module noyau (`KERNEL_APPLY_TARGET`). Il revérifie le plafond kernel.org et la présence de chacun de ses paquets, puis l'installe exactement. `install-latest TARGET` applique les mêmes contrôles.
    - Un APPLY réel sans cible validée est refusé.
 
 4. **Jamais de rétrogradation.** Une cible qui n'est pas strictement plus récente que le N installé ne déclenche aucune installation ; une mise à jour système exclut alors les paquets du noyau de sa transaction.
 
-5. **Indisponibilité.** Si kernel.org est injoignable ou si aucun ensemble complet n'est vérifiable, le noyau en cours est conservé et seul le noyau est reporté (`kernel_deferred=true`) ; les autres mises à jour sont appliquées. Si un paquet du noyau manque dans la transaction hors ligne préparée, celle-ci est annulée et préparée de nouveau sans le noyau. Une installation explicite ou un APPLY s'arrêtent sans rien modifier.
+5. **Indisponibilité.** Si kernel.org est injoignable ou si aucun ensemble complet n'est vérifiable, le noyau en cours est conservé et seul le noyau est reporté (`kernel_deferred=true`) ; les autres mises à jour sont appliquées. La transaction hors ligne préparée est relue dans `transaction.json`, au format vérifié sous Fedora 45 (DNF5 5.4.6) : NEVRA sans epoch quand il vaut 0 ; action `Install` pour les paquets installonly, `Upgrade` pour `kernel` et pour `perf` déjà installé ; `perf` non installé n'est jamais ajouté par `upgrade --offline` et n'est donc pas exigé. Si un paquet manque, ou si aucune transaction n'a été préparée alors qu'une nouvelle cible était retenue, la transaction est annulée et préparée de nouveau sans le noyau. Une installation explicite ou un APPLY s'arrêtent sans rien modifier.
 
 6. **Inchangés.**
    - Rétention N / N-1 et noyau Fedora signé de secours (ADR 0020) ; `installonly_limit=4`. Avec la valeur Fedora par défaut (3), DNF5 retire le noyau de secours lors de l'installation de N : cela a été observé sous Fedora 45.

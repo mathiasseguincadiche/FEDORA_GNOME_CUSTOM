@@ -5,7 +5,7 @@
 # mainline id; the packages are empty fixture builds of the five kernel packages.
 # Host gates, GRUB and the Fedora fallback are stubbed; DNF, rpm, the versionlock
 # pin and the retention are real. Run as root in a disposable Fedora 45 container.
-# shellcheck disable=SC2317,SC2329
+# shellcheck disable=SC2317,SC2329,SC2034
 set -Eeuo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 fail() { echo "kernel selection F45 behavior: FAIL: $*" >&2; exit 1; }
@@ -18,13 +18,15 @@ rpm -qa 'kernel-core' | grep vanilla >/dev/null && fail 'a vanilla kernel is alr
 tmp="$(mktemp -d)"
 lock=/etc/dnf/versionlock.toml
 repo_file=/etc/yum.repos.d/fgc-kernel-selection-test.repo
+override_file=/etc/dnf/repos.override.d/99-fgc-kernel-selection-test.repo
 [[ ! -e "$lock" ]] || cp -p "$lock" "$tmp/versionlock.orig"
 cp -p /etc/dnf/dnf.conf "$tmp/dnf.conf.orig"   # the real retention step sets installonly_limit
 cleanup() {
   local -a fixtures=()
   mapfile -t fixtures < <(rpm -qa --qf '%{NAME}-%{VERSION}-%{RELEASE}.%{ARCH}\n' 'kernel*' 'perf' | grep -E '[.]vanilla[.]fc45[.]|-9999[.]fc45[.]' || true)
   (( ${#fixtures[@]} == 0 )) || rpm -e --nodeps "${fixtures[@]}" >/dev/null 2>&1 || true
-  rm -f "$repo_file"
+  dnf5 offline clean >/dev/null 2>&1 || true
+  rm -f "$repo_file" "$override_file"
   cp -p "$tmp/dnf.conf.orig" /etc/dnf/dnf.conf
   if [[ -e "$tmp/versionlock.orig" ]]; then cp -p "$tmp/versionlock.orig" "$lock"; else rm -f "$lock"; fi
   rm -rf -- "$tmp"
@@ -138,7 +140,11 @@ refresh
 [[ "$(kernel_lifecycle_probe_latest_stable 2>/dev/null)" == "$(R 7.4.0)" ]] || fail 'a pre-release or the mainline repository was selected'
 install_latest 0
 [[ "$(installed)" == "$(R 7.3.10) $(R 7.4.0)" ]] || fail "pre-release installed: $(installed)"
-echo '  ok: 7.4.1-0.rc1, 7.5.0 (ahead of kernel.org) and mainline 7.4.1 never selected'
+lock_before="$(pinned)"
+install_latest "$EXIT_SECURITY_BLOCK" 7.5.0-363.vanilla.fc45.x86_64           # complete, explicit, above kernel.org
+grep -Fq 'newer than kernel.org stable 7.4.1' "$tmp/out" || { cat "$tmp/out" >&2; fail 'explicit target above kernel.org not refused'; }
+[[ "$(installed)" == "$(R 7.3.10) $(R 7.4.0)" && "$(pinned)" == "$lock_before" ]] || fail 'explicit target above kernel.org changed the system'
+echo '  ok: 7.4.1-0.rc1, 7.5.0 (ahead of kernel.org) and mainline 7.4.1 never selected, 7.5.0 refused as an explicit target'
 
 echo '== 6. incomplete set: the newest complete set is selected'
 publish fedora 7.4.1 "$REL" kernel kernel-core kernel-modules kernel-modules-core perf
@@ -200,5 +206,77 @@ kernel_lifecycle_prune_old > "$tmp/out" 2>&1 || { cat "$tmp/out" >&2; fail 'rete
 [[ "$(installed)" == "$(R 7.4.0) $(R 7.4.2)" ]] || fail "N/N-1 after reboot: $(installed)"
 rpm -q "kernel-core-$FALLBACK" >/dev/null || fail 'Fedora fallback removed by the retention'
 echo '  ok: N/N-1 plus the Fedora fallback; the running kernel is removed only once another one is booted'
+
+echo '== 12. system update: real DNF5 offline transaction checked against the manifest'
+# Only the fixture repositories stay enabled, so the offline transaction holds
+# nothing but the kernel set (and perf). Host gates, backup and Steam are stubbed.
+dnf5 -q repo list --enabled | awk 'NR > 1 && $1 !~ /^copr:copr.fedorainfracloud.org:group_kernel-vanilla:/ {printf "[%s]\nenabled=0\n", $1}' > "$override_file"
+offline=/usr/lib/sysimage/libdnf5/offline/transaction.json
+prepare() {  # prepare [HOOK]: real prepare_dnf_offline dnf-only; HOOK runs once the target is pinned
+  (
+    export XDG_RUNTIME_DIR="$tmp/runtime" RUN_ID="f45-update-$RANDOM"
+    mkdir -p "$tmp/runtime" "$tmp/state" "$tmp/reports" "$tmp/logs"
+    STATE_ROOT="$tmp/state"; REPORT_ROOT="$tmp/reports"; LOG_DIR="$tmp/logs"; MAIN_LOG="$LOG_DIR/main.log"
+    # shellcheck disable=SC1090  # every function of the real entrypoint, without its dispatcher
+    source <(sed -e 's/^engine_bootstrap$/engine_load_libraries; config_load/' -e '/^mode="\${1:---check}"$/,$d' \
+      -e "s|^REPO_ROOT=.*|REPO_ROOT='$ROOT'|" "$ROOT/scripts/maintenance/update-system.sh")
+    UPDATE_STATE_FILE="$tmp/update.status"
+    KERNEL_MIN_VERSION=7.3.8
+    sudo() { "$@"; }
+    update_current_boot_id() { echo 00000000-0000-4000-8000-000000000001; }
+    update_steam_repository_flag() { :; }
+    kernel_lifecycle_upstream_latest() { printf '%s\n' "$UPSTREAM"; }
+    kernel_lifecycle_require_host_gate() { :; }
+    kernel_lifecycle_ensure_tooling_and_repo() { kernel_lifecycle_channel_repo_id >/dev/null; }
+    if [[ -n "${1:-}" ]]; then
+      eval "$(declare -f kernel_lifecycle_pin_target | sed '1s/kernel_lifecycle_pin_target/real_pin_target/')"
+      kernel_lifecycle_pin_target() { real_pin_target "$@" && $HOOK; }
+    fi
+    prepare_dnf_offline dnf-only
+  ) > "$tmp/out" 2>&1
+}
+state() { awk -F= -v k="$1" '$1 == k {print $2}' "$tmp/update.status"; }
+staged() { python3 -I -c 'import json,sys; print("\n".join(sorted(r["action"]+" "+r["nevra"] for r in json.load(open(sys.argv[1]))["rpms"])))' "$offline"; }
+reset_offline() { dnf5 offline clean >/dev/null 2>&1; rm -f "$tmp/update.status"; }
+
+UPSTREAM=7.4.3
+publish fedora 7.4.3 "$REL"; refresh
+rpm -q "perf-$(R 7.4.2)" >/dev/null || fail 'perf of N not installed before the update'
+prepare || { cat "$tmp/out" >&2; fail 'update with an installed perf failed'; }
+staged > "$tmp/staged"
+for line in "Install kernel-core-$(R 7.4.3)" "Upgrade perf-$(R 7.4.3)"; do
+  grep -Fxq "$line" "$tmp/staged" || { cat "$tmp/staged" >&2; fail "unexpected DNF5 transaction format: no '$line'"; }
+done
+if grep -Eq ' [a-z0-9-]+-[0-9]+:' "$tmp/staged"; then fail 'DNF5 wrote an epoch for an epoch-0 package'; fi
+[[ "$(state kernel_target)" == "$(R 7.4.3)" && "$(state kernel_deferred)" == false ]] || { cat "$tmp/out" >&2; fail 'a complete transaction (perf as Upgrade) was refused'; }
+echo '  ok: kernel packages staged as Install/Upgrade, installed perf as Upgrade, no epoch: target kept'
+
+reset_offline
+rpm -e --nodeps "perf-$(R 7.4.2)"
+prepare || { cat "$tmp/out" >&2; fail 'update without perf failed'; }
+staged > "$tmp/staged"
+if grep -Fq perf "$tmp/staged"; then fail 'upgrade --offline added a perf that was not installed'; fi
+[[ "$(state kernel_target)" == "$(R 7.4.3)" && "$(state kernel_deferred)" == false ]] || { cat "$tmp/out" >&2; fail 'a missing optional perf deferred the kernel'; }
+echo '  ok: perf not installed is not required'
+
+reset_offline
+HOOK="eval rm -f $srv/fedora/kernel-modules-extra-$(R 7.4.3).rpm; refresh"
+prepare hook || { cat "$tmp/out" >&2; fail 'an incomplete staged transaction aborted the other updates'; }
+grep -Fq "lacks part of the $(R 7.4.3) kernel set" "$tmp/out" || { cat "$tmp/out" >&2; fail 'incomplete staged transaction not detected'; }
+[[ "$(state kernel_target)" == none && "$(state kernel_deferred)" == true ]] || fail 'incomplete staged transaction not deferred'
+if [[ -e "$offline" ]] && grep -Fq "$(R 7.4.3)" <(staged); then fail 'part of the kernel set is still staged'; fi
+[[ "$(pinned)" == "['0:7.4.2-$REL']" ]] || fail "versionlock not restored to N: $(pinned)"
+echo '  ok: package withdrawn after validation: transaction cleaned, kernel deferred, N kept'
+
+reset_offline
+publish fedora 7.4.3 "$REL" kernel-modules-extra; refresh
+HOOK="eval rm -f $srv/fedora/*-$(R 7.4.3).rpm; refresh"
+prepare hook || { cat "$tmp/out" >&2; fail 'a missing staged transaction aborted the update'; }
+grep -Fq "is missing or lacks part of the $(R 7.4.3) kernel set" "$tmp/out" || { cat "$tmp/out" >&2; fail 'missing transaction despite a new target not detected'; }
+[[ "$(state kernel_target)" == none && "$(state kernel_deferred)" == true ]] || fail 'missing transaction not recorded as a deferred kernel'
+[[ "$(pinned)" == "['0:7.4.2-$REL']" ]] || fail "versionlock not restored to N: $(pinned)"
+[[ "$(installed)" == "$(R 7.4.0) $(R 7.4.2)" ]] || fail "the update changed the kernels: $(installed)"
+echo '  ok: nothing staged although 7.4.3 was selected: never reported as a kernel update, N kept'
+reset_offline
 
 echo 'kernel selection F45 behavior: PASS'

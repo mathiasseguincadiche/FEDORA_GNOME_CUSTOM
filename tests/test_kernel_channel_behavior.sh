@@ -159,6 +159,16 @@ rc=0; kernel_lifecycle_target_still_available "$(R 7.3.10)" > "$tmp/out" 2> "$tm
 grep -Fq 'is no longer complete in @kernel-vanilla/stable (missing: kernel-modules-core)' "$tmp/err" || fail 'vanished package not named'
 rc=0; kernel_lifecycle_target_still_available 7.4.0-0.rc7.vanilla.fc45.x86_64 2>/dev/null || rc=$?
 [[ "$rc" == "$EXIT_SECURITY_BLOCK" ]] || fail 'a pre-release target was accepted for installation'
+# A complete final set newer than kernel.org (7.3.10 here) is refused as an
+# explicit target too; an unreadable kernel.org defers it.
+FAKE_INVENTORY=''; publish "$(R 7.3.10)"; publish "$(R 7.3.11)"
+rc=0; kernel_lifecycle_target_still_available "$(R 7.3.11)" 2> "$tmp/err" || rc=$?
+[[ "$rc" == "$EXIT_SECURITY_BLOCK" ]] || fail "a target above kernel.org was accepted (rc=$rc)"
+grep -Fq 'newer than kernel.org stable 7.3.10' "$tmp/err" || fail 'ceiling refusal not explained'
+kernel_lifecycle_upstream_latest() { return 1; }
+rc=0; kernel_lifecycle_target_still_available "$(R 7.3.10)" 2> "$tmp/err" || rc=$?
+[[ "$rc" == "$EXIT_KERNEL_DEFERRED" ]] || fail "an unverifiable ceiling did not defer the target (rc=$rc)"
+kernel_lifecycle_upstream_latest() { printf '7.3.10\n'; }
 
 echo '== 8. repository or kernel.org unavailable: deferred, nothing selected'
 FAKE_INVENTORY=''; publish "$(R 7.3.10)"
@@ -212,6 +222,14 @@ echo '== install-latest: exact manifest and installed packages verified'
   rc=0; kernel_lifecycle_install_latest "$(R 7.3.10)" > "$tmp/out" 2>&1 || rc=$?
   [[ "$rc" == "$EXIT_KERNEL_DEFERRED" ]] || fail "incomplete manifest accepted (rc=$rc): $(cat "$tmp/out")"
   if grep -Eq '(^| )install ' "$FAKE_DNF_LOG"; then fail 'an incomplete kernel set reached DNF'; fi
+  # install-latest TARGET above kernel.org: refused before any change.
+  : > "$FAKE_DNF_LOG"
+  # shellcheck source=/dev/null  # the real check again, in place of the stub above
+  source <(sed -n '/^kernel_lifecycle_target_still_available() {/,/^}/p' "$ROOT/lib/kernel_lifecycle.sh")
+  FAKE_INVENTORY=''; publish "$(R 7.3.11)"
+  rc=0; kernel_lifecycle_install_latest "$(R 7.3.11)" > "$tmp/out" 2>&1 || rc=$?
+  [[ "$rc" == "$EXIT_SECURITY_BLOCK" ]] || fail "install-latest accepted a target above kernel.org (rc=$rc): $(cat "$tmp/out")"
+  if grep -Eq '(^| )install ' "$FAKE_DNF_LOG"; then fail 'a target above kernel.org reached DNF'; fi
 ) || exit 1
 
 python3 - "$ROOT" <<'PY'

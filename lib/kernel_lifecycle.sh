@@ -288,13 +288,22 @@ kernel_lifecycle_resolve_latest_stable() { kernel_lifecycle_probe_latest_stable;
 # kernel_lifecycle_target_still_available RELEASE: the exact validated target is
 # still final and complete in the authorized repositories. Never selects another.
 kernel_lifecycle_target_still_available() {
-  local release="$1" inventory pkg
+  local release="$1" inventory pkg upstream
   local -a missing=()
   if ! kernel_channel_release_matches "$release" || ! kernel_lifecycle_release_is_stable "$release" ||
      ! kernel_lifecycle_version_at_least "$release"; then
     ui_error "Refusing unstable, custom or unsupported kernel target: $release"
     return "$EXIT_SECURITY_BLOCK"
   fi
+  # Same kernel.org ceiling as the selection: an explicit target cannot bypass it.
+  upstream="$(kernel_lifecycle_upstream_latest)" || {
+    ui_error 'Cannot read the kernel.org stable release feed: the kernel target cannot be verified, so the kernel is not changed. Check the network and retry.'
+    return "$EXIT_KERNEL_DEFERRED"
+  }
+  kernel_lifecycle_version_not_above_upstream "$release" "$upstream" || {
+    ui_error "Refusing kernel target $release: newer than kernel.org stable $upstream"
+    return "$EXIT_SECURITY_BLOCK"
+  }
   inventory="$(kernel_lifecycle_candidate_inventory)" || { ui_error 'Cannot build the read-only kernel repository query'; return "$EXIT_PRECHECK_FAILED"; }
   while IFS= read -r pkg; do
     grep -Fxq -- "$pkg"$'\t'"$release" <<<"$inventory" || missing+=("$pkg")

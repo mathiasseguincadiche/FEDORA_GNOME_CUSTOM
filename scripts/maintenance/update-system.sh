@@ -311,14 +311,30 @@ prepare_kernel_rolling_target() {
 # The staged offline transaction must install every package of the kernel
 # manifest, exactly: a package that vanished after validation would otherwise
 # leave a transaction without the kernel, discovered only after the reboot.
+# Real DNF5 (Fedora 45) writes "name-version-release.arch" for epoch 0, as the
+# manifest does, and the action is Install for the installonly kernel packages
+# but Upgrade for kernel and perf already installed. `upgrade --offline` never
+# adds perf or python3-perf when they are not installed: those are then not
+# required. A missing transaction.json is a failure, not a match.
 update_staged_kernel_matches_manifest() {
   ((${#UPDATE_KERNEL_MANIFEST[@]} > 0)) || return 0
-  python3 -I - "$UPDATE_OFFLINE_TRANSACTION" "${UPDATE_KERNEL_MANIFEST[@]}" <<'PY'
+  local nevra name optional
+  local -a wanted=()
+  optional="$(kernel_channel_optional_packages)"
+  for nevra in "${UPDATE_KERNEL_MANIFEST[@]}"; do
+    name="${nevra%-"$UPDATE_KERNEL_TARGET"}"
+    if grep -Fx -- "$name" <<<"$optional" >/dev/null && ! rpm -q "$name" >/dev/null 2>&1; then continue; fi
+    wanted+=("$nevra")
+  done
+  python3 -I - "$UPDATE_OFFLINE_TRANSACTION" "${wanted[@]}" <<'PY'
 import json, sys
 path, wanted = sys.argv[1], set(sys.argv[2:])
-with open(path, encoding="utf-8") as handle:
-    rpms = json.load(handle)["rpms"]
-staged = {r.get("nevra") for r in rpms if r.get("action") == "Install"}
+try:
+    with open(path, encoding="utf-8") as handle:
+        rpms = json.load(handle)["rpms"]
+except (OSError, ValueError, KeyError, TypeError):
+    sys.exit(1)
+staged = {r.get("nevra") for r in rpms if r.get("action") in ("Install", "Upgrade")}
 sys.exit(0 if wanted <= staged else 1)
 PY
 }
@@ -345,10 +361,11 @@ prepare_dnf_offline() {
   local -a steam_repo_args=()
   [[ -z "$steam_repo_flag" ]] || steam_repo_args=("$steam_repo_flag")
   sudo dnf5 --refresh upgrade --offline -y --comment="$UPDATE_TRANSACTION_COMMENT" "${kernel_exclusion[@]}" "${steam_repo_args[@]}"
-  if sudo test -e /usr/lib/sysimage/libdnf5/offline/transaction.json && ! update_staged_kernel_matches_manifest; then
-    # Disappeared after validation: cancel, then stage everything else with the
-    # kernel deferred (the running N is kept).
-    ui_check WARN 'Kernel update' "the staged transaction lacks part of the $UPDATE_KERNEL_TARGET kernel set; kernel deferred, other updates staged again"
+  if [[ "$UPDATE_KERNEL_TARGET" != none ]] && ! update_staged_kernel_matches_manifest; then
+    # Disappeared after validation, or nothing staged although a new kernel was
+    # selected: cancel, then stage everything else with the kernel deferred (the
+    # running N is kept).
+    ui_check WARN 'Kernel update' "the staged transaction is missing or lacks part of the $UPDATE_KERNEL_TARGET kernel set; kernel deferred, other updates staged again"
     sudo dnf5 offline clean
     kernel_lifecycle_restore_pin || return $?
     UPDATE_KERNEL_TARGET=none
