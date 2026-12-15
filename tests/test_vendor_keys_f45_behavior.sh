@@ -49,7 +49,7 @@ echo '  ok: the three committed keys match their approved fingerprints and insta
 export GNUPGHOME="$tmp/gnupg"; mkdir -m 0700 "$GNUPGHOME"
 gen_key() {
   gpg --batch --quiet --passphrase '' --quick-gen-key "$1 <$1@fixture.invalid>" rsa3072 sign never 2>/dev/null
-  gpg --batch --with-colons --list-keys "$1@fixture.invalid" 2>/dev/null | awk -F: '$1=="fpr" { print $10; exit }'
+  gpg --batch --with-colons --list-keys "$1@fixture.invalid" 2>/dev/null | awk -F: '$1=="fpr" && !done { print $10; done=1 }'
 }
 PINNED="$(gen_key pinned)"; ROTATED="$(gen_key rotated)"
 gpg --batch --armor --export "$PINNED" > "$tmp/pinned.asc"

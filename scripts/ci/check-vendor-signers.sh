@@ -30,17 +30,17 @@ for pair in "$@"; do
     echo "::error::$repo: the key published at $url differs from the pinned key"; status=1; continue
   fi
 
-  location="$(dnf5 -q repoquery --repo="$repo" --latest-limit=1 --arch=x86_64 --location "$package" | head -n 1)"
+  location="$(dnf5 -q repoquery --repo="$repo" --latest-limit=1 --arch=x86_64 --location "$package" | sed -n 1p)"
   [[ "$location" =~ ^https://[^[:space:]]+\.rpm$ ]] || { echo "::error::$repo: no HTTPS location for $package"; status=1; continue; }
   curl -q -fsS --proto '=https' --proto-redir '=https' --tlsv1.2 --max-time 120 -r 0-4194303 \
     -o "$dir/head.rpm" -- "$location"
   vrpm_keyring_fingerprints "$ROOT/$key" "$dir/keyring" >/dev/null
   report="$(LC_ALL=C rpmkeys --dbpath "$dir/keyring" -Kv -- "$dir/head.rpm" 2>&1 || true)"
-  signer="$(sed -nE 's/^[[:space:]]+Header OpenPGP V[0-9]+ [^ ]+ signature, key fingerprint: ([0-9a-f]{40}): OK$/\1/p' <<< "$report" | head -n 1)"
+  signer="$(sed -nE 's/^[[:space:]]+Header OpenPGP V[0-9]+ [^ ]+ signature, key fingerprint: ([0-9a-f]{40}): OK$/\1/p' <<< "$report" | sed -n 1p)"
   if [[ -n "$signer" && ",${approved,,}," == *",$signer,"* ]]; then
     echo "$repo: $(basename "$location") signed by approved key ${signer^^}"
   else
-    observed="$(grep -oE 'key (fingerprint|ID) [0-9a-f]+' <<< "$report" | head -n 1 || true)"
+    observed="$(grep -oE 'key (fingerprint|ID) [0-9a-f]+' <<< "$report" | sed -n 1p || true)"
     echo "::error::$repo: $(basename "$location") is not signed by an approved key. Expected: ${approved}. Observed: ${observed:-no header signature}. Unapproved key rotation: re-qualify the key (supply chain guide, « Requalifier une clé éditeur ») before any installation."
     status=1
   fi

@@ -48,6 +48,8 @@ Un RPM qui ne vient pas d'un dépôt configuré passe par un seul chemin, `verif
 5. **Exécution** : la clé épinglée est importée dans le trousseau système seulement à ce stade. Le fichier est haché de nouveau, puis la transaction stockée est rejouée (`dnf5 replay`, `localpkg_gpgcheck=1`) : DNF5 refuse un fichier substitué ou un système qui a changé depuis la validation, et revérifie la signature.
 6. **Contrôle après installation** : l'inventaire RPM d'après doit différer de celui d'avant par la seule ligne attendue (NEVRA et `SHA256HEADER`), et les condensats installés doivent être ceux du sceau. Un écart échoue (code 14) ; l'incident APPLY ouvert par l'APPLY reste ouvert pour revue.
 
+Prérequis : `curl`, `rpm`, `rpmkeys`, `dnf5`, `python3` (lecture du `transaction.json`) et `sha256sum`, présents sur Fedora Workstation. En CI, les conteneurs Fedora minimaux n'ont pas `python3` : `scripts/ci/enable-rpmfusion.sh` l'installe depuis les dépôts Fedora signés avant d'appeler le helper. Un prérequis absent est refusé (code 2) sans rien modifier.
+
 Limite assumée : aucun outil ne prouve **avant** l'exécution que rpm exécutera exactement la transaction validée. Le rejeu sans dépôt et la comparaison exacte d'après installation réduisent l'écart à une détection immédiate.
 
 ## Dépôts RPM Fusion

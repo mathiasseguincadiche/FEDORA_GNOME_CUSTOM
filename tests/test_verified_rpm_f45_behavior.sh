@@ -30,7 +30,7 @@ mkdir -m 0700 "$GNUPGHOME" "$tmp/srv" "$tmp/out"
 # --- Keys: "pinned" signs good fixtures, "other" plays an unknown or rogue signer.
 gen_key() {
   gpg --batch --quiet --passphrase '' --quick-gen-key "$1 <$1@fixture.invalid>" rsa3072 sign never
-  gpg --batch --with-colons --list-keys "$1@fixture.invalid" 2>/dev/null | awk -F: '$1=="fpr" { print $10; exit }'
+  gpg --batch --with-colons --list-keys "$1@fixture.invalid" 2>/dev/null | awk -F: '$1=="fpr" && !done { print $10; done=1 }'
 }
 PINNED_FPR="$(gen_key pinned)"
 OTHER_FPR="$(gen_key other)"
@@ -121,7 +121,7 @@ BASE="https://localhost:$(cat "$tmp/port")"
 export NO_PROXY=localhost no_proxy=localhost
 
 # --- Helpers.
-key_in_system() { LC_ALL=C rpmkeys --list 2>/dev/null | grep -qi "^${1,,} "; }
+key_in_system() { LC_ALL=C rpmkeys --list 2>/dev/null | grep -i "^${1,,} " >/dev/null; }
 reset_system() {
   local pkg fpr
   for pkg in fx-target fx-victim fx-obsoleter fx-dep fx-needs fx-fallback fx-fallback-other; do

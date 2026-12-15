@@ -55,6 +55,13 @@ install_release() {
   return 1
 }
 
+# The verified installer validates the stored DNF5 transaction with python3,
+# which minimal Fedora containers lack (Workstation ships it). It comes from the
+# signed Fedora repositories, before any third-party repository exists.
+if ! command -v python3 >/dev/null 2>&1; then
+  dnf -y install python3
+fi
+
 install_release free
 install_release nonfree
 
