@@ -13,7 +13,7 @@ fail() { echo "kernel selection F45 behavior: FAIL: $*" >&2; exit 1; }
 [[ "$(rpm -E '%fedora')" == 45 ]] || fail 'Fedora 45 is required'
 dnf5 config-manager --help >/dev/null 2>&1 || { echo 'missing test prerequisite: dnf5-plugins (config-manager)' >&2; exit 1; }
 for tool in rpmbuild createrepo_c dnf5 python3; do command -v "$tool" >/dev/null || fail "missing test prerequisite: $tool"; done
-rpm -qa 'kernel-core' | grep -q vanilla && fail 'a vanilla kernel is already installed here; use a disposable container'
+rpm -qa 'kernel-core' | grep vanilla >/dev/null && fail 'a vanilla kernel is already installed here; use a disposable container'
 
 tmp="$(mktemp -d)"
 lock=/etc/dnf/versionlock.toml
