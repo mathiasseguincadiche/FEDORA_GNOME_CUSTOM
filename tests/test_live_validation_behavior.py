@@ -406,6 +406,37 @@ class LiveContract(unittest.TestCase):
         self.commit(repo, "included link to an included file beside the exclusion")
         self.assertNotEqual(LIVE.live_contract(repo), initial)
 
+    def test_cli_refuses_working_tree_content_hidden_from_git_status(self):
+        repo = self.repo("hidden")
+        cli = [sys.executable, str(ROOT / "lib/live_validation.py"), "contract", "--repo", str(repo)]
+        clean = subprocess.run(cli, capture_output=True, text=True, timeout=30)
+        self.assertEqual((clean.returncode, clean.stdout), (0, LIVE.live_contract(repo) + "\n"))
+        for flag in ("--assume-unchanged", "--skip-worktree", None):
+            with self.subTest(flag=flag):
+                if flag:
+                    self.git(repo, "update-index", flag, "lib/a.sh")
+                (repo / "lib/a.sh").write_text("echo hidden\n")
+                if flag:
+                    status = subprocess.run(["git", "-C", str(repo), "status", "--porcelain"],
+                                            capture_output=True, text=True, check=True).stdout
+                    self.assertEqual(status, "", "fixture must hide the change from git status")
+                result = subprocess.run(cli, capture_output=True, text=True, timeout=30)
+                self.assertEqual(result.returncode, 1)
+                self.assertIn("Working tree differs from HEAD for a Live contract file: lib/a.sh",
+                              result.stderr)
+                # The HEAD digest itself is unchanged: only the content check sees it.
+                self.assertEqual(LIVE.live_contract(repo), clean.stdout.strip())
+                (repo / "lib/a.sh").write_text("echo a\n")
+                if flag:
+                    self.git(repo, "update-index", flag.replace("--", "--no-"), "lib/a.sh")
+        (repo / "lib/a.sh").unlink()
+        self.assertEqual(subprocess.run(cli, capture_output=True, timeout=30).returncode, 1)
+        (repo / "lib/a.sh").write_text("echo a\n")
+        # Excluded files are not part of the content check.
+        (repo / "docs/guide.txt").write_text("local note\n")
+        self.assertEqual(subprocess.run(cli, capture_output=True, text=True, timeout=30).stdout,
+                         clean.stdout)
+
     def test_cli_prints_the_contract_and_refuses_a_missing_repository(self):
         repo = self.repo()
         result = subprocess.run([sys.executable, str(ROOT / "lib/live_validation.py"), "contract",

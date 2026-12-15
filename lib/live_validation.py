@@ -216,6 +216,36 @@ def live_contract(root):
     return contract_digest(contract_entries(root))
 
 
+def worktree_matches(root, entries):
+    """Refuse included files whose working-tree content is not their HEAD blob.
+
+    Git index flags (assume-unchanged, skip-worktree) or an fsmonitor hook can
+    hide a local change from git status; this check reads the files themselves.
+    """
+    root = Path(root)
+    for path, mode, kind, oid in entries:
+        if kind != "blob":
+            raise ValueError(f"Unsupported Live contract entry: {path}")
+        file = root / path
+        if mode == "120000":
+            data = os.readlink(file).encode() if file.is_symlink() else None
+        elif file.is_file() and not file.is_symlink():
+            data = file.read_bytes()
+        else:
+            data = None
+        algorithm = hashlib.sha1() if len(oid) == 40 else hashlib.sha256()
+        if data is not None:
+            algorithm.update(b"blob %d\0" % len(data) + data)
+        if data is None or algorithm.hexdigest() != oid:
+            raise ValueError(f"Working tree differs from HEAD for a Live contract file: {path}")
+
+
+def checked_live_contract(root):
+    entries = contract_entries(root)
+    worktree_matches(root, entries)
+    return contract_digest(entries)
+
+
 def verify(data, catalog, contract, parameters, module_plan, hardware, max_age_days=None, now=None):
     """Accept a proof only for the same Live contract, parameters, plan and PC.
 
@@ -289,7 +319,7 @@ def main():
         if args.action == "contract":
             if args.repo is None:
                 raise ValueError("--repo is required")
-            print(live_contract(args.repo))
+            print(checked_live_contract(args.repo))
             return
         catalog = catalog_items(args.catalog)
         if args.action == "create":

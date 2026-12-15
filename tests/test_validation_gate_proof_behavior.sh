@@ -411,6 +411,56 @@ grep -Fq 'fixture GPU failure' "$wrapper_state/validation/live-preflight.tsv" \
   fi
   git -C "$REPO_ROOT" checkout -- fixture.txt
   validation_verify_proof "$record" 2 || fail 'restoring exact real Git sources did not restore validity'
+  # Index flags hide local changes from git status: they never qualify a source.
+  mkdir -p "$REPO_ROOT/docs"
+  printf 'note\n' > "$REPO_ROOT/docs/note.txt"
+  git -C "$REPO_ROOT" add docs/note.txt
+  git -C "$REPO_ROOT" -c user.name=Fixture -c user.email=fixture@example.invalid commit -qm 'excluded note'
+  validation_verify_proof "$record" 2 || fail 'an excluded-only commit invalidated the real Git proof'
+  for flag in assume-unchanged skip-worktree; do
+    for path in lib/live_preflight_probe.sh docs/note.txt; do
+      git -C "$REPO_ROOT" update-index "--$flag" "$path"
+      [[ "$path" == docs/* ]] || printf '# hidden change\n' >> "$REPO_ROOT/$path"
+      [[ -z "$(git -C "$REPO_ROOT" status --porcelain)" ]] || fail "fixture: --$flag did not hide $path from git status"
+      if validation_require_clean_source 2>/dev/null; then fail "--$flag $path treated as a clean source"; fi
+      if validation_verify_proof "$record" 2 2>/dev/null; then fail "--$flag $path verified Live evidence"; fi
+      if validation_write_live_proof "$fixture_root/live.tsv" "$identity" >/dev/null 2>&1; then
+        fail "--$flag $path issued Live evidence"
+      fi
+      git -C "$REPO_ROOT" update-index "--no-$flag" "$path"
+      git -C "$REPO_ROOT" checkout -- "$path"
+      validation_verify_proof "$record" 2 || fail "removing --$flag on $path did not restore validity"
+    done
+  done
+  # The content check does not depend on Git index flags: a hidden change to an
+  # included file is refused even if the flag check were bypassed.
+  git -C "$REPO_ROOT" update-index --assume-unchanged lib/live_preflight_probe.sh
+  printf '# hidden change\n' >> "$REPO_ROOT/lib/live_preflight_probe.sh"
+  if validation_live_identity >/dev/null 2>&1; then fail 'a hidden change kept a Live contract identity'; fi
+  git -C "$REPO_ROOT" update-index --no-assume-unchanged lib/live_preflight_probe.sh
+  git -C "$REPO_ROOT" checkout -- lib/live_preflight_probe.sh
+  # An fsmonitor hook that reports no change hides it from git status; Live
+  # checks disable it. An excluded file is used: the content check skips it.
+  printf '#!/bin/sh\nprintf "\\0"\n' > "$fixture_root/silent-fsmonitor"
+  chmod +x "$fixture_root/silent-fsmonitor"
+  git -C "$REPO_ROOT" config core.fsmonitor "$fixture_root/silent-fsmonitor"
+  git -C "$REPO_ROOT" config core.fsmonitorHookVersion 1
+  git -C "$REPO_ROOT" update-index --fsmonitor
+  git -C "$REPO_ROOT" status --porcelain >/dev/null
+  printf 'local change\n' >> "$REPO_ROOT/docs/note.txt"
+  [[ -z "$(git -C "$REPO_ROOT" status --porcelain)" ]] || fail 'fixture: the fsmonitor hook did not hide the change'
+  if validation_verify_proof "$record" 2 2>/dev/null; then fail 'an fsmonitor hook hid a change from Live verification'; fi
+  git -C "$REPO_ROOT" checkout -- docs/note.txt
+  git -C "$REPO_ROOT" config --unset core.fsmonitor
+  git -C "$REPO_ROOT" update-index --no-fsmonitor
+  # A repository setting that hides untracked files does not hide them here.
+  git -C "$REPO_ROOT" config status.showUntrackedFiles no
+  printf 'untracked\n' > "$REPO_ROOT/lib/untracked.sh"
+  [[ -z "$(git -C "$REPO_ROOT" status --porcelain)" ]] || fail 'fixture: untracked file not hidden from git status'
+  if validation_verify_proof "$record" 2 2>/dev/null; then fail 'a hidden untracked file verified Live evidence'; fi
+  rm -f -- "$REPO_ROOT/lib/untracked.sh"
+  git -C "$REPO_ROOT" config --unset status.showUntrackedFiles
+  validation_verify_proof "$record" 2 || fail 'restoring the real Git configuration did not restore validity'
   mv "$REPO_ROOT/.git" "$fixture_root/removed-git-metadata"
   if validation_require_clean_source 2>/dev/null; then fail 'missing Git metadata was treated as a clean source'; fi
 )

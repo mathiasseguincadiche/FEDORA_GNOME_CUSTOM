@@ -4,13 +4,16 @@
 #   2. no included file reads, sources or runs an excluded path (static scan,
 #      closed list of the only mentions, each justified);
 #   3. ablation: a checkout without the excluded paths runs the real Live
-#      entrypoints identically, has the same contract, and its proof is
-#      accepted by the complete checkout (and the reverse);
+#      entrypoints and the real diagnostic identically, has the same contract,
+#      and its proof is accepted by the complete checkout (and the reverse);
 #   4. the Live parameter list is exactly the configuration read on the Live
 #      path, and every other variable read there is classified;
 #   5. APPLY: a Live proof survives an excluded-only commit, never a runtime
 #      change, another PC or 7 days; the dry-run keeps its exact commit binding.
-# Hardware identities, the Live boot marker and the preflight report are fixtures.
+# Fixtures stand for the physical world only: hardware identities, the Live
+# host identity read by the diagnostic guards, observation commands and the
+# operator's answers. The unmodified diagnostic is also run (help, catalog,
+# refusal outside a Live session).
 # shellcheck disable=SC2016,SC2034,SC2317,SC2329
 set -Eeuo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -88,8 +91,12 @@ if problems:
     raise SystemExit("\n".join(problems))
 PY
 
-# 3. Ablation. Both checkouts receive the same fixture patches (Live boot
-# marker, bare metal, hardware identity, preflight report) before their commit.
+# 3. Ablation. Both checkouts run the real Live engine and the real diagnostic
+# (diagnostics/live-preflight.sh). Only the boundaries with the physical world
+# are substituted, identically in both, before their commit: the host identity
+# read by the guards (EUID, /etc/os-release, /proc/cmdline: this test never runs
+# on a Live USB), bare metal, the hardware fingerprint, the external observation
+# commands and the answers typed on /dev/tty.
 full="$tmp/full"; ablated="$tmp/ablated"
 copy_tracked "$ROOT" "$full"
 copy_tracked "$ROOT" "$ablated"
@@ -99,26 +106,70 @@ while IFS= read -r entry; do
 done < "$ROOT/lib/live_contract.exclude"
 [[ ! -e "$ablated/docs" && ! -e "$ablated/tests" && ! -e "$ablated/.github" && ! -e "$ablated/README.md" ]] ||
   fail 'ablation did not remove the excluded paths'
+# Observation doubles, outside both checkouts. Data as in tests/test_live_preflight_probe.sh.
+mkdir -p "$tmp/bin"
+cat > "$tmp/bin/lsblk" <<'SH'
+#!/usr/bin/env bash
+[[ "$*" == '--json --nodeps -o NAME,TYPE,TRAN,MODEL,SERIAL' ]] || exit 2
+printf '%s\n' '{"blockdevices":[{"type":"disk","tran":"nvme","model":"CT1000T705SSD3","serial":"ROOT"},{"type":"disk","tran":"nvme","model":"CT1000T705SSD3","serial":"DATA"}]}'
+SH
+chmod +x "$tmp/bin/lsblk"
+cat > "$tmp/live-doubles.sh" <<'SH'
+PATH="$T_TMP/bin:$PATH"
+gnome-shell() { [[ "$*" == --version ]] && echo 'GNOME Shell 51.0'; }
+systemd-detect-virt() { return 1; }
+gdbus() { echo '(true,)'; }
+lspci() {
+  [[ "$*" == -Dnnk ]] || return 2
+  printf '%s\n' '0000:03:00.0 VGA compatible controller [0300]: Intel Corporation Battlemage [Arc B580] [8086:e20b] (rev 05)' \
+    '        Kernel driver in use: xe'
+}
+gdctl() { [[ "$*" == show ]] && printf '%s\n' 'Monitors:' '└──Monitor DP-1 (ASUS)' '    ├──Current mode' '    │   └──2560x1440@239.970'; }
+nmcli() { printf '%s\n' 'enp5s0:ethernet:connected' 'wlp6s0:wifi:disconnected'; }
+curl() { [[ "$*" == *'--interface enp5s0'* ]]; }
+wpctl() { printf '%s\n' 'Audio' ' ├─ Sinks:' ' │ * 40. Speakers [vol: 1.00]' ' ├─ Sources:' ' │ * 41. Microphone [vol: 0.50]' ' └─ Streams:'; }
+timeout() { shift; "$@"; }
+bluetoothctl() { [[ "$*" == list ]] && echo 'Controller AA:BB:CC:DD:EE:FF Host [default]'; }
+lsusb() { echo 'Bus 001 Device 001: ID 1d6b:0002 Linux Foundation root hub'; }
+journalctl() { :; }
+# Answers typed by the operator; the real live_manual_status maps them.
+live_manual_answer() {
+  printf '%s\n' "$1" >> "$T_TMP/questions"
+  case "$1" in suspend_begin) live_manual_status n ;; *) live_manual_status o ;; esac
+}
+SH
+printf 'NAME="Fedora Linux"\nID=fedora\nVERSION_ID=45\n' > "$tmp/os-release"
+substitute() {  # file, old, new: the substituted text must be present
+  python3 - "$@" <<'PY' || fail "cannot substitute '$2' in $1"
+import sys
+path, old, new = sys.argv[1:]
+text = open(path).read()
+assert text.count(old) >= 1, old
+open(path, "w").write(text.replace(old, new))
+PY
+}
 for repo in "$full" "$ablated"; do
-  # The real diagnostic stays callable outside a Live session for its catalog.
-  (cd "$repo" && bash diagnostics/live-preflight.sh --catalog) > "$repo.catalog" 2>&1 || fail "real preflight catalog failed: $repo"
-  sed -i 's|cat /proc/cmdline|cat "$T_TMP/cmdline"|' "$repo/lib/common.sh"
-  grep -Fq 'cat "$T_TMP/cmdline"' "$repo/lib/common.sh" || fail 'cannot redirect the Live boot marker'
+  # The unmodified diagnostic: help, catalog and refusal outside a Live session.
+  (cd "$repo" && bash diagnostics/live-preflight.sh --catalog && bash diagnostics/live-preflight.sh --help) \
+    > "$repo.catalog" 2>&1 || fail "real preflight catalog failed: $repo"
+  rc=0; (cd "$repo" && bash diagnostics/live-preflight.sh) > "$repo.refusal" 2>&1 || rc=$?
+  if [[ "$rc" != 2 ]] || ! grep -q '^REFUSED: ' "$repo.refusal"; then
+    fail "the real diagnostic did not refuse this non-Live host: $repo"
+  fi
+  substitute "$repo/lib/common.sh" 'cat /proc/cmdline' 'cat "$T_TMP/cmdline"'
+  substitute "$repo/diagnostics/live-preflight.sh" 'if (( EUID == 0 ))' 'if (( FIXTURE_EUID == 0 ))'
+  substitute "$repo/diagnostics/live-preflight.sh" '/etc/os-release' '"$T_TMP/os-release"'
+  substitute "$repo/diagnostics/live-preflight.sh" 'cat /proc/cmdline' 'cat "$T_TMP/cmdline"'
+  substitute "$repo/diagnostics/live-preflight.sh" '# Sourceable for captured-command fixtures' \
+    'source "$T_TMP/live-doubles.sh"
+# Sourceable for captured-command fixtures'
+  [[ "$(grep -c "T_TMP" "$repo/diagnostics/live-preflight.sh")" == 4 && "$(grep -c "FIXTURE_EUID == 0" "$repo/diagnostics/live-preflight.sh")" == 1 ]] || fail 'unexpected diagnostic substitutions'
   printf 'runtime_environment_detect() { echo baremetal; }\n' >> "$repo/lib/apply_gate.sh"
   printf 'validation_hardware_fingerprint() { printf "%%064d\\n" 3; }\n' >> "$repo/lib/validation_gates.sh"
-  cat > "$repo/diagnostics/live-preflight.sh" <<'SH'
-#!/usr/bin/env bash
-source "$(dirname "$0")/../lib/live_preflight_probe.sh"
-printf 'SCHEMA\tfgc-live-preflight\t2\nSTATUS\tCHECK\tDETAIL\n'
-while IFS=$'\t' read -r id requirement evidence; do
-  if [[ "$requirement" == required ]]; then status=PASS; else status=NOT_TESTED; fi
-  printf '%s\t%s\trequirement=%s evidence=%s; fixture\n' "$status" "$id" "$requirement" "$evidence"
-done < <(live_check_catalog)
-printf 'SUMMARY\tFAIL=0\trequired NOT_TESTED=0\nDECISION\tGO\tfixture verdict\n'
-SH
   git init -q "$repo"
   commit_all "$repo" 'ablation fixture'
 done
+export FIXTURE_EUID=1000 XDG_SESSION_TYPE=wayland
 cmp -s "$full.catalog" "$ablated.catalog" || fail 'the real preflight catalog differs without the excluded paths'
 contract() { python3 "$ROOT/lib/live_validation.py" contract --repo "$1"; }
 [[ "$(contract "$full")" == "$(contract "$ablated")" ]] || fail 'excluded paths changed the Live contract'
@@ -150,6 +201,18 @@ for repo in "$full" "$ablated"; do
     fail 'Live reports differ without the excluded paths'
 done
 cmp -s "$full.run.normalised" "$ablated.run.normalised" || fail 'Live run output differs without the excluded paths'
+cmp -s "$full.refusal" "$ablated.refusal" || fail 'the real diagnostic refuses differently without the excluded paths'
+# The report comes from the real diagnostic code: its detail texts, the storage
+# inventory of lib/live_validation.py, the manual questions and its decision.
+report="$ablated/state/validation/live-preflight.tsv"
+for row in $'PASS\tsession\t' $'PASS\tgpu\trequirement=required evidence=automatic; Intel Arc B580 (8086:e20b) bound to xe' \
+    $'PASS\tstorage\t' $'PASS\tdisplay_mode\t' $'PASS\tdisplay\trequirement=required evidence=manual;' \
+    $'PASS\tnetwork\t' $'PASS\tlan\t' $'NOT_TESTED\twifi\t' $'NOT_TESTED\tsuspend_resume\t' \
+    $'OPTIONAL_SUMMARY\t' $'DECISION\tGO\tPREINSTALL_ONLY: portable proof ready'; do
+  grep -Fq -- "$row" "$report" || { cat "$report" >&2; fail "real diagnostic row missing: ${row//$'\t'/ }"; }
+done
+[[ "$(sort -u "$tmp/questions" | tr '\n' ' ')" == 'audio_output bluetooth display microphone suspend_begin usb ' ]] ||
+  fail "unexpected manual questions: $(sort -u "$tmp/questions" | tr '\n' ' ')"
 python3 - "$full/state/validation/outbox" "$ablated/state/validation/outbox" <<'PY' || fail 'Live proofs differ beyond their commit and time'
 import json, pathlib, sys
 proofs = []

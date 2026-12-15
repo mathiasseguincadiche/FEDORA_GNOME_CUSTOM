@@ -34,13 +34,26 @@ validation_require_live_runtime() {
     return "$EXIT_SECURITY_BLOCK"
   fi
 }
+# Live evidence needs the files that run to be the files of HEAD. git status
+# trusts the index: assume-unchanged and skip-worktree entries (and an fsmonitor
+# hook) hide local changes from it, so they are refused or disabled here. The
+# contract command also compares every included file with its HEAD blob.
 validation_source_is_clean() {
-  local status
-  status="$(git -C "$REPO_ROOT" status --porcelain)" || return 1
-  [[ -z "$status" ]]
+  local status entries line
+  status="$(git -C "$REPO_ROOT" -c core.fsmonitor=false status --porcelain \
+    --untracked-files=normal --ignore-submodules=none)" || return 1
+  [[ -z "$status" ]] || return 1
+  entries="$(git -C "$REPO_ROOT" -c core.fsmonitor=false ls-files -v)" || return 1
+  # "H " is an ordinary tracked entry; "S" is skip-worktree, lower case is assume-unchanged.
+  while IFS= read -r line; do
+    [[ "$line" == "H "* ]] || return 1
+  done <<< "$entries"
 }
 validation_require_clean_source() {
-  validation_source_is_clean || { ui_error 'Use a clean Git checkout for portable Live evidence'; return "$EXIT_SECURITY_BLOCK"; }
+  validation_source_is_clean || {
+    ui_error 'Use a clean Git checkout for portable Live evidence: no uncommitted or untracked change, and no assume-unchanged or skip-worktree entry (git update-index --no-assume-unchanged --no-skip-worktree)'
+    return "$EXIT_SECURITY_BLOCK"
+  }
 }
 validation_file_sha256() { [[ -r "$1" ]] || return 1; sha256sum -- "$1" | awk '{print $1}'; }
 validation_hardware_fingerprint() {
