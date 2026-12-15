@@ -67,15 +67,15 @@ for gate in lab.DEFERRED:
 rejected(lab.initialize("a" * 40))
 # The mandatory contracts context must actually wait for the reusable VM job.
 tests = (root / ".github/workflows/tests.yml").read_text()
-assert "needs: [changes, logic-contracts, installer-audit, borg-fedora, fedora-gnome-vm, fedora45-gnome-vm, upstream-kernel, rocky-devops-vm]" in tests
+assert "needs: [changes, logic-contracts, installer-audit, borg-fedora, rpm-supply-chain, fedora-gnome-vm, fedora45-gnome-vm, upstream-kernel, rocky-devops-vm]" in tests
 assert "if: ${{ always() }}" in tests.split("\n  contracts:\n", 1)[1]
 assert ("require-jobs-success.py --docs-only-skippable fedora-gnome-vm,fedora45-gnome-vm,rocky-devops-vm "
-        "changes logic-contracts installer-audit borg-fedora fedora-gnome-vm fedora45-gnome-vm upstream-kernel rocky-devops-vm") in tests
+        "changes logic-contracts installer-audit borg-fedora rpm-supply-chain fedora-gnome-vm fedora45-gnome-vm upstream-kernel rocky-devops-vm") in tests
 # Only the three VM laboratories may be skipped, each gated on the changes job.
 for job in ("fedora-gnome-vm", "fedora45-gnome-vm", "rocky-devops-vm"):
     block = tests.split("\n  " + job + ":\n", 1)[1].split("\n\n", 1)[0]
     assert "needs: changes" in block and "if: ${{ needs.changes.outputs.docs_only != 'true' }}" in block, job
-for job in ("logic-contracts", "installer-audit", "borg-fedora", "upstream-kernel"):
+for job in ("logic-contracts", "installer-audit", "borg-fedora", "rpm-supply-chain", "upstream-kernel"):
     assert "docs_only" not in tests.split("\n  " + job + ":\n", 1)[1].split("\n\n  ", 1)[0], job
 assert "uses: ./.github/workflows/fedora-gnome-vm.yml" in tests
 assert "uses: ./.github/workflows/fedora45-gnome-vm.yml" in tests

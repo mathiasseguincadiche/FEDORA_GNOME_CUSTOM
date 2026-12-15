@@ -23,7 +23,9 @@ for app in com.bitwarden.desktop com.slack.Slack com.github.marktext.marktext co
 done
 
 grep -Fq 'packages.microsoft.com/yumrepos/vscode' "$ROOT/config/repos/vscode.repo"
-grep -Fq 'packages.microsoft.com/keys/microsoft.asc' "$ROOT/config/repos/vscode.repo"
+# Keys are pinned locally (config/keys/vendor-keys.tsv); see tests/test_vendor_keys_contract.sh.
+grep -Fxq 'gpgkey=file:///etc/pki/rpm-gpg/RPM-GPG-KEY-fgc-microsoft' "$ROOT/config/repos/vscode.repo"
+grep -Fxq 'gpgkey=file:///etc/pki/rpm-gpg/RPM-GPG-KEY-fgc-brave-browser' "$ROOT/config/repos/brave-browser.repo"
 grep -Fq 'brave-browser-rpm-release.s3.brave.com' "$ROOT/config/repos/brave-browser.repo"
 grep -Fq 'gpgcheck=1' "$ROOT/config/repos/vscode.repo"
 grep -Fq 'gpgcheck=1' "$ROOT/config/repos/brave-browser.repo"

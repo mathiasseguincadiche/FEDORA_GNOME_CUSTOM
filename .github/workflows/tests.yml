@@ -228,6 +228,10 @@ jobs:
       - if: ${{ !cancelled() }}
         run: bash tests/test_rpmfusion_release_behavior.sh
       - if: ${{ !cancelled() }}
+        run: bash tests/test_run_id_behavior.sh
+      - if: ${{ !cancelled() }}
+        run: bash tests/test_vendor_keys_contract.sh
+      - if: ${{ !cancelled() }}
         run: bash tests/test_release_workflow_contract.sh
       - if: ${{ !cancelled() }}
         run: bash tests/test_dash_to_dock_contract.sh
@@ -483,6 +487,33 @@ jobs:
       - name: Read kernel journal evidence
         run: bash tests/test_kernel_journal_behavior.sh
 
+  # Real Fedora 45 rpm 6.1 and dnf5 against lib/verified_rpm.sh and the pinned vendor
+  # keys. Fixture packages and keys are generated in the container: this proves the
+  # helper's refusals, not the authenticity of any official package.
+  rpm-supply-chain:
+    runs-on: ubuntu-latest
+    container: registry.fedoraproject.org/fedora:45
+    timeout-minutes: 20
+    steps:
+      # A stalled Fedora mirror can hold one download for many minutes: below
+      # 100 KiB/s for 30 s, DNF drops that mirror and takes the next one.
+      - name: Fail over slow Fedora mirrors
+        shell: bash
+        run: |
+          mkdir -p /etc/dnf/libdnf5.conf.d
+          printf '[main]\nminrate=100k\ntimeout=30\n' > /etc/dnf/libdnf5.conf.d/90-ci-mirror-failover.conf
+          config="$(dnf5 --dump-main-config 2>/dev/null || true)"
+          grep -Fxq 'minrate = 102400' <<<"$config" || { echo '::error::DNF did not load the mirror failover setting'; exit 1; }
+      - name: Install RPM build, signing and TLS fixture tools
+        run: dnf -y --disablerepo=fedora-cisco-openh264 install rpm-build rpm-sign gnupg2 createrepo_c python3 openssl curl ca-certificates diffutils
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - name: Verified local RPM installation (signature, identity, DNF5 transaction, fallback)
+        run: bash tests/test_verified_rpm_f45_behavior.sh
+      - name: Pinned vendor keys (fingerprint sets, rotation refusals, repository files)
+        run: bash tests/test_vendor_keys_f45_behavior.sh
+
   upstream-kernel:
     uses: ./.github/workflows/upstream-kernel.yml
     with:
@@ -539,7 +570,7 @@ jobs:
   # succeeded and reported a documentation-only pull request.
   contracts:
     if: ${{ always() }}
-    needs: [changes, logic-contracts, installer-audit, borg-fedora, fedora-gnome-vm, fedora45-gnome-vm, upstream-kernel, rocky-devops-vm]
+    needs: [changes, logic-contracts, installer-audit, borg-fedora, rpm-supply-chain, fedora-gnome-vm, fedora45-gnome-vm, upstream-kernel, rocky-devops-vm]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -549,4 +580,4 @@ jobs:
         env:
           DEPENDENCY_RESULTS: ${{ toJSON(needs) }}
         run: |
-          python3 .github/scripts/require-jobs-success.py --docs-only-skippable fedora-gnome-vm,fedora45-gnome-vm,rocky-devops-vm changes logic-contracts installer-audit borg-fedora fedora-gnome-vm fedora45-gnome-vm upstream-kernel rocky-devops-vm <<< "$DEPENDENCY_RESULTS"
+          python3 .github/scripts/require-jobs-success.py --docs-only-skippable fedora-gnome-vm,fedora45-gnome-vm,rocky-devops-vm changes logic-contracts installer-audit borg-fedora rpm-supply-chain fedora-gnome-vm fedora45-gnome-vm upstream-kernel rocky-devops-vm <<< "$DEPENDENCY_RESULTS"

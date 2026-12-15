@@ -1,0 +1,5 @@
+# Keys that a vendor package itself adds to the system keyring from its scriptlets, qualified
+# like the repository keys (official source, full fingerprints, date). Only these are
+# tolerated after a verified vendor installation; any other change of the keyring fails.
+# repository	package	added_fingerprints	official_source	qualified
+brave-browser	brave-keyring	56F49901AB19BAF099A95A76C3DE1DD4F661CDCB,8C1F16AB24DF8F75C1CF56595929A141E0E87F1F,B721E073B7EF8E56ACC6B23ECBC67D2399225CCF	https://brave.com/signing-keys/ (Linux Package Repositories - Beta and Nightly Channels)	2026-12-15

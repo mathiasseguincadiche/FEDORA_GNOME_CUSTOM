@@ -1,0 +1,4 @@
+# repository	repo_file	key_file	installed_key	approved_fingerprints	official_key_url	qualified
+code	config/repos/vscode.repo	config/keys/RPM-GPG-KEY-microsoft	/etc/pki/rpm-gpg/RPM-GPG-KEY-fgc-microsoft	BC528686B50D79E339D3721CEB3E94ADBE1229CF	https://packages.microsoft.com/keys/microsoft.asc	2026-12-15
+brave-browser	config/repos/brave-browser.repo	config/keys/RPM-GPG-KEY-brave-browser	/etc/pki/rpm-gpg/RPM-GPG-KEY-fgc-brave-browser	DBF1A116C220B8C7164F98230686B78420038257,47D32A74E9A9E013A4B4926C68D513D36A73CD96,B2A3DCA350E67256740DF904DE4EC67BE4B0DCA0	https://brave-browser-rpm-release.s3.brave.com/brave-core.asc	2026-12-15
+tailscale-stable	config/repos/tailscale.repo	config/keys/RPM-GPG-KEY-tailscale	/etc/pki/rpm-gpg/RPM-GPG-KEY-fgc-tailscale	2596A99EAAB33821893C0A79458CA832957F5868	https://pkgs.tailscale.com/stable/fedora/repo.gpg	2026-12-15

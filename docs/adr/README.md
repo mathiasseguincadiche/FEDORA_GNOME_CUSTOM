@@ -26,6 +26,8 @@ Les ADR documentent les décisions qui structurent la Golden Workstation. Ils ex
 - [0022 — oo7 est le seul service de secrets de l'hôte](0022-oo7-single-secret-service.md)
 - [0023 — Fedora 44 est retiré du dépôt](0023-remove-fedora44.md)
 - [0024 — La preuve Live est liée au contrat Live, pas au commit](0024-live-contract.md)
+- [0025 — Un RPM téléchargé directement s'installe par un seul chemin vérifié ; les clés éditeurs sont épinglées — complété par ADR 0026](0025-verified-rpm-supply-chain.md)
+- [0026 — Le signataire d'un paquet éditeur est lié à son dépôt ; la clé épinglée est importée en dernier](0026-vendor-signer-binding-and-late-key-import.md)
 
 ## Écrire une nouvelle ADR
 

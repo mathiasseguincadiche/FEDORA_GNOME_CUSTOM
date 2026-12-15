@@ -1,9 +1,12 @@
 #!/usr/bin/env bash
 # REPO_ROOT is intentionally injected by the repository entrypoints before this library is sourced.
 # shellcheck disable=SC2153
+# shellcheck source=lib/run_id.sh
+source "$(dirname "${BASH_SOURCE[0]}")/run_id.sh"
 
 logging_init() {
-  RUN_ID="${RUN_ID:-$(date -u +%Y%m%dT%H%M%S%NZ)-$$}"
+  # RUN_ID becomes a directory name below: validate it before building any path.
+  run_id_resolve || return 1
   LOG_ROOT="$REPO_ROOT/logs"
   REPORT_ROOT="$REPO_ROOT/reports"
   STATE_ROOT="$REPO_ROOT/state"

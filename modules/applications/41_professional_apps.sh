@@ -4,6 +4,8 @@ set -Eeuo pipefail
 # Applications professionnelles : VLC, LibreOffice et FileZilla depuis Fedora ; VS Code et Brave depuis leurs dépôts RPM signés ; Bitwarden, Slack, MarkText, draw.io et Flatseal depuis Flathub sur liste blanche versionnée.
 # Contrat de module : precheck, plan, apply, postcheck (docs/ARCHITECTURE.md, section « Contrat d'exécution »).
 
+source "$REPO_ROOT/lib/vendor_keys.sh"
+
 professional_apps_unverified_allowed() {
   local id="$1"
   [[ " ${UNVERIFIED_FLATHUB_ALLOWLIST:-} " == *" $id "* ]]
@@ -48,6 +50,9 @@ applications_professional_precheck() {
   [[ -r "$REPO_ROOT/manifests/application-provenance.tsv" ]] || return "$EXIT_PRECHECK_FAILED"
   [[ -r "$REPO_ROOT/config/repos/vscode.repo" ]] || return "$EXIT_PRECHECK_FAILED"
   [[ -r "$REPO_ROOT/config/repos/brave-browser.repo" ]] || return "$EXIT_PRECHECK_FAILED"
+  # Pinned vendor keys: an unapproved rotation stops the run before any change.
+  vendor_key_check "$REPO_ROOT" code || return "$EXIT_PRECHECK_FAILED"
+  vendor_key_check "$REPO_ROOT" brave-browser || return "$EXIT_PRECHECK_FAILED"
   professional_apps_validate_provenance || return $?
   if is_true "${ENABLE_PROFESSIONAL_FLATPAKS:-true}"; then
     command_exists flatpak || return "$EXIT_PRECHECK_FAILED"
@@ -60,8 +65,8 @@ applications_professional_plan() { cat <<'EOF'
 PROFESSIONAL APPLICATIONS:
 - keep GNOME Text Editor as the native GTK4/libadwaita text editor
 - install VLC, LibreOffice with the Fedora GTK4 integration, and FileZilla from Fedora repositories
-- install Visual Studio Code from Microsoft's signed RPM repository
-- install Brave from Brave Software's signed RPM repository
+- install Visual Studio Code from Microsoft's signed RPM repository, with the pinned Microsoft key (config/keys/vendor-keys.tsv); the selected artifacts are verified against that key before installation
+- install Brave from Brave Software's signed RPM repository, with the pinned Brave keys (config/keys/vendor-keys.tsv); the selected artifacts are verified against those keys before installation
 - install Bitwarden, Slack, MarkText, draw.io and Flatseal from Flathub
 - community-unverified Flathub packages require an explicit versioned allowlist entry
 - application provenance/trust class is documented in manifests/application-provenance.tsv
@@ -73,11 +78,12 @@ applications_professional_apply() {
   local app
   is_true "${ENABLE_PROFESSIONAL_APPLICATIONS:-true}" || return 0
   install_manifest_packages APPLICATIONS "$REPO_ROOT/manifests/packages-applications-professional-fedora.txt" || return "$EXIT_APPLY_FAILED"
-  run_mutating APPLICATIONS sudo install -m 0644 "$REPO_ROOT/config/repos/vscode.repo" /etc/yum.repos.d/vscode.repo || return "$EXIT_APPLY_FAILED"
-  run_mutating APPLICATIONS sudo install -m 0644 "$REPO_ROOT/config/repos/brave-browser.repo" /etc/yum.repos.d/brave-browser.repo || return "$EXIT_APPLY_FAILED"
+  run_mutating APPLICATIONS sudo bash "$REPO_ROOT/scripts/packages/install-vendor-repo.sh" code || return "$EXIT_APPLY_FAILED"
+  run_mutating APPLICATIONS sudo bash "$REPO_ROOT/scripts/packages/install-vendor-repo.sh" brave-browser || return "$EXIT_APPLY_FAILED"
   run_mutating APPLICATIONS sudo dnf -y makecache --refresh || return "$EXIT_APPLY_FAILED"
-  run_mutating APPLICATIONS sudo dnf -y install "${VSCODE_PACKAGE:-code}" || return "$EXIT_APPLY_FAILED"
-  run_mutating APPLICATIONS sudo dnf -y install "${BRAVE_PACKAGE:-brave-browser}" || return "$EXIT_APPLY_FAILED"
+  # Signer bound to the repository: DNF alone accepts any key of the global keyring.
+  run_mutating APPLICATIONS sudo bash "$REPO_ROOT/scripts/packages/install-vendor-package.sh" code "${VSCODE_PACKAGE:-code}" || return "$EXIT_APPLY_FAILED"
+  run_mutating APPLICATIONS sudo bash "$REPO_ROOT/scripts/packages/install-vendor-package.sh" brave-browser "${BRAVE_PACKAGE:-brave-browser}" || return "$EXIT_APPLY_FAILED"
   if is_true "${ENABLE_PROFESSIONAL_FLATPAKS:-true}"; then while IFS= read -r app; do [[ -z "$app" || "$app" == \#* ]] && continue; run_mutating APPLICATIONS flatpak install -y flathub "$app" || return "$EXIT_APPLY_FAILED"; done < "$REPO_ROOT/manifests/flatpaks-applications-professional.txt"; fi
 }
 

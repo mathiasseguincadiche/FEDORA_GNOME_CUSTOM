@@ -23,7 +23,7 @@ install_release() {
   local channel="$1"
   local package="rpmfusion-${channel}-release"
   local filename="${package}-${release}.noarch.rpm"
-  local attempt url
+  local attempt url rc
   local -a endpoints=(
     "https://mirrors.rpmfusion.org/${channel}/fedora/${filename}"
     "https://download1.rpmfusion.org/${channel}/fedora/${filename}"
@@ -37,11 +37,15 @@ install_release() {
   for ((attempt = 1; attempt <= attempts; attempt++)); do
     for url in "${endpoints[@]}"; do
       echo "RPM Fusion ${channel}: cycle ${attempt}/${attempts} via ${url}"
-      # Shared with production: dnf first, then the signed rpm fallback for the known dnf5 case.
-      if timeout 150 bash "$ROOT/scripts/packages/install-rpmfusion-release.sh" "$release" "$channel" "$url"; then
-        rpm -q "$package"
-        return 0
-      fi
+      # Shared with production: verified download, isolated signature check, stored DNF5 transaction.
+      rc=0
+      timeout 150 bash "$ROOT/scripts/packages/install-rpmfusion-release.sh" "$release" "$channel" "$url" || rc=$?
+      case "$rc" in
+        0) rpm -q "$package"; return 0 ;;
+        # 13/14/15: the installation failed mid-way, diverged or stopped after the key
+        # import; never retry over it.
+        13|14|15) echo "RPM Fusion ${channel}: installation diverged (rc=$rc); not retrying" >&2; return "$rc" ;;
+      esac
     done
     if ((attempt < attempts)); then
       sleep $((attempt * 5))
@@ -51,6 +55,13 @@ install_release() {
   echo "RPM Fusion ${channel}: all official bootstrap endpoints failed" >&2
   return 1
 }
+
+# The verified installer validates the stored DNF5 transaction with python3,
+# which minimal Fedora containers lack (Workstation ships it). It comes from the
+# signed Fedora repositories, before any third-party repository exists.
+if ! command -v python3 >/dev/null 2>&1; then
+  dnf -y install python3
+fi
 
 install_release free
 install_release nonfree
