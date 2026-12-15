@@ -27,7 +27,7 @@ Le projet repose sur sept idées, qui reviennent dans tous les guides. Cette pag
 
 **Principe.** Chaque preuve enregistre l'état qu'elle atteste, sous forme d'empreintes : commit, configuration effective, plan des modules, empreinte matérielle. Elle n'est acceptée que si cet état n'a pas changé.
 
-**Dans le projet.** Le dry-run, la sauvegarde pré-APPLY, le compte rendu Live et la certification portent ces empreintes. Changer `config/local.conf` impose de refaire le dry-run puis la sauvegarde ; une preuve Live d'un autre commit est refusée à l'import. Une certification devient `STALE` quand la matrice logicielle change. Un nouveau dry-run révoque la preuve précédente et un APPLY commencé la consomme. Ainsi, un ancien succès ne suffit pas à autoriser une nouvelle tentative.
+**Dans le projet.** Le dry-run, la sauvegarde pré-APPLY, le compte rendu Live et la certification portent ces empreintes. Changer `config/local.conf` impose de refaire le dry-run puis la sauvegarde ; une preuve Live est refusée à l'import si le contrat Live (code et configuration versionnés, hors documentation et tests), les paramètres Live ou le matériel ont changé. Une certification devient `STALE` quand la matrice logicielle change. Un nouveau dry-run révoque la preuve précédente et un APPLY commencé la consomme. Ainsi, un ancien succès ne suffit pas à autoriser une nouvelle tentative.
 
 **Le vérifier.** `./diagnostics/software-matrix-doctor diff` montre ce qui a changé depuis la certification ; `./control.sh validate status` montre les preuves en place.
 

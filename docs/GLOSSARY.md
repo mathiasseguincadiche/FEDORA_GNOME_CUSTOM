@@ -44,7 +44,7 @@ Un même concept porte le même nom dans tous les guides. Les variantes anglaise
 
 **Décision humaine GO / NO-GO** — accord ou refus explicite du propriétaire *après* examen et export des résultats Live USB. C'est un point d'arrêt avant installation, **pas une quatrième Gate** ni un remplacement de la Gate 3.
 
-**Compte rendu Live** — résultat du contrôle depuis le Live USB, lié au commit et au matériel ; exporté puis importé sur le système installé. Il vaut `PREINSTALL_ONLY` et ne déverrouille jamais l'APPLY.
+**Compte rendu Live** — résultat du contrôle depuis le Live USB, lié au contrat Live, aux paramètres Live, au plan de modules et au matériel ([ADR 0024](adr/0024-live-contract.md)) ; exporté puis importé sur le système installé. Il vaut `PREINSTALL_ONLY` et ne déverrouille jamais l'APPLY.
 
 **Baseline** — empreinte matérielle et logicielle enregistrée avant l'APPLY. L'APPLY exige une baseline valide pour l'empreinte courante.
 

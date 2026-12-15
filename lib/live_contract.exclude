@@ -1,0 +1,16 @@
+# Paths of the Git tree that never take part in a Live USB qualification.
+# Everything else in HEAD, including any new file or directory, belongs to the
+# Live contract (lib/live_validation.py contract): changing it invalidates the
+# portable Live proof. This file is itself part of the contract.
+#
+# One entry per line: a directory ending with "/" or an exact file path,
+# relative to the repository root. No wildcard. Widening this list requires a
+# reviewed change of the closed list in tests/test_live_contract_behavior.sh.
+.github/
+docs/
+tests/
+CHANGELOG.md
+CONTRIBUTING.md
+LICENSE
+README.md
+SECURITY.md

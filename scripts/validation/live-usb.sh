@@ -16,13 +16,15 @@ Usage: ./control.sh validate live [plan|run|status]
 
 After a successful run, save the record outside the temporary Live session:
   ./control.sh validate export live /path/to/writable/external-support
-After installation, clone the same source and import the saved JSON:
+After installation, clone the same audited commit and import the saved JSON. A later
+commit is accepted only if its Live contract (every file outside lib/live_contract.exclude)
+is unchanged:
   ./control.sh validate import /path/to/export-directory/live-COMMIT.json
 TXT
 }
 
 live_run() {
-  local report proof
+  local report proof identity
   validation_require_live_runtime || return $?
   source "$REPO_ROOT/lib/install_lock.sh"
   install_lock_acquire || return $?
@@ -31,7 +33,12 @@ live_run() {
   # Invalidate the previous attempt before collecting new observations.
   rm -f -- "$report" "$(validation_gate_proof_path 2)" \
     "$(validation_imported_proof_path 2)" "$(validation_imported_proof_path 2).sha256"
-  validation_require_clean_source || return $?
+  validation_require_live_inputs || return $?
+  # Captured before the observations; the proof is written only if it is unchanged after them.
+  identity="$(validation_live_identity)" || {
+    ui_error 'Cannot compute the Live contract of this checkout'
+    return "$EXIT_PRECHECK_FAILED"
+  }
   mkdir -p "$(dirname "$report")"
   # The diagnostic can confirm observations only. Publish the GO row after
   # the portable proof exists. Keep failed observations visible as they arrive.
@@ -41,7 +48,7 @@ live_run() {
     ui_error "Live checks are incomplete or failed; review $report"
     return "$EXIT_PRECHECK_FAILED"
   fi
-  if ! proof="$(validation_write_live_proof "$report")"; then
+  if ! proof="$(validation_write_live_proof "$report" "$identity")"; then
     printf 'DECISION\tA_VERIFIER\tObservations completed but no portable Live proof could be created\n' | tee -a "$report"
     ui_error "No portable proof is available; review the identity or write error above and retry"
     return "$EXIT_PRECHECK_FAILED"

@@ -1,16 +1,23 @@
 #!/usr/bin/env bash
-# Real Live proof serialization/import/export on disposable files. Runtime,
-# source and hardware callbacks are fixtures; no host hardware is inspected.
-# shellcheck disable=SC2034,SC2329
+# Real Live proof serialization/import/export on disposable files and real Git
+# repositories (the Live contract is computed from HEAD). Runtime, cleanliness
+# and hardware callbacks are fixtures; no host hardware is inspected.
+# The fixture subshell confines the variables it changes (SC2030 is intended).
+# shellcheck disable=SC2030,SC2034,SC2329
 set -Eeuo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 fixture_root="$(mktemp -d)"
 trap 'rm -rf -- "$fixture_root"' EXIT
 fail() { echo "Live proof behavior: FAIL: $*" >&2; exit 1; }
+git_fixture() { git -C "$1" -c user.name=Fixture -c user.email=fixture@example.invalid "${@:2}"; }
+commit_fixture() { git_fixture "$1" add -A && git_fixture "$1" commit -qm "$2"; }
 mkdir -p "$fixture_root/repo/lib" "$fixture_root/repo/manifests"
-cp "$ROOT/lib/live_validation.py" "$ROOT/lib/live_preflight_probe.sh" "$fixture_root/repo/lib/"
+cp "$ROOT/lib/live_validation.py" "$ROOT/lib/live_preflight_probe.sh" "$ROOT/lib/live_contract.exclude" \
+  "$fixture_root/repo/lib/"
 printf 'fixture.preflight|SYSTEM||modules/preflight.sh\n' > "$fixture_root/repo/manifests/module-plan.conf"
 cp "$fixture_root/repo/manifests/module-plan.conf" "$fixture_root/original-plan"
+git init -q "$fixture_root/repo"
+commit_fixture "$fixture_root/repo" 'Live proof fixture'
 
 (
   REPO_ROOT="$fixture_root/repo"
@@ -100,7 +107,13 @@ cp "$fixture_root/repo/manifests/module-plan.conf" "$fixture_root/original-plan"
   cp "$report" "$(validation_live_report_path)"
   validation_require_live_runtime || fail 'native Live runtime was rejected'
   assert_fails 'Live runtime certifying installed services' validation_require_installed_runtime
-  proof="$(validation_write_live_proof "$report")" || fail 'Live proof creation failed'
+  identity="$(validation_live_identity)" || fail 'Live contract of the real Git fixture unavailable'
+  # The observations must leave the checkout and its parameters unchanged.
+  assert_fails 'proof without the identity captured before the observations' validation_write_live_proof "$report"
+  assert_fails 'identity changed during the observations' validation_write_live_proof "$report" \
+    "${identity/live_parameters_sha256=/live_parameters_sha256=0}"
+  [[ ! -e "$(validation_gate_proof_path 2)" ]] || fail 'a changed identity produced a proof'
+  proof="$(validation_write_live_proof "$report" "$identity")" || fail 'Live proof creation failed'
   [[ -s "$proof" && "$(stat -c '%a' "$proof")" == 600 ]] || fail 'proof file or mode is wrong'
   validation_verify_proof "$proof" 2 || fail 'fresh Live proof rejected'
   assert_fails 'obsolete gate 1 verification' validation_verify_proof "$proof" 1
@@ -108,7 +121,9 @@ cp "$fixture_root/repo/manifests/module-plan.conf" "$fixture_root/original-plan"
 import json
 import sys
 proof=json.load(open(sys.argv[1]))
-assert proof['schema']==2 and proof['gate']==2 and proof['environment']=='live-usb'
+assert proof['schema']==3 and proof['gate']==2 and proof['environment']=='live-usb'
+assert proof['project_commit']=='1'*40
+assert all(len(proof[key])==64 for key in ('live_contract_sha256', 'live_parameters_sha256'))
 assert proof['hardware_certification']=='PREINSTALL_ONLY'
 assert proof['live_kernel']=='7.1.8-live.fc45.x86_64'
 assert len(proof['checks'])==16
@@ -179,12 +194,50 @@ PY_VALIDATE
   second_export="$(validation_export_proof 2 "$fixture_root/re-export")" || fail 'export did not fall back to the imported Live proof'
   cmp -s "$imported" "$second_export" || fail 're-export changed the proof bytes'
   check_sidecar "$second_export"
-  assert_fails 'installed runtime creating Live proof' validation_write_live_proof "$report"
+  assert_fails 'installed runtime creating Live proof' validation_write_live_proof "$report" "$identity"
 
+  # The commit is only recorded. Another commit with the same Live contract keeps
+  # the proof; a committed change of any included file invalidates it.
   FIXTURE_COMMIT=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
-  assert_fails 'different source commit' validation_verify_proof "$imported" 2
-  assert_fails 'APPLY with stale commit' apply_gate_require_live_proof
+  validation_verify_proof "$imported" 2 || fail 'another commit with the same Live contract was refused'
   FIXTURE_COMMIT=1111111111111111111111111111111111111111
+  mkdir -p "$REPO_ROOT/docs" "$REPO_ROOT/tests"
+  printf 'guide\n' > "$REPO_ROOT/docs/guide.txt"
+  printf 'true\n' > "$REPO_ROOT/tests/test_fixture.sh"
+  commit_fixture "$REPO_ROOT" 'documentation and tests only'
+  validation_verify_proof "$imported" 2 || fail 'an excluded-only commit invalidated the Live proof'
+  apply_gate_require_live_proof || fail 'APPLY refused an excluded-only commit'
+  printf '# changed\n' >> "$REPO_ROOT/lib/live_preflight_probe.sh"
+  commit_fixture "$REPO_ROOT" 'Live code change'
+  assert_fails 'changed Live contract' validation_verify_proof "$imported" 2
+  assert_fails 'APPLY with a changed Live contract' apply_gate_require_live_proof
+  git_fixture "$REPO_ROOT" reset -q --hard HEAD~1
+  validation_verify_proof "$imported" 2 || fail 'restoring the Live contract did not restore validity'
+  # Effective Live parameters (config/local.conf included on the host) are bound.
+  EXPECTED_NVME_MODEL=CT2000T705SSD3
+  assert_fails 'different effective Live parameter' validation_verify_proof "$imported" 2
+  assert_fails 'APPLY with a different Live parameter' apply_gate_require_live_proof
+  unset EXPECTED_NVME_MODEL
+  validation_verify_proof "$imported" 2 || fail 'restoring the Live parameters did not restore validity'
+  # Test and repository overrides never verify Live evidence.
+  for override in DRM_SYSFS_ROOT FEDORA_OS_RELEASE_FILE HARDWARE_SYSFS_ROOT GIT_DIR GIT_WORK_TREE \
+      GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES GIT_COMMON_DIR; do
+    declare "$override=$fixture_root/override"
+    assert_fails "verification with $override" validation_verify_proof "$imported" 2
+    assert_fails "APPLY with $override" apply_gate_require_live_proof
+    unset "$override"
+  done
+  # The environment may shorten the APPLY freshness window, never extend it.
+  for age in 8 30 365 0 07 -1 x 9999999999999999999999; do
+    LIVE_PROOF_MAX_AGE_DAYS="$age"
+    assert_fails "APPLY with LIVE_PROOF_MAX_AGE_DAYS=$age" apply_gate_require_live_proof
+  done
+  # An empty value is the default (7 days), like an unset one.
+  for age in 1 7 ''; do
+    LIVE_PROOF_MAX_AGE_DAYS="$age"
+    apply_gate_require_live_proof || fail "a fresh proof was refused with LIVE_PROOF_MAX_AGE_DAYS=$age"
+  done
+  unset LIVE_PROOF_MAX_AGE_DAYS
   printf 'different module plan\n' > "$REPO_ROOT/manifests/module-plan.conf"
   assert_fails 'different module plan' validation_verify_proof "$imported" 2
   assert_fails 'APPLY with stale plan' apply_gate_require_live_proof
@@ -201,13 +254,16 @@ PY_VALIDATE
   validation_verify_proof "$imported" 2 || fail 'restored clean current checkout was rejected'
 
   before="$(validation_file_sha256 "$imported")"
-  for variant in old-schema virtualbox failed-check; do
+  for variant in old-schema schema-two virtualbox failed-check; do
     forged="$fixture_root/$variant.json"
     python3 -B - "$exported" "$forged" "$variant" <<'PY_FORGE'
 import json
 import sys
 data=json.load(open(sys.argv[1]))
 if sys.argv[3]=='old-schema': data['schema']=1
+elif sys.argv[3]=='schema-two':
+    data['schema']=2
+    del data['live_contract_sha256'], data['live_parameters_sha256']
 elif sys.argv[3]=='virtualbox': data['environment']='virtualbox'
 else: data['checks'][-1]['status']='FAIL'
 with open(sys.argv[2], 'w') as handle: json.dump(data,handle)
@@ -222,20 +278,36 @@ PY_FORGE
   STATE_ROOT="$fixture_root/write-error-state"
   FIXTURE_LIVE=true
   FIXTURE_FAIL_WRITE="$(validation_gate_proof_path 2)"
-  assert_fails 'proof JSON write failure' validation_write_live_proof "$report"
+  assert_fails 'proof JSON write failure' validation_write_live_proof "$report" "$identity"
   [[ ! -e "$FIXTURE_FAIL_WRITE" ]] || fail 'failed writer produced a proof'
   FIXTURE_FAIL_WRITE=''
   FIXTURE_CAT_FAIL=true
-  assert_fails 'atomic writer stream failure' validation_write_live_proof "$report"
+  assert_fails 'atomic writer stream failure' validation_write_live_proof "$report" "$identity"
   FIXTURE_CAT_FAIL=false
   [[ ! -e "$(validation_gate_proof_path 2)" ]] || fail 'failed atomic stream became a published proof'
   FIXTURE_CLEAN=false
-  assert_fails 'dirty checkout creating Live proof' validation_write_live_proof "$report"
+  assert_fails 'dirty checkout creating Live proof' validation_write_live_proof "$report" "$identity"
   FIXTURE_CLEAN=true
   for runtime in wsl2 vm container; do
     RUNTIME_ENVIRONMENT="$runtime"
-    assert_fails "non-native $runtime Live creation" validation_write_live_proof "$report"
+    assert_fails "non-native $runtime Live creation" validation_write_live_proof "$report" "$identity"
   done
+  RUNTIME_ENVIRONMENT=baremetal
+  # Live evidence comes from the versioned configuration, without any override.
+  mkdir -p "$REPO_ROOT/config"
+  printf 'EXPECTED_NVME_COUNT="2"\n' > "$REPO_ROOT/config/local.conf"
+  assert_fails 'Live creation with config/local.conf' validation_write_live_proof "$report" "$identity"
+  rm -f "$REPO_ROOT/config/local.conf"
+  ln -s /dev/null "$REPO_ROOT/config/local.conf"
+  assert_fails 'Live creation with a config/local.conf link' validation_write_live_proof "$report" "$identity"
+  rm -f "$REPO_ROOT/config/local.conf"
+  for override in DRM_SYSFS_ROOT FEDORA_OS_RELEASE_FILE HARDWARE_SYSFS_ROOT GIT_DIR GIT_WORK_TREE \
+      GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES GIT_COMMON_DIR; do
+    declare "$override="
+    assert_fails "Live creation with $override" validation_write_live_proof "$report" "$identity"
+    unset "$override"
+  done
+  [[ ! -e "$(validation_gate_proof_path 2)" ]] || fail 'a refused Live input produced a proof'
   RUNTIME_ENVIRONMENT=baremetal
   FIXTURE_LIVE=false
   FIXTURE_FAIL_WRITE="$(validation_imported_proof_path 2)"
@@ -268,14 +340,14 @@ PY_FORGE
 wrapper_repo="$fixture_root/wrapper-repo"
 mkdir -p "$wrapper_repo/lib" "$wrapper_repo/scripts/validation" "$wrapper_repo/diagnostics"
 cp "$ROOT/scripts/validation/live-usb.sh" "$wrapper_repo/scripts/validation/live-usb.sh"
-cp "$ROOT/lib/validation_gates.sh" "$ROOT/lib/live_preflight_probe.sh" "$ROOT/lib/install_lock.sh" "$wrapper_repo/lib/"
+cp "$ROOT/lib/validation_gates.sh" "$ROOT/lib/live_preflight_probe.sh" "$ROOT/lib/install_lock.sh" \
+  "$ROOT/lib/live_validation.py" "$ROOT/lib/live_contract.exclude" "$wrapper_repo/lib/"
 command cat > "$wrapper_repo/lib/bootstrap.sh" <<'BOOTSTRAP'
 engine_bootstrap() {
   STATE_ROOT="${FGC_TEST_LIVE_STATE:?}"
   source "${FGC_TEST_REAL_ROOT:?}/lib/constants.sh"
   runtime_is_baremetal() { return 0; }
   runtime_is_live() { return 0; }
-  git() { [[ "$*" == "-C $REPO_ROOT status --porcelain" ]]; }
   repo_commit() { printf '1111111111111111111111111111111111111111\n'; }
   ui_error() { printf 'ERROR: %s\n' "$*" >&2; }
 }
@@ -284,6 +356,8 @@ command cat > "$wrapper_repo/diagnostics/live-preflight.sh" <<'DIAGNOSTIC'
 printf 'STATUS\tCHECK\tDETAIL\nSCHEMA\tfgc-live-preflight\t2\nFAIL\tgpu\tfixture GPU failure\n'
 exit 20
 DIAGNOSTIC
+git init -q "$wrapper_repo"
+commit_fixture "$wrapper_repo" 'Live wrapper fixture'
 wrapper_state="$fixture_root/wrapper-state"
 old_outbox="$wrapper_state/validation/outbox/live-1111111111111111111111111111111111111111.json"
 old_imported="$wrapper_state/validation/imported/live.json"
@@ -309,7 +383,8 @@ grep -Fq 'fixture GPU failure' "$wrapper_state/validation/live-preflight.tsv" \
   REQUIRE_CLEAN_GIT=false
   RUNTIME_ENVIRONMENT=baremetal
   mkdir -p "$REPO_ROOT/lib" "$REPO_ROOT/manifests"
-  cp "$ROOT/lib/live_validation.py" "$ROOT/lib/live_preflight_probe.sh" "$REPO_ROOT/lib/"
+  cp "$ROOT/lib/live_validation.py" "$ROOT/lib/live_preflight_probe.sh" "$ROOT/lib/live_contract.exclude" \
+    "$REPO_ROOT/lib/"
   cp "$fixture_root/original-plan" "$REPO_ROOT/manifests/module-plan.conf"
   printf 'committed source\n' > "$REPO_ROOT/fixture.txt"
   git -C "$REPO_ROOT" init -q
@@ -324,17 +399,68 @@ grep -Fq 'fixture GPU failure' "$wrapper_state/validation/live-preflight.tsv" \
   validation_runtime_is_live() { return 0; }
   validation_hardware_fingerprint() { printf '%s\n' 3333333333333333333333333333333333333333333333333333333333333333; }
   ui_error() { printf 'ERROR: %s\n' "$*" >&2; }
-  record="$(validation_write_live_proof "$fixture_root/live.tsv")" || fail 'real clean Git fixture was rejected'
+  identity="$(validation_live_identity)" || fail 'real clean Git fixture has no Live contract'
+  record="$(validation_write_live_proof "$fixture_root/live.tsv" "$identity")" || fail 'real clean Git fixture was rejected'
   validation_verify_proof "$record" 2 || fail 'real clean Git proof failed verification'
   printf 'uncommitted change\n' >> "$REPO_ROOT/fixture.txt"
   apply_gate_require_clean_git || fail 'fixture did not disable the separate APPLY clean-Git policy'
   if validation_require_clean_source 2>/dev/null; then fail 'APPLY policy bypassed Live clean-source requirement'; fi
   if validation_verify_proof "$record" 2; then fail 'APPLY policy allowed a dirty source to reuse Live evidence'; fi
-  if validation_write_live_proof "$fixture_root/live.tsv" >/dev/null 2>&1; then
+  if validation_write_live_proof "$fixture_root/live.tsv" "$identity" >/dev/null 2>&1; then
     fail 'APPLY policy allowed a dirty source to issue Live evidence'
   fi
   git -C "$REPO_ROOT" checkout -- fixture.txt
   validation_verify_proof "$record" 2 || fail 'restoring exact real Git sources did not restore validity'
+  # Index flags hide local changes from git status: they never qualify a source.
+  mkdir -p "$REPO_ROOT/docs"
+  printf 'note\n' > "$REPO_ROOT/docs/note.txt"
+  git -C "$REPO_ROOT" add docs/note.txt
+  git -C "$REPO_ROOT" -c user.name=Fixture -c user.email=fixture@example.invalid commit -qm 'excluded note'
+  validation_verify_proof "$record" 2 || fail 'an excluded-only commit invalidated the real Git proof'
+  for flag in assume-unchanged skip-worktree; do
+    for path in lib/live_preflight_probe.sh docs/note.txt; do
+      git -C "$REPO_ROOT" update-index "--$flag" "$path"
+      [[ "$path" == docs/* ]] || printf '# hidden change\n' >> "$REPO_ROOT/$path"
+      [[ -z "$(git -C "$REPO_ROOT" status --porcelain)" ]] || fail "fixture: --$flag did not hide $path from git status"
+      if validation_require_clean_source 2>/dev/null; then fail "--$flag $path treated as a clean source"; fi
+      if validation_verify_proof "$record" 2 2>/dev/null; then fail "--$flag $path verified Live evidence"; fi
+      if validation_write_live_proof "$fixture_root/live.tsv" "$identity" >/dev/null 2>&1; then
+        fail "--$flag $path issued Live evidence"
+      fi
+      git -C "$REPO_ROOT" update-index "--no-$flag" "$path"
+      git -C "$REPO_ROOT" checkout -- "$path"
+      validation_verify_proof "$record" 2 || fail "removing --$flag on $path did not restore validity"
+    done
+  done
+  # The content check does not depend on Git index flags: a hidden change to an
+  # included file is refused even if the flag check were bypassed.
+  git -C "$REPO_ROOT" update-index --assume-unchanged lib/live_preflight_probe.sh
+  printf '# hidden change\n' >> "$REPO_ROOT/lib/live_preflight_probe.sh"
+  if validation_live_identity >/dev/null 2>&1; then fail 'a hidden change kept a Live contract identity'; fi
+  git -C "$REPO_ROOT" update-index --no-assume-unchanged lib/live_preflight_probe.sh
+  git -C "$REPO_ROOT" checkout -- lib/live_preflight_probe.sh
+  # An fsmonitor hook that reports no change hides it from git status; Live
+  # checks disable it. An excluded file is used: the content check skips it.
+  # Protocol v1: an empty answer means "nothing changed" (no NUL path list).
+  printf '#!/bin/sh\nexit 0\n' > "$fixture_root/silent-fsmonitor"
+  chmod +x "$fixture_root/silent-fsmonitor"
+  git -C "$REPO_ROOT" config core.fsmonitor "$fixture_root/silent-fsmonitor"
+  git -C "$REPO_ROOT" config core.fsmonitorHookVersion 1
+  git -C "$REPO_ROOT" config core.untrackedCache false
+  git -C "$REPO_ROOT" status --porcelain >/dev/null
+  printf 'local change\n' >> "$REPO_ROOT/docs/note.txt"
+  [[ -z "$(git -C "$REPO_ROOT" status --porcelain)" ]] || fail 'fixture: the fsmonitor hook did not hide the change'
+  if validation_verify_proof "$record" 2 2>/dev/null; then fail 'an fsmonitor hook hid a change from Live verification'; fi
+  git -C "$REPO_ROOT" checkout -- docs/note.txt
+  git -C "$REPO_ROOT" config --unset core.fsmonitor
+  # A repository setting that hides untracked files does not hide them here.
+  git -C "$REPO_ROOT" config status.showUntrackedFiles no
+  printf 'untracked\n' > "$REPO_ROOT/lib/untracked.sh"
+  [[ -z "$(git -C "$REPO_ROOT" status --porcelain)" ]] || fail 'fixture: untracked file not hidden from git status'
+  if validation_verify_proof "$record" 2 2>/dev/null; then fail 'a hidden untracked file verified Live evidence'; fi
+  rm -f -- "$REPO_ROOT/lib/untracked.sh"
+  git -C "$REPO_ROOT" config --unset status.showUntrackedFiles
+  validation_verify_proof "$record" 2 || fail 'restoring the real Git configuration did not restore validity'
   mv "$REPO_ROOT/.git" "$fixture_root/removed-git-metadata"
   if validation_require_clean_source 2>/dev/null; then fail 'missing Git metadata was treated as a clean source'; fi
 )

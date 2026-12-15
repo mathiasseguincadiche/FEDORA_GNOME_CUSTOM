@@ -33,10 +33,11 @@ import sys
 schema = json.load(open(sys.argv[1]))
 properties = schema['properties']
 assert schema['additionalProperties'] is False
-assert properties['schema']['const'] == 2
+assert properties['schema']['const'] == 3
 assert properties['environment']['const'] == 'live-usb'
 assert properties['hardware_certification']['const'] == 'PREINSTALL_ONLY'
-assert {'project_commit', 'module_plan_sha256', 'hardware_fingerprint_sha256',
+assert {'project_commit', 'live_contract_sha256', 'live_parameters_sha256',
+        'module_plan_sha256', 'hardware_fingerprint_sha256',
         'source_tree_clean', 'live_kernel', 'checks'} <= set(schema['required'])
 assert not {'predecessor_sha256', 'gate1_proof_sha256', 'gate2_proof_sha256'} & set(properties)
 PY_SCHEMA

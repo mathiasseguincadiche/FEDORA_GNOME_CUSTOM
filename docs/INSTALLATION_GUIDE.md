@@ -191,9 +191,9 @@ git switch --detach SHA_DU_COMMIT_AUDITE
 ./control.sh validate status
 ```
 
-Le JSON doit rester à côté du fichier `.sha256` produit lors de l'export. L'import vérifie l'empreinte d'origine, le commit, le plan de modules et les identités physiques du PC. Il accepte un noyau installé différent du noyau Live et publie le JSON avec son empreinte SHA-256 locale. L'APPLY revalide obligatoirement les deux et les identités courantes avant de demander la confirmation. Une importation incomplète est refusée ; relancer `validate import`. Cette empreinte contrôle l'intégrité des octets, pas une signature indépendante de la preuve.
+Le JSON doit rester à côté du fichier `.sha256` produit lors de l'export. L'import vérifie l'empreinte d'origine, le contrat Live, les paramètres Live (`config/local.conf` compris), le plan de modules et les identités physiques du PC. Il accepte un noyau installé différent du noyau Live et publie le JSON avec son empreinte SHA-256 locale. L'APPLY revalide obligatoirement les deux et les identités courantes avant de demander la confirmation. Une importation incomplète est refusée ; relancer `validate import`. Cette empreinte contrôle l'intégrité des octets, pas une signature indépendante de la preuve.
 
-**Réussite :** `validate status` montre la preuve Live importée pour ce PC et ce commit. Une preuve d'un autre commit ou d'un autre PC est refusée : refaire alors le contrôle Live au bon commit.
+**Réussite :** `validate status` montre la preuve Live importée pour ce PC et ce commit. Une preuve dont le contrat Live diffère (code ou configuration versionnés modifiés depuis le Live), aux paramètres Live différents ou d'un autre PC est refusée : refaire alors le contrôle Live au bon commit. Un commit qui ne change que la documentation ou les tests conserve la preuve ; voir le [contrôle Live](FEDORA45_LIVE_PREFLIGHT.md#7-après-linstallation-de-fedora).
 
 ## 3. Préparer les outils et la configuration locale
 
@@ -352,7 +352,7 @@ L'APPLY vérifie toutes les préconditions, puis demande de taper exactement `AP
 - une exécution hors du PC physique (VM, conteneur, CI, session Live) ;
 - un dépôt Git modifié ;
 - un dry-run ou une baseline périmés ;
-- une preuve Gate 2 importée absente, altérée, incomplète ou périmée pour le commit, le plan ou le matériel ;
+- une preuve Gate 2 importée absente, altérée, incomplète, datant de plus de sept jours ou périmée pour le contrat Live, les paramètres Live, le plan ou le matériel ;
 - une sauvegarde pré-APPLY absente ou inaccessible ;
 - Secure Boot actif ou indéterminé ;
 - un Linux stable plus récent publié sur kernel.org depuis le dry-run, dont le RPM n'est pas encore disponible (vérification en lecture seule, rien n'est modifié : réessayer plus tard).
@@ -441,7 +441,7 @@ Chaque cause ci-dessous reste une hypothèse tant que la vérification indiquée
 | --- | --- | --- |
 | `ISO SHA256 mismatch` ou `Unexpected Fedora signing key` : média corrompu ou non conforme | Comparer la taille et le nom à la [fiche Fedora 45](FEDORA45_PRIMARY.md#média-promu) | Retélécharger l'ISO et le CHECKSUM officiels, puis recommencer la [vérification du média](#1-vérifier-le-média-fedora-45). |
 | Live `NO-GO` ou `A_VERIFIER` : échec ou point obligatoire non essayé | `./control.sh validate live status` | Corriger le défaut ou réaliser l'essai manquant, puis relancer `validate live run`. |
-| Import Live refusé : autre commit, autre plan ou autre PC | Comparer `git rev-parse HEAD` au SHA conservé | Revenir au commit du Live ou refaire le contrôle, puis relancer `validate import`. |
+| Import Live refusé : autre contrat Live, autres paramètres Live, autre plan ou autre PC | Comparer `git rev-parse HEAD` au SHA conservé, puis relire `config/local.conf` | Revenir au commit du Live, retirer de `config/local.conf` les paramètres Live modifiés ou refaire le contrôle, puis relancer `validate import`. |
 | `baseline-doctor certify` échoue : essai manquant, vitesse mémoire différente ou matériel non conforme | Lire le message de `certify` et `./diagnostics/baseline-doctor status` | Refaire l'essai indiqué et relancer `certify` ; un défaut matériel arrête le parcours. |
 | APPLY refusé : dry-run périmé après un changement de commit, de configuration ou de matériel | `git status` et historique des modifications locales | Refaire le [dry-run](#6-lancer-le-dry-run-final), puis la [sauvegarde](#7-créer-la-sauvegarde-pré-apply). |
 | APPLY refusé : support Borg absent ou archive introuvable | Vérifier le montage et `./diagnostics/backup-doctor` | Rebrancher le support ou refaire la [sauvegarde vérifiée](#7-créer-la-sauvegarde-pré-apply). |

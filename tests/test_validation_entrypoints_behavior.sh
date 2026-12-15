@@ -30,6 +30,13 @@ validation_hardware_fingerprint() {
   [[ "${T_IDENTITY_FAIL:-false}" != true ]] || return 1
   printf '%064d\n' "${T_HARDWARE:-3}"
 }
+# The fixture identifies the OS through FEDORA_OS_RELEASE_FILE. Every other
+# override stays refused (tests/test_validation_gate_proof_behavior.sh).
+fixture_live_overrides=()
+for fixture_override in "${VALIDATION_LIVE_OVERRIDES[@]}"; do
+  [[ "$fixture_override" == FEDORA_OS_RELEASE_FILE ]] || fixture_live_overrides+=("$fixture_override")
+done
+VALIDATION_LIVE_OVERRIDES=("${fixture_live_overrides[@]}")
 SH
 # The Live preflight prints a complete report from the real catalog.
 cat > "$fixture/diagnostics/live-preflight.sh" <<'SH'
@@ -177,8 +184,15 @@ route network-wifi 'physical-runtime-doctor network wifi'
 route audio-cert 'physical-runtime-doctor audio'
 route display-cert 'physical-runtime-doctor display-capabilities'
 route physical-status 'physical-runtime-doctor status'
-# A new commit makes the imported Live proof stale.
-(cd "$fixture" && git -c user.name=t -c user.email=t@t commit -qm next --allow-empty)
-refused "$EXIT_PRECHECK_FAILED" 'Gate 3 with the Live proof of another commit' validate gate3 certify
+# A later commit keeps the imported Live proof only if its Live contract is
+# unchanged: documentation and tests are outside it, the runtime code is not.
+printf '\nFixture note.\n' >> "$fixture/docs/QUALIFICATION.md"
+printf '# fixture\n' >> "$fixture/tests/test_three_gate_validation_contract.sh"
+(cd "$fixture" && git -c user.name=t -c user.email=t@t commit -qam 'documentation and tests only')
+[[ "$(git -C "$fixture" rev-parse HEAD)" != "$commit" ]] || fail 'the documentation commit was not created'
+route certify 'final-certification certify'
+printf '# fixture\n' >> "$fixture/lib/evidence.sh"
+(cd "$fixture" && git -c user.name=t -c user.email=t@t commit -qam 'runtime change')
+refused "$EXIT_PRECHECK_FAILED" 'Gate 3 with the Live proof of another Live contract' validate gate3 certify
 
 echo 'validation entrypoints behavior: PASS'
