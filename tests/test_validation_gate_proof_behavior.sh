@@ -441,18 +441,18 @@ grep -Fq 'fixture GPU failure' "$wrapper_state/validation/live-preflight.tsv" \
   git -C "$REPO_ROOT" checkout -- lib/live_preflight_probe.sh
   # An fsmonitor hook that reports no change hides it from git status; Live
   # checks disable it. An excluded file is used: the content check skips it.
-  printf '#!/bin/sh\nprintf "\\0"\n' > "$fixture_root/silent-fsmonitor"
+  # Protocol v1: an empty answer means "nothing changed" (no NUL path list).
+  printf '#!/bin/sh\nexit 0\n' > "$fixture_root/silent-fsmonitor"
   chmod +x "$fixture_root/silent-fsmonitor"
   git -C "$REPO_ROOT" config core.fsmonitor "$fixture_root/silent-fsmonitor"
   git -C "$REPO_ROOT" config core.fsmonitorHookVersion 1
-  git -C "$REPO_ROOT" update-index --fsmonitor
+  git -C "$REPO_ROOT" config core.untrackedCache false
   git -C "$REPO_ROOT" status --porcelain >/dev/null
   printf 'local change\n' >> "$REPO_ROOT/docs/note.txt"
   [[ -z "$(git -C "$REPO_ROOT" status --porcelain)" ]] || fail 'fixture: the fsmonitor hook did not hide the change'
   if validation_verify_proof "$record" 2 2>/dev/null; then fail 'an fsmonitor hook hid a change from Live verification'; fi
   git -C "$REPO_ROOT" checkout -- docs/note.txt
   git -C "$REPO_ROOT" config --unset core.fsmonitor
-  git -C "$REPO_ROOT" update-index --no-fsmonitor
   # A repository setting that hides untracked files does not hide them here.
   git -C "$REPO_ROOT" config status.showUntrackedFiles no
   printf 'untracked\n' > "$REPO_ROOT/lib/untracked.sh"
