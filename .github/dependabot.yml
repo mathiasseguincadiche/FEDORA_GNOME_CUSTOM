@@ -7,3 +7,8 @@ updates:
       interval: "weekly"
       day: "monday"
     open-pull-requests-limit: 4
+    groups:
+      # CodeQL sub-actions must be upgraded together to the same release.
+      codeql-action:
+        patterns:
+          - "github/codeql-action*"

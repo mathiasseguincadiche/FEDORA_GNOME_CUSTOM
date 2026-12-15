@@ -188,11 +188,14 @@ from pathlib import Path
 import re
 import sys
 
+# One reviewed pin for the whole CodeQL action suite: init and analyze
+# exchange version-specific configuration and must never diverge.
+codeql_sha = "819595899d1cfe1cc8699600736abce75d59edb3"
 approved = {
     "actions/checkout": sys.argv[2],
     "actions/upload-artifact": sys.argv[3],
-    "github/codeql-action/init": "915412ff23e8b7659517e607487dbeae018f2934",
-    "github/codeql-action/analyze": "915412ff23e8b7659517e607487dbeae018f2934",
+    "github/codeql-action/init": codeql_sha,
+    "github/codeql-action/analyze": codeql_sha,
     "gitleaks/gitleaks-action": "e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e",
 }
 seen = set()
