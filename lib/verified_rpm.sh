@@ -4,15 +4,22 @@
 # Everything is refused unless proven, in this order:
 #   1. single HTTPS download (HTTPS-only redirects, TLS >= 1.2, bounded size and time)
 #      into a private 0700 work directory; the URL itself never reaches DNF or rpm;
-#   2. OpenPGP signature checked against an ISOLATED keyring that holds exactly the
-#      pinned key (full fingerprint); digests alone are never taken as authenticity;
+#   2. the pinned key file is copied once into the work directory and sealed (SHA-256);
+#      only that private copy is verified and later imported. The OpenPGP signature is
+#      checked against an ISOLATED keyring that holds exactly the pinned key (full
+#      fingerprint); digests alone are never taken as authenticity;
 #   3. exact identity (name, epoch, version, optional release, arch) and a seal:
 #      file SHA-256, SHA256HEADER and PAYLOADSHA256;
 #   4. DNF5 transaction stored with --store, without any repository, and validated
 #      from its JSON: exactly one Install of the expected NEVRA, nothing else;
-#   5. only then the pinned key enters the system keyring; the stored transaction is
+#   5. every check that does not change the system runs first (rpm --test for the
+#      fallback, RPM inventory, system keyring snapshot, seals of the package and of the
+#      key copy); only then the key copy enters the system keyring, and only when a
+#      pinned fingerprint is missing there (keys already present are never touched nor
+#      removed). The keyring change is accounted for exactly; the stored transaction is
 #      replayed (dnf5 replay, localpkg_gpgcheck=1) after re-hashing the sealed file;
-#   6. exact before/after RPM inventory diff and installed header/payload digests.
+#   6. exact before/after RPM inventory diff, installed header/payload digests, and an
+#      unchanged system keyring during the execution.
 # The rpm -i --nodeps fallback is off unless the caller declares the exact
 # dependency list it tolerates, and every one of those dependencies is present.
 #
@@ -23,6 +30,9 @@ VRPM_RC_VERIFY=11        # authenticity/identity refused; nothing changed
 VRPM_RC_TRANSACTION=12   # transaction refused before execution; system keyring untouched
 VRPM_RC_EXECUTION=13     # DNF/rpm failed while executing; the system may have changed
 VRPM_RC_DIVERGENCE=14    # executed transaction differs from the validated one
+VRPM_RC_KEYRING=15       # stopped after the key import: the pinned key was added to the
+                         # system keyring (or the import may have changed it); no package
+                         # was installed
 
 VRPM_MAX_BYTES_DEFAULT=1048576
 VRPM_MAX_BYTES_CEILING=536870912
@@ -36,6 +46,9 @@ vrpm_url_shape_ok() {
 }
 
 vrpm_fingerprint_ok() { [[ "$1" =~ ^[0-9A-F]{40}$ ]]; }
+
+# vrpm_line_in WORD LINES: WORD is exactly one of the newline-separated LINES.
+vrpm_line_in() { [[ $'\n'"$2"$'\n' == *$'\n'"$1"$'\n'* ]]; }
 
 # vrpm_make_workdir: private directory owned by the caller, mode 0700, never a link.
 vrpm_make_workdir() {
@@ -79,10 +92,16 @@ vrpm_keyring_fingerprints() {
   LC_ALL=C rpmkeys --dbpath "$keyring" --list | awk '{ print tolower($1) }' | LC_ALL=C sort -u
 }
 
-# vrpm_verify_signature FILE KEYFILE FINGERPRINT KEYRING_DIR
+# vrpm_fingerprint_set LIST: comma-separated upper-case fingerprints -> sorted lower-case lines.
+vrpm_fingerprint_set() { tr ',' '\n' <<< "${1,,}" | LC_ALL=C sort -u; }
+
+# vrpm_verify_signature FILE KEYFILE FINGERPRINTS KEYRING_DIR
+# FINGERPRINTS: one fingerprint, or the comma-separated set approved for one vendor.
+# The key file must hold exactly that set; the header signer must belong to it.
 vrpm_verify_signature() {
   local file="$1" key="$2" fpr="$3" keyring="$4" listed out rc=0 line signer
-  local want="${fpr,,}" header_ok=0 hdr_digest=0 payload_digest=0
+  local want header_ok=0 hdr_digest=0 payload_digest=0
+  want="$(vrpm_fingerprint_set "$fpr")"
   listed="$(vrpm_keyring_fingerprints "$key" "$keyring")" ||
     { vrpm_refuse "$VRPM_RC_VERIFY" "pinned key file $key is unreadable or not an OpenPGP key"; return; }
   [[ "$listed" == "$want" ]] ||
@@ -94,10 +113,10 @@ vrpm_verify_signature() {
     fi
     if [[ "$line" =~ key\ fingerprint:\ ([0-9a-f]+): ]]; then
       signer="${BASH_REMATCH[1]}"
-      [[ "$signer" == "$want" ]] || { vrpm_refuse "$VRPM_RC_VERIFY" "package signed by $signer, expected $want"; return; }
+      vrpm_line_in "$signer" "$want" || { vrpm_refuse "$VRPM_RC_VERIFY" "package signed by $signer, expected ${fpr,,}"; return; }
     fi
-    [[ "$line" =~ ^[[:space:]]+Header\ OpenPGP\ V[0-9]+\ [^[:space:]]+\ signature,\ key\ fingerprint:\ ([0-9a-f]{40}):\ OK$ &&
-       "${BASH_REMATCH[1]}" == "$want" ]] && header_ok=1
+    [[ "$line" =~ ^[[:space:]]+Header\ OpenPGP\ V[0-9]+\ [^[:space:]]+\ signature,\ key\ fingerprint:\ ([0-9a-f]{40}):\ OK$ ]] &&
+      vrpm_line_in "${BASH_REMATCH[1]}" "$want" && header_ok=1
     [[ "$line" =~ ^[[:space:]]+Header\ SHA256\ digest:\ OK$ ]] && hdr_digest=1
     [[ "$line" =~ ^[[:space:]]+Payload\ SHA256\ digest:\ OK$ ]] && payload_digest=1
   done <<< "$out"
@@ -129,9 +148,69 @@ vrpm_requires() {
   LC_ALL=C rpm --dbpath "$2" -qp --requires -- "$1" 2>/dev/null | grep -v '^rpmlib(' | LC_ALL=C sort -u
 }
 
-# vrpm_inventory: exact installed set, one "NEVRA<TAB>SHA256HEADER" line per header.
+# vrpm_inventory: exact installed package set, one "NEVRA<TAB>SHA256HEADER" line per
+# header. OpenPGP keys (gpg-pubkey headers of the rpmdb keyring) are accounted for
+# separately by vrpm_system_keys, so that a key import is never mistaken for a package.
 vrpm_inventory() {
-  LC_ALL=C rpm -qa --qf '%{NEVRA}\t%{SHA256HEADER}\n' | LC_ALL=C sort
+  LC_ALL=C rpm -qa --qf '%{NAME}\t%{NEVRA}\t%{SHA256HEADER}\n' |
+    awk -F '\t' -v OFS='\t' '$1 != "gpg-pubkey" { print $2, $3 }' | LC_ALL=C sort
+}
+
+# vrpm_system_keys: sorted lower-case fingerprints of the system keyring.
+vrpm_system_keys() {
+  local listed
+  listed="$(LC_ALL=C rpmkeys --list)" || return 1
+  awk 'NF { print tolower($1) }' <<< "$listed" | LC_ALL=C sort -u
+}
+
+# vrpm_stage_key SOURCE COPY: private copy of a key file; prints the copy's SHA-256.
+# Only this copy is verified and imported: the source may change afterwards.
+vrpm_stage_key() {
+  local src="$1" copy="$2"
+  [[ -f "$src" && ! -L "$src" && -r "$src" ]] || return 1
+  mkdir -m 0700 -- "${copy%/*}" || return 1
+  (umask 077; cp -- "$src" "$copy") || return 1
+  [[ -f "$copy" && ! -L "$copy" ]] || return 1
+  sha256sum -- "$copy" | awk '{ print $1 }'
+}
+
+# vrpm_key_gate KEY_COPY KEY_SHA FINGERPRINTS KEYS_BEFORE KEYS_AFTER
+# The only place where the system keyring may change. KEYS_BEFORE is the snapshot taken
+# with the other non-mutating checks. The verified private copy is imported only when a
+# pinned fingerprint is missing; keys already present are left alone, none is removed.
+# Afterwards the keyring must differ from the snapshot by exactly the missing keys.
+# Sets VRPM_KEY_IMPORTED. Returns 0, 12 (nothing changed) or 15 (keyring changed).
+VRPM_KEY_IMPORTED=0
+vrpm_key_gate() {
+  local copy="$1" sha="$2" set="$3" before="$4" after="$5" want missing added removed
+  VRPM_KEY_IMPORTED=0
+  want="$(vrpm_fingerprint_set "$set")"
+  vrpm_seal_intact "$copy" "$sha" ||
+    { vrpm_refuse "$VRPM_RC_TRANSACTION" "the private copy of the pinned key changed after verification; system keyring unchanged"; return; }
+  missing="$(LC_ALL=C comm -23 <(printf '%s\n' "$want") "$before")"
+  if [[ -n "$missing" ]]; then
+    VRPM_KEY_IMPORTED=1
+    LC_ALL=C rpmkeys --import "$copy" ||
+      { vrpm_refuse "$VRPM_RC_KEYRING" "importing the pinned key failed; the system keyring may have changed; no package was installed"; return; }
+  fi
+  vrpm_system_keys > "$after" ||
+    { vrpm_refuse "$VRPM_RC_KEYRING" "cannot read the system keyring after the key step; no package was installed"; return; }
+  removed="$(LC_ALL=C comm -23 "$before" "$after")"
+  added="$(LC_ALL=C comm -13 "$before" "$after")"
+  [[ -z "$removed" ]] ||
+    { vrpm_refuse "$VRPM_RC_KEYRING" "system keyring lost [${removed//$'\n'/ }] during the key step; no package was installed"; return; }
+  [[ "$added" == "$missing" ]] ||
+    { vrpm_refuse "$VRPM_RC_KEYRING" "system keyring gained [${added//$'\n'/ }], expected [${missing//$'\n'/ }]; no package was installed"; return; }
+  if (( VRPM_KEY_IMPORTED )); then vrpm_log "pinned key imported into the system keyring: ${missing//$'\n'/ }"; fi
+}
+
+# vrpm_refuse_after_key MESSAGE: a refusal after the key gate states what changed.
+vrpm_refuse_after_key() {
+  if (( VRPM_KEY_IMPORTED )); then
+    vrpm_refuse "$VRPM_RC_KEYRING" "$*; the pinned key imported into the system keyring is kept; no package was installed"
+  else
+    vrpm_refuse "$VRPM_RC_TRANSACTION" "$*; system keyring unchanged; no package was installed"
+  fi
 }
 
 # vrpm_dnf_base WORK: DNF5 without any repository nor plugin: only the local file
@@ -174,6 +253,57 @@ if set(item) != set(expected):
 for key, value in expected.items():
     if item[key] != value:
         refuse(f"{key} is {item[key]!r}, expected {value!r}")
+PY
+}
+
+# vrpm_list_stored_transaction JSON: strict reading of a stored DNF5 transaction that may
+# carry dependencies. Only fresh installations are accepted: one package asked by the
+# user, the others pulled as dependencies; any removal, upgrade, downgrade, reinstall,
+# replacement, weak dependency, group or unknown field is refused. Prints one line per
+# package: NEVRA<TAB>REASON<TAB>ORIGIN_REPO<TAB>PACKAGE_PATH.
+vrpm_list_stored_transaction() {
+  python3 -I - "$1" <<'PY'
+import json, re, sys
+def refuse(msg):
+    print(f"verified-rpm: REFUSED: stored transaction: {msg}", file=sys.stderr)
+    sys.exit(1)
+try:
+    with open(sys.argv[1], encoding="utf-8") as handle:
+        data = json.load(handle)
+except (OSError, ValueError) as error:
+    refuse(f"unreadable transaction.json ({error})")
+if not isinstance(data, dict) or set(data) != {"rpms", "version"}:
+    refuse(f"unexpected top-level content {sorted(data) if isinstance(data, dict) else type(data).__name__}")
+if not str(data["version"]).startswith("1."):
+    refuse(f"unsupported format version {data['version']!r}")
+rpms = data["rpms"]
+if not isinstance(rpms, list) or not rpms:
+    refuse("no package in the transaction")
+fields = {"nevra", "action", "reason", "repo_id", "package_path"}
+origin_re = re.compile(r"@stored_transaction\(([A-Za-z0-9_.:-]+)\)")
+path_re = re.compile(r"\./packages/[A-Za-z0-9._+~^-]+\.rpm")
+nevra_re = re.compile(r"[A-Za-z0-9._+~^:-]+")
+users, paths, lines = 0, set(), []
+for item in rpms:
+    if isinstance(item, dict) and item.get("action") != "Install":
+        refuse(f"{item.get('action')} {item.get('nevra')} is not a fresh installation")
+    if not isinstance(item, dict) or set(item) != fields or not all(isinstance(v, str) for v in item.values()):
+        refuse(f"unexpected package entry {item!r}")
+    if item["reason"] not in ("User", "Dependency"):
+        refuse(f"{item['nevra']} has reason {item['reason']!r}")
+    users += item["reason"] == "User"
+    origin = origin_re.fullmatch(item["repo_id"])
+    if not origin or origin.group(1) == "@commandline":
+        refuse(f"{item['nevra']} does not come from a repository ({item['repo_id']!r})")
+    if not path_re.fullmatch(item["package_path"]) or item["package_path"] in paths:
+        refuse(f"{item['nevra']} has an unexpected package path {item['package_path']!r}")
+    if not nevra_re.fullmatch(item["nevra"]):
+        refuse(f"unexpected NEVRA {item['nevra']!r}")
+    paths.add(item["package_path"])
+    lines.append("\t".join((item["nevra"], item["reason"], origin.group(1), item["package_path"])))
+if users != 1:
+    refuse(f"expected exactly one package asked by the user, found {users}")
+print("\n".join(lines))
 PY
 }
 
@@ -274,8 +404,13 @@ verified_local_rpm_install() (
   file="$work/verified/$base"
   mkdir -m 0700 -- "$work/verified" || exit "$VRPM_RC_USAGE"
 
+  # The pinned key is read once: verified and imported from this sealed private copy.
+  local key_copy="$work/key/pinned.asc" key_sha
+  key_sha="$(vrpm_stage_key "$key" "$key_copy")" && [[ "$key_sha" =~ ^[0-9a-f]{64}$ ]] ||
+    { vrpm_refuse "$VRPM_RC_USAGE" "cannot copy the pinned key file $key"; exit; }
+
   vrpm_download "$url" "$file" "$max" || exit
-  vrpm_verify_signature "$file" "$key" "$fpr" "$work/keyring" || exit
+  vrpm_verify_signature "$file" "$key_copy" "$fpr" "$work/keyring" || exit
 
   local identity f_name f_epoch f_version f_release f_arch f_header f_payload f_algo f_sha
   identity="$(vrpm_read_identity "$file" "$work/keyring")" || { vrpm_refuse "$VRPM_RC_VERIFY" "unreadable RPM header"; exit; }
@@ -309,18 +444,28 @@ verified_local_rpm_install() (
     mode=rpm
   fi
 
-  # --- The system keyring changes only after every check above passed.
-  LC_ALL=C rpmkeys --import "$key" || { vrpm_refuse "$VRPM_RC_TRANSACTION" "cannot import the pinned key"; exit; }
+  # --- Every check that leaves the system unchanged: refusals here are code 12.
+  local keys_before="$work/keys.before" keys_after="$work/keys.after" keys_final="$work/keys.final"
   if [[ "$mode" == rpm ]]; then
-    LC_ALL=C rpm -i --test --nodeps --define '_pkgverify_level all' -- "$file" ||
-      { vrpm_refuse "$VRPM_RC_TRANSACTION" "rpm --test refused the fallback installation"; exit; }
+    # Dependencies and conflicts only: the signature was proven in the isolated keyring,
+    # and the pinned key is not in the system keyring yet.
+    LC_ALL=C rpm -i --test --nodeps --define '_pkgverify_level digest' -- "$file" ||
+      { vrpm_refuse "$VRPM_RC_TRANSACTION" "rpm --test refused the fallback installation; system keyring unchanged"; exit; }
   else
     mkdir -m 0700 -- "$work/transaction/packages" || exit "$VRPM_RC_TRANSACTION"
     cp -- "$file" "$work/transaction/packages/$base" || exit "$VRPM_RC_TRANSACTION"
     file="$work/transaction/packages/$base"
   fi
-  vrpm_inventory > "$before" || { vrpm_refuse "$VRPM_RC_TRANSACTION" "cannot read the RPM inventory"; exit; }
-  vrpm_seal_intact "$file" "$f_sha" || { vrpm_refuse "$VRPM_RC_TRANSACTION" "sealed file changed after verification"; exit; }
+  vrpm_inventory > "$before" ||
+    { vrpm_refuse "$VRPM_RC_TRANSACTION" "cannot read the RPM inventory; system keyring unchanged"; exit; }
+  vrpm_system_keys > "$keys_before" ||
+    { vrpm_refuse "$VRPM_RC_TRANSACTION" "cannot read the system keyring; system keyring unchanged"; exit; }
+  vrpm_seal_intact "$file" "$f_sha" ||
+    { vrpm_refuse "$VRPM_RC_TRANSACTION" "sealed file changed after verification; system keyring unchanged"; exit; }
+
+  # --- The system keyring may change here, and only here (code 15 from now on).
+  vrpm_key_gate "$key_copy" "$key_sha" "$fpr" "$keys_before" "$keys_after" || exit
+  vrpm_seal_intact "$file" "$f_sha" || { vrpm_refuse_after_key "sealed file changed after verification"; exit; }
   if [[ "$mode" == rpm ]]; then
     vrpm_log "dependency fallback: rpm -i --nodeps for the declared case only"
     LC_ALL=C rpm -i --nodeps --define '_pkgverify_level all' -- "$file" ||
@@ -331,5 +476,7 @@ verified_local_rpm_install() (
   fi
   vrpm_inventory > "$after" || { vrpm_refuse "$VRPM_RC_DIVERGENCE" "cannot read the RPM inventory after installation"; exit; }
   vrpm_check_post_install "$before" "$after" "$nevra" "$f_header" "$f_payload" || exit
+  { vrpm_system_keys > "$keys_final" && [[ "$(< "$keys_after")" == "$(< "$keys_final")" ]]; } ||
+    { vrpm_refuse "$VRPM_RC_DIVERGENCE" "the system keyring changed during the installation of $nevra"; exit; }
   vrpm_log "installed $nevra ($mode): inventory diff and digests match the verified file"
 )

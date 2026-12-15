@@ -65,7 +65,23 @@ grep -Fq 'vendor_key_check "$REPO_ROOT" tailscale-stable' "$ROOT/modules/remote/
 grep -Fq 'check-vendor-signers.sh code:code brave-browser:brave-browser tailscale-stable:tailscale' \
   "$ROOT/.github/workflows/fedora45-package-preflight.yml" || fail 'weekly rotation watch missing'
 
-# 4. RPM Fusion: the URL never reaches DNF or rpm; the verified helper does everything.
+# 4. Vendor packages: DNF checks signatures against the GLOBAL keyring, so gpgkey= does not
+#    bind a repository to its key. The modules install vendor packages only through the
+#    signer-bound path, never with a plain DNF install.
+apps="$ROOT/modules/applications/41_professional_apps.sh"; remote="$ROOT/modules/remote/71_remote_network.sh"
+grep -Fq 'install-vendor-package.sh" code "${VSCODE_PACKAGE:-code}"' "$apps" || fail 'VS Code not installed through the signer-bound path'
+grep -Fq 'install-vendor-package.sh" brave-browser "${BRAVE_PACKAGE:-brave-browser}"' "$apps" || fail 'Brave not installed through the signer-bound path'
+grep -Fq 'install-vendor-package.sh" tailscale-stable "$vendor_package"' "$remote" || fail 'Tailscale not installed through the signer-bound path'
+if grep -nE 'dnf[^#]*install[^#]*(VSCODE_PACKAGE|BRAVE_PACKAGE|code|brave|tailscale)' "$apps" "$remote"; then
+  fail 'a vendor package is installed by a plain DNF command'
+fi
+if grep -nE 'install_manifest_packages[^#]*packages-remote-vendor' "$remote"; then
+  fail 'the vendor manifest is installed by a plain DNF command'
+fi
+grep -Fq 'install-vendor-package.sh code code' "$ROOT/.github/workflows/fedora45-package-preflight.yml" ||
+  fail 'the signer-bound path is not exercised on the official repositories'
+
+# 5. RPM Fusion: the URL never reaches DNF or rpm; the verified helper does everything.
 rpmfusion="$ROOT/scripts/packages/install-rpmfusion-release.sh"
 if grep -nE '\b(dnf5?|rpm)\b[^#]*\$url' "$rpmfusion"; then fail 'an RPM Fusion URL reaches dnf or rpm'; fi
 grep -Fq 'verified_local_rpm_install --url "$url"' "$rpmfusion" || fail 'RPM Fusion does not use the verified helper'

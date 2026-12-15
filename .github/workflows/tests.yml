@@ -505,7 +505,7 @@ jobs:
           config="$(dnf5 --dump-main-config 2>/dev/null || true)"
           grep -Fxq 'minrate = 102400' <<<"$config" || { echo '::error::DNF did not load the mirror failover setting'; exit 1; }
       - name: Install RPM build, signing and TLS fixture tools
-        run: dnf -y --disablerepo=fedora-cisco-openh264 install rpm-build rpm-sign gnupg2 createrepo_c python3 openssl curl ca-certificates
+        run: dnf -y --disablerepo=fedora-cisco-openh264 install rpm-build rpm-sign gnupg2 createrepo_c python3 openssl curl ca-certificates diffutils
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}

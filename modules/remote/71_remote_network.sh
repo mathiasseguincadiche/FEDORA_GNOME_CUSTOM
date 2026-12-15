@@ -130,7 +130,12 @@ remote_network_apply() {
   remote_enabled || return 0
   run_mutating REMOTE sudo bash "$REPO_ROOT/scripts/packages/install-vendor-repo.sh" tailscale-stable || return "$EXIT_APPLY_FAILED"
   install_manifest_packages REMOTE "$REPO_ROOT/manifests/packages-remote-fedora.txt" || return "$EXIT_APPLY_FAILED"
-  install_manifest_packages REMOTE "$REPO_ROOT/manifests/packages-remote-vendor.txt" || return "$EXIT_APPLY_FAILED"
+  # Vendor packages: signer bound to the repository (DNF alone accepts any trusted key).
+  local vendor_package
+  while IFS= read -r vendor_package; do
+    [[ -z "$vendor_package" || "$vendor_package" == \#* ]] && continue
+    run_mutating REMOTE sudo bash "$REPO_ROOT/scripts/packages/install-vendor-package.sh" tailscale-stable "$vendor_package" || return "$EXIT_APPLY_FAILED"
+  done < "$REPO_ROOT/manifests/packages-remote-vendor.txt"
   run_mutating REMOTE sudo systemctl enable --now tailscaled.service || return "$EXIT_APPLY_FAILED"
   remote_network_firewall || return $?
   remote_network_kvm_guard || return $?

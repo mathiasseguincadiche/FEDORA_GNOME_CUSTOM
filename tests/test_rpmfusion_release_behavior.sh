@@ -63,7 +63,7 @@ run 1 '10 11' free "$MIRROR" "$ORIGIN"; grep -Fq 'every approved URL failed' "$t
 
 # 3. A refused transaction stops at once; a divergence keeps its code and is never retried.
 run 1 '12 0' free "$MIRROR" "$ORIGIN"; [[ "$(calls)" == 1 ]] || fail 'refused transaction retried'
-for rc in 13 14; do
+for rc in 13 14 15; do
   run "$rc" "$rc 0" free "$MIRROR" "$ORIGIN"
   [[ "$(calls)" == 1 ]] || fail "rc=$rc retried"
   grep -Fq 'the system may have changed' "$tmp/out" || fail "rc=$rc not reported as a possible change"

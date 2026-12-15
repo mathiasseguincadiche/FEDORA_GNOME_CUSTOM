@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# shellcheck disable=SC2016  # shim bodies below are literal code, expanded by the shims
 # Real Fedora 45 tools (rpm 6.1, rpm-sequoia, dnf5 5.4) against lib/verified_rpm.sh.
 # Fixture RPMs and keys are generated here: this proves the helper's behaviour, NOT
 # the authenticity of any official package. Run as root in a disposable Fedora 45
@@ -11,7 +12,7 @@ source "$ROOT/lib/verified_rpm.sh"
 fail() { echo "verified rpm F45 behavior: FAIL: $*" >&2; exit 1; }
 (( EUID == 0 )) || fail 'must run as root in a disposable Fedora 45 container'
 [[ "$(rpm -E '%fedora')" == 45 ]] || fail 'Fedora 45 is required'
-for tool in rpmbuild rpmsign gpg createrepo_c python3 openssl curl dnf5 update-ca-trust; do
+for tool in rpmbuild rpmsign gpg createrepo_c python3 openssl curl dnf5 update-ca-trust cmp; do
   command -v "$tool" >/dev/null || fail "missing test prerequisite: $tool"
 done
 
@@ -331,6 +332,104 @@ H_NAME=fx-fallback H_VERSION=45 refused_clean 12 'is not present' fallback.rpm \
   --fallback-nodeps-require /usr/share/vrpm-fixture-dir/ --fallback-nodeps-require 'system-release(45)'
 H_NAME=fx-fallback H_VERSION=45 refused_clean 11 'NOKEY' other.rpm \
   --fallback-nodeps-require /usr/share/vrpm-fixture-dir/ --fallback-nodeps-require 'system-release(45)'
+reset_system
+
+echo '== key copy, key gate and error classification'
+# shim DIR TOOL BODY: a wrapper around the real TOOL; BODY runs first and sees "$@".
+shim() {
+  local dir="$tmp/shim-$1" real
+  real="$(command -v "$2")"
+  mkdir -p "$dir"
+  { printf '#!/usr/bin/env bash\nreal=%q\ntmp=%q\n' "$real" "$tmp"; printf '%s\n' "$3"; printf 'exec "$real" "$@"\n'; } > "$dir/$2"
+  chmod +x "$dir/$2"
+  printf '%s\n' "$dir"
+}
+keys_snapshot() { LC_ALL=C rpmkeys --list | awk 'NF { print tolower($1) }' | LC_ALL=C sort; }
+
+# 1. The original key file is replaced by another key once the private copy is taken
+#    (during the download): only that sealed copy is verified and imported, so the other
+#    key is neither used for the signature check nor imported.
+reset_system
+cp "$tmp/pinned.asc" "$tmp/swap.asc"
+dir="$(shim swap curl 'cp "$tmp/other.asc" "$tmp/swap.asc"')"
+PATH="$dir:$PATH" H_KEY="$tmp/swap.asc" helper 0 good.rpm
+cmp -s "$tmp/swap.asc" "$tmp/other.asc" || fail 'key substitution did not happen in the test'
+key_in_system "$PINNED_FPR" || fail 'verified key copy not imported'
+! key_in_system "$OTHER_FPR" || fail 'substituted key file was imported'
+grep -Fq "pinned key imported into the system keyring: ${PINNED_FPR,,}" "$tmp/log" || fail 'key import not reported'
+echo '  ok: the key imported is the verified private copy, not the original file'
+
+# 2. The private copy is altered after verification: refused before any keyring change.
+dir="$(shim alter dnf5 'if [[ " $* " == *" --store "* ]]; then for c in /tmp/vrpm.*/key/pinned.asc; do cp "$tmp/other.asc" "$c"; done; fi')"
+PATH="$dir:$PATH" refused_clean 12 'private copy of the pinned key changed after verification; system keyring unchanged' good.rpm
+! key_in_system "$OTHER_FPR" || fail 'altered key copy was imported'
+
+# 3. The RPM simulation of the fallback fails: refused before any keyring change.
+mkdir -p /usr/share/vrpm-fixture-dir
+dir="$(shim rpmtest rpm 'if [[ " $* " == *" --test "* ]]; then exit 1; fi')"
+PATH="$dir:$PATH" H_NAME=fx-fallback H_VERSION=45 refused_clean 12 'rpm --test refused the fallback installation; system keyring unchanged' fallback.rpm \
+  --fallback-nodeps-require /usr/share/vrpm-fixture-dir/ --fallback-nodeps-require 'system-release(45)'
+rmdir /usr/share/vrpm-fixture-dir
+
+# 4. The RPM inventory cannot be read: refused before any keyring change.
+dir="$(shim qa rpm 'if [[ " $* " == *" -qa "* ]]; then exit 1; fi')"
+PATH="$dir:$PATH" refused_clean 12 'cannot read the RPM inventory; system keyring unchanged' good.rpm
+
+# 5. The last seal check (after the key gate) fails. Key missing before: it was imported,
+#    so the code is 15 and the message says so; the key is kept (no dangerous rollback).
+seal_shim="$(shim seal sha256sum 'case "$*" in */transaction/packages/*)
+  n=$(( $(cat "$tmp/seal.count" 2>/dev/null || echo 0) + 1 )); echo "$n" > "$tmp/seal.count"
+  if (( n == 2 )); then echo "0000000000000000000000000000000000000000000000000000000000000000  ${!#}"; exit 0; fi ;;
+esac')"
+reset_system; rm -f "$tmp/seal.count"
+PATH="$seal_shim:$PATH" helper 15 good.rpm
+grep -Fq 'sealed file changed after verification; the pinned key imported into the system keyring is kept; no package was installed' "$tmp/log" ||
+  { cat "$tmp/log" >&2; fail 'late seal failure not classified as a keyring change'; }
+! rpm -q fx-target >/dev/null 2>&1 || fail 'package installed after a late seal failure'
+key_in_system "$PINNED_FPR" || fail 'code 15 reported but the key is not in the system keyring'
+! ls /tmp/vrpm.* >/dev/null 2>&1 || fail 'work directory left behind after code 15'
+echo '  ok: a refusal after the key import is code 15 and states that the key is kept'
+#    Key already present: the same failure changed nothing, so it stays code 12.
+rpmkeys --import "$tmp/pinned.asc"; rm -f "$tmp/seal.count"
+PATH="$seal_shim:$PATH" helper 12 good.rpm
+grep -Fq 'sealed file changed after verification; system keyring unchanged' "$tmp/log" ||
+  { cat "$tmp/log" >&2; fail 'late seal failure with a pre-existing key misclassified'; }
+key_in_system "$PINNED_FPR" || fail 'pre-existing pinned key removed'
+echo '  ok: with the key already trusted, the same refusal is code 12 (nothing changed)'
+
+# 6. The key import itself fails: code 15 (the keyring may have changed).
+reset_system
+dir="$(shim import rpmkeys 'if [[ " $* " == *" --import "* && " $* " != *" --dbpath "* ]]; then exit 1; fi')"
+PATH="$dir:$PATH" helper 15 good.rpm
+grep -Fq 'importing the pinned key failed; the system keyring may have changed; no package was installed' "$tmp/log" ||
+  fail 'import failure not classified as code 15'
+! rpm -q fx-target >/dev/null 2>&1 || fail 'package installed after an import failure'
+echo '  ok: a failed key import is code 15'
+#    The import adds a key that was not missing: the keyring change is refused (code 15).
+reset_system
+dir="$(shim extra rpmkeys 'if [[ " $* " == *" --import "* && " $* " != *" --dbpath "* ]]; then "$real" --import "$tmp/other.asc"; fi')"
+PATH="$dir:$PATH" helper 15 good.rpm
+grep -Fq "system keyring gained" "$tmp/log" || { cat "$tmp/log" >&2; fail 'unexpected keyring gain not refused'; }
+! rpm -q fx-target >/dev/null 2>&1 || fail 'package installed after an unexpected keyring change'
+echo '  ok: a keyring that gains anything but the missing pinned key is code 15'
+
+# 7. Pre-existing keys (the pinned one and an unrelated one) are kept, and not re-imported.
+reset_system
+rpmkeys --import "$tmp/pinned.asc"; rpmkeys --import "$tmp/other.asc"
+keys_snapshot > "$tmp/keys.pre"
+helper 11 altered.rpm
+keys_snapshot | cmp -s - "$tmp/keys.pre" || fail 'keyring changed by a refusal'
+helper 0 good.rpm
+keys_snapshot | cmp -s - "$tmp/keys.pre" || fail 'keyring changed although the pinned key was already present'
+! grep -Fq 'pinned key imported' "$tmp/log" || fail 'pre-existing pinned key imported again'
+echo '  ok: pre-existing keys are kept and never re-imported'
+
+# 8. The keyring changes during the execution: divergence (code 14).
+reset_system
+dir="$(shim rogue dnf5 'if [[ " $* " == *" replay "* ]]; then rpmkeys --import "$tmp/other.asc"; fi')"
+PATH="$dir:$PATH" helper 14 good.rpm
+grep -Fq 'the system keyring changed during the installation' "$tmp/log" || fail 'keyring change during execution not detected'
+echo '  ok: a keyring change during the execution is a divergence (code 14)'
 reset_system
 
 echo 'verified rpm F45 behavior: PASS (fixture packages only; official packages are not covered here)'

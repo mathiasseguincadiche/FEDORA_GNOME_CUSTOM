@@ -118,6 +118,19 @@ jobs:
           # Rotation watch: official key files and the newest package signer of each repository
           # must match the approved fingerprints; any difference demands a re-qualification.
           bash scripts/ci/check-vendor-signers.sh code:code brave-browser:brave-browser tailscale-stable:tailscale
+      - name: Install the vendor packages through the signer-bound path
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Real official artifacts: DNF selects and downloads (--store), every artifact from the
+          # vendor repository is verified against that repository's approved keys only, then
+          # exactly those files are installed (replay without any repository).
+          bash scripts/packages/install-vendor-package.sh tailscale-stable tailscale
+          bash scripts/packages/install-vendor-package.sh code code
+          bash scripts/packages/install-vendor-package.sh brave-browser brave-browser
+          rpm -q tailscale code brave-browser
+          # A second run leaves installed packages to the ordinary update path.
+          bash scripts/packages/install-vendor-package.sh tailscale-stable tailscale 2>&1 | grep -F 'already installed'
       - name: Verify professional and AppImage Flathub applications
         shell: bash
         run: |

@@ -65,8 +65,8 @@ applications_professional_plan() { cat <<'EOF'
 PROFESSIONAL APPLICATIONS:
 - keep GNOME Text Editor as the native GTK4/libadwaita text editor
 - install VLC, LibreOffice with the Fedora GTK4 integration, and FileZilla from Fedora repositories
-- install Visual Studio Code from Microsoft's signed RPM repository, with the pinned Microsoft key (config/keys/vendor-keys.tsv)
-- install Brave from Brave Software's signed RPM repository, with the pinned Brave keys (config/keys/vendor-keys.tsv)
+- install Visual Studio Code from Microsoft's signed RPM repository, with the pinned Microsoft key (config/keys/vendor-keys.tsv); the selected artifacts are verified against that key before installation
+- install Brave from Brave Software's signed RPM repository, with the pinned Brave keys (config/keys/vendor-keys.tsv); the selected artifacts are verified against those keys before installation
 - install Bitwarden, Slack, MarkText, draw.io and Flatseal from Flathub
 - community-unverified Flathub packages require an explicit versioned allowlist entry
 - application provenance/trust class is documented in manifests/application-provenance.tsv
@@ -81,8 +81,9 @@ applications_professional_apply() {
   run_mutating APPLICATIONS sudo bash "$REPO_ROOT/scripts/packages/install-vendor-repo.sh" code || return "$EXIT_APPLY_FAILED"
   run_mutating APPLICATIONS sudo bash "$REPO_ROOT/scripts/packages/install-vendor-repo.sh" brave-browser || return "$EXIT_APPLY_FAILED"
   run_mutating APPLICATIONS sudo dnf -y makecache --refresh || return "$EXIT_APPLY_FAILED"
-  run_mutating APPLICATIONS sudo dnf -y install "${VSCODE_PACKAGE:-code}" || return "$EXIT_APPLY_FAILED"
-  run_mutating APPLICATIONS sudo dnf -y install "${BRAVE_PACKAGE:-brave-browser}" || return "$EXIT_APPLY_FAILED"
+  # Signer bound to the repository: DNF alone accepts any key of the global keyring.
+  run_mutating APPLICATIONS sudo bash "$REPO_ROOT/scripts/packages/install-vendor-package.sh" code "${VSCODE_PACKAGE:-code}" || return "$EXIT_APPLY_FAILED"
+  run_mutating APPLICATIONS sudo bash "$REPO_ROOT/scripts/packages/install-vendor-package.sh" brave-browser "${BRAVE_PACKAGE:-brave-browser}" || return "$EXIT_APPLY_FAILED"
   if is_true "${ENABLE_PROFESSIONAL_FLATPAKS:-true}"; then while IFS= read -r app; do [[ -z "$app" || "$app" == \#* ]] && continue; run_mutating APPLICATIONS flatpak install -y flathub "$app" || return "$EXIT_APPLY_FAILED"; done < "$REPO_ROOT/manifests/flatpaks-applications-professional.txt"; fi
 }
 

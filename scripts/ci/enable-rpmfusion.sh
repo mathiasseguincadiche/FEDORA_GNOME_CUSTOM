@@ -42,8 +42,9 @@ install_release() {
       timeout 150 bash "$ROOT/scripts/packages/install-rpmfusion-release.sh" "$release" "$channel" "$url" || rc=$?
       case "$rc" in
         0) rpm -q "$package"; return 0 ;;
-        # 13/14: the installation failed mid-way or diverged; never retry over it.
-        13|14) echo "RPM Fusion ${channel}: installation diverged (rc=$rc); not retrying" >&2; return "$rc" ;;
+        # 13/14/15: the installation failed mid-way, diverged or stopped after the key
+        # import; never retry over it.
+        13|14|15) echo "RPM Fusion ${channel}: installation diverged (rc=$rc); not retrying" >&2; return "$rc" ;;
       esac
     done
     if ((attempt < attempts)); then

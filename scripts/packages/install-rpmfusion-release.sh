@@ -12,8 +12,9 @@
 # system-release(N) and that both are present. Anything else fails.
 #
 # Exit status: 0 installed or already present; 1 every approved URL failed or a refusal
-# that must not be retried; 2 usage. Codes 13/14 of the helper (the system may have
-# changed) stop immediately and are returned as is.
+# that must not be retried; 2 usage. Codes 13/14/15 of the helper (the system may have
+# changed: package set, or the pinned key added to the system keyring) stop immediately
+# and are returned as is.
 set -Eeuo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -66,6 +67,9 @@ for url in "$@"; do
     "$VRPM_RC_DOWNLOAD"|"$VRPM_RC_VERIFY") fail "attempt failed (rc=$rc) via $url" ;;
     "$VRPM_RC_EXECUTION"|"$VRPM_RC_DIVERGENCE")
       fail "installation diverged or failed mid-way (rc=$rc): the system may have changed; review it before any retry"
+      exit "$rc" ;;
+    "$VRPM_RC_KEYRING")
+      fail "stopped after the key step (rc=$rc): the system may have changed (system keyring); review it before any retry"
       exit "$rc" ;;
     *) fail "refused (rc=$rc); not retrying"; exit 1 ;;
   esac

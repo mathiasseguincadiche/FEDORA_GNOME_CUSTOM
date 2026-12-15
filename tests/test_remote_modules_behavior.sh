@@ -109,7 +109,7 @@ done
 expect_rc "$(phase 71_remote_network.sh remote_network_apply REMOTE_ENABLE=true DRY_RUN=true | tail -n1)" 0 'network apply'
 calls_have 'bash '"$ROOT"'/scripts/packages/install-vendor-repo.sh tailscale-stable'
 calls_have 'PKGS packages-remote-fedora.txt'
-calls_have 'PKGS packages-remote-vendor.txt'
+calls_have "sudo bash $ROOT/scripts/packages/install-vendor-package.sh tailscale-stable tailscale"
 calls_have 'systemctl enable --now tailscaled.service'
 calls_have 'firewall-cmd --permanent --new-zone=fgc-tailnet'
 calls_have 'firewall-cmd --permanent --zone=fgc-tailnet --add-service=ssh'
