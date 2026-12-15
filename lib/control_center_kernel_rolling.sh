@@ -11,7 +11,7 @@ cc_show_kernel_inventory() {
   fi
   printf '\nPolitique versionnée :\n'
   printf '  Canal              %s (%s)\n' "${KERNEL_CHANNEL:-vanilla}" "$(kernel_channel_copr 2>/dev/null || echo 'non résolu')"
-  printf '  Cible              latest stable direct\n'
+  printf '  Cible              dernier stable disponible (COPR, plafond kernel.org)\n'
   printf '  Minimum actuel     %s\n' "${KERNEL_MIN_VERSION:-non défini}"
   printf '  Rétention          N / N-1 amont, maximum 2 kernel-core\n'
   printf '  Secours            N-1 + noyau Fedora signé %s (jamais par défaut)\n' "$(kernel_lifecycle_fedora_fallback 2>/dev/null || true)"
@@ -26,7 +26,7 @@ cc_kernel_menu() {
     cc_option 1 'Inventaire kernels' 'N + N-1 + défaut GRUB'
     cc_option 2 'Kernel doctor' 'rolling N/N-1'
     cc_option 3 'Vérifier mises à jour kernel' 'via update check'
-    cc_option 4 'Installer dernier stable' 'direct, N devient défaut'
+    cc_option 4 'Installer dernier stable' 'dernier disponible, N devient défaut'
     cc_option 5 'Rollback vers N-1' 'conserve N installé'
     cc_option 6 'Appliquer rétention kernel' 'N/N-1 amont + secours Fedora'
     cc_option 7 'Démarrer sur le secours Fedora' 'défaut GRUB, sans rien supprimer'

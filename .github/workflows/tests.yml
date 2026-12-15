@@ -336,8 +336,6 @@ jobs:
       - if: ${{ !cancelled() }}
         run: bash tests/test_kernel_channel_behavior.sh
       - if: ${{ !cancelled() }}
-        run: bash tests/test_kernel_ci_deferred_behavior.sh
-      - if: ${{ !cancelled() }}
         run: bash tests/test_gnome_polish_behavior.sh
       - if: ${{ !cancelled() }}
         run: bash tests/test_extension_variants_behavior.sh
@@ -505,7 +503,7 @@ jobs:
           config="$(dnf5 --dump-main-config 2>/dev/null || true)"
           grep -Fxq 'minrate = 102400' <<<"$config" || { echo '::error::DNF did not load the mirror failover setting'; exit 1; }
       - name: Install RPM build, signing and TLS fixture tools
-        run: dnf -y --disablerepo=fedora-cisco-openh264 install rpm-build rpm-sign gnupg2 createrepo_c python3 openssl curl ca-certificates diffutils
+        run: dnf -y --disablerepo=fedora-cisco-openh264 install rpm-build rpm-sign gnupg2 createrepo_c python3 openssl curl ca-certificates diffutils dnf5-plugins
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
@@ -513,6 +511,8 @@ jobs:
         run: bash tests/test_verified_rpm_f45_behavior.sh
       - name: Pinned vendor keys (fingerprint sets, rotation refusals, repository files)
         run: bash tests/test_vendor_keys_f45_behavior.sh
+      - name: Kernel Vanilla Stable selection and exact installation (real DNF5, fixture repositories)
+        run: bash tests/test_kernel_selection_f45_behavior.sh
 
   upstream-kernel:
     uses: ./.github/workflows/upstream-kernel.yml

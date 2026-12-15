@@ -13,7 +13,8 @@ source "$REPO_ROOT/lib/kernel_lifecycle.sh"
 
 case "${1:-status}" in
   status) kernel_lifecycle_status ;;
-  install-latest) kernel_lifecycle_install_latest ;;
+  # install-latest [TARGET]: TARGET is the exact release confirmed by the APPLY gate.
+  install-latest) kernel_lifecycle_install_latest "${2:-}" ;;
   prune) kernel_lifecycle_prune_old ;;
   rollback) kernel_lifecycle_rollback ;;
   fallback) kernel_lifecycle_select_fallback ;;

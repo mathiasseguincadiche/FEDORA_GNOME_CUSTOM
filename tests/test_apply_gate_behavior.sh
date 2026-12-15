@@ -71,7 +71,7 @@ expect_block 'Gate 2 imported Live USB proof missing' T_LIVE_PROOF=false
 if grep -Fq 'Type exactly' <<<"$out"; then fail 'missing Gate 2 reached confirmation'; fi
 expect_block 'hardware baseline certification missing' T_BASELINE=false
 expect_block 'pre-APPLY Borg archive is missing' T_BACKUP=false
-expect_block 'kernel.org stable RPM is not published yet' T_KERNEL=false
+expect_block 'no complete stable kernel can be verified' T_KERNEL=false
 expect_block 'APPLY would stop at the GNOME extensions step' T_EXT_RPMS=false
 
 # 2. The real dry-run proof is bound to commit, configuration and hardware.
@@ -136,5 +136,32 @@ grep -q install "$tmp/dnf5.log" && fail 'the gate pin check installed packages'
 : > "$tmp/dnf5.log"
 ENABLE_GNOME_EXTENSIONS=false HOST_RELEASE=45 T_PUBLISHED='' pins || fail 'disabled extensions still checked at the gate'
 [[ ! -s "$tmp/dnf5.log" ]] || fail 'pin check ran with the GNOME extensions disabled'
+
+# 9. The kernel target: selected before the confirmation, selected again after
+# it, and only an identical selection is handed to the modules.
+kgate() {  # kgate FIRST SECOND: run the real gate functions with two selections
+  (REPO_ROOT="$ROOT"; source "$ROOT/lib/constants.sh"
+   is_true() { [[ "${1,,}" == true ]]; }; ui_error() { printf 'GATE-ERROR: %s\n' "$*"; }; ui_check() { printf '%s %s %s\n' "$@"; }
+   source "$ROOT/lib/apply_gate.sh"; source "$ROOT/lib/kernel_lifecycle.sh"
+   first="$1"; second="$2"; rm -f "$tmp/kprobe"
+   # Selections run in command substitutions: the call count lives in a file.
+   kernel_lifecycle_probe_latest_stable() { local v; if [[ ! -e "$tmp/kprobe" ]]; then : > "$tmp/kprobe"; v="$first"; else v="$second"; fi; [[ -n "$v" ]] || return "$EXIT_KERNEL_DEFERRED"; echo "$v"; }
+   unset KERNEL_APPLY_TARGET
+   apply_gate_require_kernel_target || exit $?
+   apply_gate_confirm_kernel_target || exit $?
+   printf 'EXPORTED=%s\n' "$(bash -c 'echo "${KERNEL_APPLY_TARGET:-}"')") 2>&1
+}
+K=7.3.9-400.vanilla.fc45.x86_64
+out="$(kgate "$K" "$K")" || fail "identical kernel selections refused: $out"
+grep -Fxq "EXPORTED=$K" <<<"$out" || fail "confirmed kernel target not exported to the modules: $out"
+grep -Fq "this APPLY installs exactly $K" <<<"$out" || fail 'kernel target not shown before the confirmation'
+rc=0; out="$(kgate "$K" 7.3.10-400.vanilla.fc45.x86_64)" || rc=$?
+if [[ "$rc" != 50 ]] || ! grep -Fq 'The kernel target changed during the confirmation' <<<"$out"; then
+  fail "a kernel target changed after confirmation was accepted (rc=$rc): $out"
+fi
+rc=0; out="$(kgate "$K" '')" || rc=$?
+[[ "$rc" == 75 && "$out" != *EXPORTED=* ]] || fail "an unverifiable kernel after confirmation was accepted (rc=$rc): $out"
+rc=0; out="$(kgate '' "$K")" || rc=$?
+[[ "$rc" == 75 && "$out" != *'this APPLY installs'* && "$out" != *EXPORTED=* ]] || fail "an unverifiable kernel before confirmation did not stop the gate (rc=$rc): $out"
 
 echo 'apply gate behavior: PASS'

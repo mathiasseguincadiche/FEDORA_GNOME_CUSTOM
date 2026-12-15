@@ -317,10 +317,22 @@ def main():
         result = subprocess.check_output(["dnf5", "-q", "--refresh",
             "--repo=*group_kernel-vanilla:stable", "--repo=*group_kernel-vanilla:fedora",
             "repoquery", "--available", "--qf", "%{VERSION}-%{RELEASE}.%{ARCH}\n", "kernel-core"], text=True)
-        if not any(re.fullmatch(re.escape(upstream) + (r"(?:[.]0)?" if upstream.count(".") == 1 else "") + r"-[0-9.]+[.]vanilla[.]fc45[.]x86_64", v) for v in result.splitlines()):
-            raise ValueError("kernel.org=" + upstream + "; Fedora 45 RPM candidates=" + result.strip())
+        # ADR 0027: the newest final RPM at or below kernel.org; a COPR lag is reported.
+        def key(version):
+            parts = [int(x) for x in version.split(".")]
+            return tuple(parts + [0] * (3 - len(parts)))
+        finals = []
+        for candidate in result.splitlines():
+            match = re.fullmatch(r"([0-9]+[.][0-9]+(?:[.][0-9]+)?)-[1-9][0-9]*(?:[.][0-9]+)*[.]vanilla[.]fc45[.]x86_64", candidate)
+            if match and key(match.group(1)) <= key(upstream):
+                finals.append((key(match.group(1)), candidate))
+        if not finals:
+            raise ValueError("kernel.org=" + upstream + "; no final Fedora 45 RPM at or below it: " + result.strip())
+        best = max(finals)
         kernel_seen.append(upstream)
-        return "actual upstream RPM = kernel.org " + upstream
+        if best[0] == key(upstream):
+            return "newest available upstream RPM " + best[1] + " = kernel.org " + upstream
+        return "newest available upstream RPM " + best[1] + "; kernel.org " + upstream + " not yet in the COPR"
     check("Upstream Linux45", kernel)
     check("Final production profile", lambda: profile.validate(ROOT, 45)["promotion_source_commit"])
     blocked = any(x["status"] != "READY" for x in entries)

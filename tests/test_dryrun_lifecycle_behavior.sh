@@ -53,6 +53,9 @@ apply_gate_open() {
   apply_gate_require_dryrun || return 1
   if [[ "${T_SCENARIO:-}" == confirm-drift ]]; then printf '9\n' > "$STATE_ROOT/config"; fi
 }
+# The second kernel selection itself is verified in test_apply_gate_behavior.sh;
+# here only its place: after the confirmation, before any module.
+apply_gate_confirm_kernel_target() { [[ "${T_SCENARIO:-}" != kernel-changed ]] || return 50; }
 orchestrator_capture_rpm_inventory() { :; }
 BOOT
 proof="$fixture/state/dryrun-$(printf '%040d' 1).ok"
@@ -73,6 +76,10 @@ run --dry-run --collect-all
 [[ ! -e "$proof" ]]
 valid
 if T_SCENARIO=confirm-drift run --apply; then echo "Identity drift authorized APPLY" >&2; exit 1; fi
+printf '2\n' > "$fixture/state/config"
+valid
+if T_SCENARIO=kernel-changed run --apply; then echo "Changed kernel target authorized APPLY" >&2; exit 1; fi
+[[ -s "$proof" ]] || { echo 'Changed kernel target consumed the dry-run proof' >&2; exit 1; }
 printf '2\n' > "$fixture/state/config"
 valid
 run --apply

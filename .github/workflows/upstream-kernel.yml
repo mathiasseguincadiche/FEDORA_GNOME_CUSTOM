@@ -36,10 +36,10 @@ jobs:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
       - name: Trust the checkout inside the container
         run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
-      - name: Verify kernel fail-closed deferral contract
+      - name: Verify kernel selection contract
         shell: bash
-        run: bash tests/test_kernel_channel_behavior.sh && bash tests/test_kernel_ci_deferred_behavior.sh
-      - name: Resolve exact official upstream packages and exercise the DNF lock
+        run: bash tests/test_kernel_channel_behavior.sh
+      - name: Select the newest available stable kernel and exercise the DNF lock
         shell: bash
         run: |
           set -Eeuo pipefail
@@ -48,32 +48,17 @@ jobs:
           source lib/bootstrap.sh
           engine_bootstrap
           source lib/kernel_lifecycle.sh
-          source scripts/ci/kernel-rpm-deferred.sh
           mkdir -p upstream-evidence
-          if target="$(kernel_lifecycle_resolve_latest_stable 2>upstream-evidence/resolution.log)"; then
-            :
-          else
-            resolution_rc=$?
-            cat upstream-evidence/resolution.log >&2
-            if pending="$(kernel_ci_expected_packaging_delay "$resolution_rc" upstream-evidence/resolution.log)"; then
-              printf 'status=DEFERRED\n%s\ncommit=%s\nscope=Latest RPM not available; no RPM download or certification\n' \
-                "$pending" "$(git rev-parse HEAD)" > upstream-evidence/result.env
-              {
-                echo '### Kernel RPM preflight: DEFERRED (not PASS)'
-                echo 'The current kernel.org stable release is not yet packaged by the authorized COPR.'
-                echo 'No RPM transaction was attempted. Host installation remains fail-closed.'
-                echo '```text'
-                cat upstream-evidence/result.env
-                echo '```'
-              } >> "$GITHUB_STEP_SUMMARY"
-              echo '::warning::Upstream RPM preflight DEFERRED (not verified): COPR is behind kernel.org. Real kernel APPLY stays blocked.'
-              exit 0
-            fi
-            echo "::error::Kernel target could not be verified against kernel.org and COPR; RPM download was not attempted."
-            exit "$resolution_rc"
-          fi
+          # The same selection as the host: the newest complete stable set of the
+          # authorized repositories, never ahead of kernel.org. A COPR that lags
+          # behind kernel.org is normal and reported; no verifiable set is a failure.
+          upstream="$(kernel_lifecycle_upstream_latest)"
+          rc=0
+          target="$(kernel_lifecycle_resolve_latest_stable 2>upstream-evidence/resolution.log)" || rc=$?
+          cat upstream-evidence/resolution.log >&2
+          (( rc == 0 )) || { echo "::error::No complete stable kernel could be verified (rc=$rc); no RPM transaction attempted."; exit "$rc"; }
           mapfile -t packages < <(kernel_lifecycle_latest_nevras "$target")
-          (( ${#packages[@]} >= 5 ))
+          kernel_lifecycle_manifest_complete "$target" "${packages[@]}"
           kernel_lifecycle_pin_target "$target"
           dnf5 versionlock list
           # Resolve/download a genuine pinned transaction in this disposable
@@ -96,8 +81,8 @@ jobs:
             echo "::error::Pinned kernel RPMs unavailable after four attempts; failing closed"
             exit 1
           fi
-          mkdir -p upstream-evidence
-          printf 'target=%s\ncommit=%s\nscope=RPM preflight; kernel boot and hardware DEFERRED\n' "$target" "$(git rev-parse HEAD)" > upstream-evidence/target.env
+          if kernel_lifecycle_version_matches_upstream "$target" "$upstream"; then lag=none; else lag="kernel.org $upstream not yet in the COPR"; fi
+          printf 'kernel_org=%s\ntarget=%s\nlag=%s\ncommit=%s\nscope=RPM preflight; kernel boot and hardware DEFERRED\n' "$upstream" "$target" "$lag" "$(git rev-parse HEAD)" > upstream-evidence/target.env
           printf 'status=PASS\ntarget=%s\ncommit=%s\n' "$target" "$(git rev-parse HEAD)" > upstream-evidence/result.env
           cp /etc/dnf/versionlock.toml upstream-evidence/
           printf '%s\n' "${packages[@]}" > upstream-evidence/packages.txt

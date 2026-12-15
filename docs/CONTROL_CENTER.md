@@ -160,10 +160,10 @@ Pour le firmware : **aucun flash automatique**. `fwupdmgr` ne sert qu'à l'inven
 
 ## Noyau — N / N-1
 
-La politique **Kernel Vanilla stable** suit Linux amont officiel : version de kernel.org, dernier stable direct, puis rétention N / N-1.
+La politique **Kernel Vanilla stable** suit Linux amont officiel : dernier ensemble stable complet disponible dans le COPR, plafonné par kernel.org, sans rétrogradation, puis rétention N / N-1 et secours Fedora.
 
 - canal unique `vanilla`, RPM sans patch `@kernel-vanilla/stable` ;
-- refus des RC, des autres canaux et des RPM en retard sur la dernière stable ;
+- refus des RC, snapshots, autres canaux et ensembles incomplets ; un COPR en retard sur kernel.org fournit sa dernière stable, et l'écart est signalé ;
 - N comme défaut GRUB et N-1 pour retour au démarrage précédent ;
 - deux versions amont au maximum ; le noyau actuellement démarré n'est jamais retiré ;
 - un noyau Fedora signé conservé comme entrée GRUB de secours, jamais par défaut ([ADR 0020](adr/0020-fedora-kernel-boot-fallback.md)) ;

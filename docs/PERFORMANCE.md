@@ -17,7 +17,7 @@ Le matériel cible est le Ryzen 7 7700, l'Intel Arc B580 et les deux Crucial T70
 
 ## Noyau officiel Linux amont
 
-Le profil utilise uniquement Kernel Vanilla stable, sans patch ni ordonnanceur personnalisé. La version doit correspondre à `latest_stable` sur kernel.org ; `@kernel-vanilla/stable` fournit les RPM indépendamment du calendrier Fedora. Le packaging peut prendre du temps : une archive de sources téléchargée n'est pas une installation. Voir [Linux amont](UPSTREAM_LINUX.md) et [ADR 0015](adr/0015-official-upstream-linux.md).
+Le profil utilise uniquement Kernel Vanilla stable, sans patch ni ordonnanceur personnalisé. La version est la dernière stable disponible dans le COPR, jamais au-dessus de `latest_stable` sur kernel.org ; `@kernel-vanilla/stable` fournit les RPM indépendamment du calendrier Fedora. Le packaging peut prendre du temps : une archive de sources téléchargée n'est pas une installation. Voir [Linux amont](UPSTREAM_LINUX.md) et [ADR 0015](adr/0015-official-upstream-linux.md).
 
 Le canal est fixé par `KERNEL_CHANNEL="vanilla"` dans `config/kernel.conf` ; `./diagnostics/kernel-doctor` contrôle le noyau réellement démarré.
 

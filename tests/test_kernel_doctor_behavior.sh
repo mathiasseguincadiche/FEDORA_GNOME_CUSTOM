@@ -22,7 +22,7 @@ kernel_lifecycle_installed_all_releases() { printf '%s\n' $F $N1 $N; }
 kernel_lifecycle_default_release() { echo $N; }
 kernel_lifecycle_dnf_limit() { kernel_lifecycle_dnf_installonly_target; }
 kernel_lifecycle_upstream_latest() { [[ -n "\${T_UPSTREAM-7.2.9}" ]] && echo "\${T_UPSTREAM-7.2.9}"; }
-kernel_lifecycle_latest_available() { echo $N; }
+kernel_lifecycle_probe_latest_stable() { echo "\${T_AVAILABLE-$N}"; }
 kernel_lifecycle_secure_boot_state() { echo disabled; }
 kernel_journal_require_clean() { return 0; }
 SH
@@ -42,5 +42,11 @@ T_UPSTREAM='' bash "$fixture/diagnostics/kernel-doctor" > "$tmp/out" 2>&1 && gre
 if T_UPSTREAM='' bash "$fixture/diagnostics/kernel-doctor" --quiet --certify; then fail 'certification passed without proving the latest stable kernel'; fi
 # A known newer kernel.org release is a warning in both modes (run a system update).
 T_UPSTREAM=7.2.10 bash "$fixture/diagnostics/kernel-doctor" --quiet --certify || fail 'a newer upstream release blocked the run instead of warning'
+# kernel.org ahead of the COPR: N is the newest available, reported, never a failure.
+T_UPSTREAM=7.2.10 bash "$fixture/diagnostics/kernel-doctor" > "$tmp/out" 2>&1 || fail 'COPR lag failed the doctor'
+grep -Eq "^\[WARN\] Latest stable.*is the newest available stable; kernel.org 7.2.10 is not available yet in the COPR" "$tmp/out" || { cat "$tmp/out" >&2; fail 'COPR lag not reported'; }
+# A newer stable is available: run an update.
+T_UPSTREAM=7.2.10 T_AVAILABLE=7.2.10-200.vanilla.fc45.x86_64 bash "$fixture/diagnostics/kernel-doctor" > "$tmp/out" 2>&1 || fail 'available update failed the doctor'
+grep -Fq 'newer stable available: 7.2.10-200.vanilla.fc45.x86_64' "$tmp/out" || { cat "$tmp/out" >&2; fail 'available update not reported'; }
 
 echo 'kernel doctor behavior: PASS'

@@ -70,8 +70,10 @@ kernel_channel_optional_packages() {
   return 0
 }
 
+# A final vanilla build: numeric release that does not start with 0 (Fedora
+# numbers pre-releases 0.rcN..., and linux-next builds 0.0.next...).
 kernel_channel_release_matches() {
-  [[ "$1" =~ ^[0-9]+[.][0-9]+([.][0-9]+)?-[0-9.]+[.]vanilla[.]fc[0-9]+[.]x86_64$ ]]
+  [[ "$1" =~ ^[0-9]+[.][0-9]+([.][0-9]+)?-[1-9][0-9]*([.][0-9]+)*[.]vanilla[.]fc[0-9]+[.]x86_64$ ]]
 }
 
 # No custom kernel, RC channel or replacement repository is allowed.
@@ -160,57 +162,37 @@ kernel_lifecycle_repo_args() {
 # Backward-compatible name used by older call sites and documentation.
 kernel_lifecycle_vanilla_repo_id() { KERNEL_CHANNEL=vanilla kernel_lifecycle_channel_repo_id; }
 
+# --- Target selection (ADR 0027) ---------------------------------------------
+# The target is the newest release of the authorized repositories that is final,
+# complete and not ahead of kernel.org. kernel.org is a ceiling, not an exact
+# requirement: when the COPR lags (kernel.org X.Y.10, COPR X.Y.9), X.Y.9 is
+# installed and X.Y.10 is reported as not available yet. The ceiling is what
+# rejects a pre-release that the repositories number like a final release.
+
+# Every available VERSION-RELEASE.ARCH of kernel-core, newest last.
 kernel_lifecycle_latest_available() {
   local core
-  local -a repo_args=()
-  mapfile -t repo_args < <(kernel_lifecycle_repo_args)
-  (( ${#repo_args[@]} > 0 )) || return 1
   core="$(kernel_channel_core_package)" || return 1
-  kernel_lifecycle_query_dnf --refresh "${repo_args[@]}" repoquery --available \
-    --qf $'%{VERSION}-%{RELEASE}.%{ARCH}\n' "$core" 2>/dev/null \
-    | grep -E '^[0-9]+[.][0-9]+([.][0-9]+)?-[0-9.]+[.]vanilla[.]fc[0-9]+[.]x86_64$' \
-    | sort -V | tail -n1
+  kernel_lifecycle_candidate_inventory | awk -F'\t' -v core="$core" '$1 == core { print $2 }' | sort -Vu | tail -n1
 }
 
-# Select the exact kernel.org stable version among allowed COPR packages. A
-# numerically higher RPM version can be a pre-release that Fedora packages
-# without an rc marker, so it must never hide an available stable build.
-kernel_lifecycle_available_for_upstream() {
-  local upstream="$1" core candidate
-  local -a repo_args=() matches=()
-  mapfile -t repo_args < <(kernel_lifecycle_repo_args)
-  (( ${#repo_args[@]} > 0 )) || return 1
-  core="$(kernel_channel_core_package)" || return 1
-  while IFS= read -r candidate; do
-    kernel_channel_release_matches "$candidate" || continue
-    kernel_lifecycle_version_matches_upstream "$candidate" "$upstream" || continue
-    matches+=("$candidate")
-  done < <(
-    kernel_lifecycle_query_dnf --refresh "${repo_args[@]}" repoquery --available \
-      --qf $'%{VERSION}-%{RELEASE}.%{ARCH}\n' "$core" 2>/dev/null
-  )
-  (( ${#matches[@]} > 0 )) || return 1
-  printf '%s\n' "${matches[@]}" | sort -V | tail -n1
-}
-
-# Read-only availability probe used by the dry-run and the APPLY gate: proves
-# that the exact kernel.org stable RPM is already published before APPLY starts
-# mutating the system. It never enables the COPR or edits DNF configuration:
-# when the COPR is not configured yet (first APPLY), its public repositories are
-# read through --repofrompath (metadata only, nothing installed).
 kernel_lifecycle_probe_copr_base() { printf '%s\n' 'https://download.copr.fedorainfracloud.org/results/@kernel-vanilla'; }
 
-# Prints every available kernel-core VERSION-RELEASE.ARCH. With the COPR already
-# configured, its enabled repositories are used; otherwise each public COPR
-# repository is queried on its own, so one missing chroot cannot hide the other.
-kernel_lifecycle_probe_candidates() {
-  local core="$1" release base project
-  local -a repo_args=()
+# Read-only "NAME<TAB>VERSION-RELEASE.ARCH" lines of every required package in the
+# two authorized repositories. With the COPR configured, its enabled repositories
+# are used; otherwise (first APPLY) each public repository is read on its own
+# through --repofrompath: metadata only, the COPR is never enabled here, and one
+# missing chroot cannot hide the other repository.
+kernel_lifecycle_candidate_inventory() {
+  local release base project
+  local -a repo_args=() packages=()
+  mapfile -t packages < <(kernel_channel_packages)
+  (( ${#packages[@]} > 0 )) || return 1
   if kernel_lifecycle_channel_repo_id >/dev/null 2>&1; then
     mapfile -t repo_args < <(kernel_lifecycle_repo_args)
     (( ${#repo_args[@]} > 0 )) || return 1
     kernel_lifecycle_query_dnf --refresh "${repo_args[@]}" repoquery --available \
-      --qf $'%{VERSION}-%{RELEASE}.%{ARCH}\n' "$core" 2>/dev/null || true
+      --qf $'%{NAME}\t%{VERSION}-%{RELEASE}.%{ARCH}\n' "${packages[@]}" 2>/dev/null || true
     return 0
   fi
   release="${KERNEL_DNF_RELEASE:-$(rpm -E %fedora 2>/dev/null || true)}"
@@ -220,57 +202,153 @@ kernel_lifecycle_probe_candidates() {
     kernel_lifecycle_query_dnf --refresh \
       "--repofrompath=fgc-probe-kernel-vanilla-$project,$base/$project/fedora-$release-x86_64/" \
       "--repo=fgc-probe-kernel-vanilla-$project" repoquery --available \
-      --qf $'%{VERSION}-%{RELEASE}.%{ARCH}\n' "$core" 2>/dev/null || true
+      --qf $'%{NAME}\t%{VERSION}-%{RELEASE}.%{ARCH}\n' "${packages[@]}" 2>/dev/null || true
   done
 }
 
+# RPMs may encode the first final series release as X.Y.0, kernel.org as X.Y.
+kernel_lifecycle_normalized_version() {
+  local version="${1%%-*}"
+  [[ "$version" =~ ^[0-9]+[.][0-9]+$ ]] && version="$version.0"
+  printf '%s\n' "$version"
+}
+
+kernel_lifecycle_version_matches_upstream() {
+  [[ "$(kernel_lifecycle_normalized_version "$1")" == "$(kernel_lifecycle_normalized_version "$2")" ]]
+}
+
+# True when the release is not newer than kernel.org's latest stable.
+kernel_lifecycle_version_not_above_upstream() {
+  local version upstream
+  version="$(kernel_lifecycle_normalized_version "$1")"
+  upstream="$(kernel_lifecycle_normalized_version "$2")"
+  [[ "$version" =~ ^[0-9]+([.][0-9]+){2}$ && "$upstream" =~ ^[0-9]+([.][0-9]+){2}$ ]] || return 1
+  [[ "$(printf '%s\n%s\n' "$version" "$upstream" | sort -V | tail -n1)" == "$upstream" ]]
+}
+
+# A candidate is final (numeric release not starting with 0, the Fedora mark of a
+# pre-release), of the vanilla channel, at or above the floor and not ahead of
+# kernel.org.
+kernel_lifecycle_candidate_acceptable() {
+  local release="$1" upstream="$2"
+  kernel_channel_release_matches "$release" &&
+    kernel_lifecycle_release_is_stable "$release" &&
+    kernel_lifecycle_version_at_least "$release" &&
+    kernel_lifecycle_version_not_above_upstream "$release" "$upstream"
+}
+
+# kernel_lifecycle_select_target UPSTREAM INVENTORY: prints the newest acceptable
+# release whose required packages are all present, each under its own name with
+# the exact same VERSION-RELEASE.ARCH. A package count is never a proof. Notes
+# for the operator go to stderr.
+kernel_lifecycle_select_target() {
+  local upstream="$1" inventory="$2" release pkg newest=''
+  local -a releases=() required=() missing=()
+  mapfile -t required < <(kernel_channel_packages)
+  mapfile -t releases < <(awk -F'\t' -v core="$(kernel_channel_core_package)" '$1 == core { print $2 }' <<<"$inventory" | sort -Vru)
+  for release in "${releases[@]}"; do
+    [[ -n "$release" ]] || continue
+    kernel_lifecycle_candidate_acceptable "$release" "$upstream" || continue
+    [[ -n "$newest" ]] || newest="$release"
+    missing=()
+    for pkg in "${required[@]}"; do
+      grep -Fxq -- "$pkg"$'\t'"$release" <<<"$inventory" || missing+=("$pkg")
+    done
+    if (( ${#missing[@]} > 0 )); then
+      ui_check WARN 'Kernel target' "$release is incomplete in $(kernel_channel_copr) (missing: ${missing[*]}); looking for the newest complete stable set" >&2
+      continue
+    fi
+    if kernel_lifecycle_version_matches_upstream "$release" "$upstream"; then
+      ui_check OK 'Kernel target' "$release = kernel.org stable $upstream" >&2
+    else
+      ui_check WARN 'Kernel target' "kernel.org stable $upstream is not available yet in $(kernel_channel_copr); newest available stable: $release. The next update selects $upstream once it is published." >&2
+    fi
+    printf '%s\n' "$release"
+    return 0
+  done
+  ui_error "No complete stable $(kernel_channel_label) set at or below kernel.org $upstream (and at or above ${KERNEL_MIN_VERSION:-7.3.8}) in $(kernel_channel_copr)${newest:+; newest candidate $newest is incomplete}. The kernel is not changed."
+  return "$EXIT_KERNEL_DEFERRED"
+}
+
+# Single selection used by the dry-run, the APPLY gate, install-latest and the
+# system update. Read-only: it never enables the COPR nor edits DNF configuration.
 kernel_lifecycle_probe_latest_stable() {
-  local upstream core candidate candidates
-  local -a matches=()
+  local upstream inventory
   kernel_channel_require_platform || return $?
   command_exists dnf5 || { ui_error 'dnf5 is required to prove kernel RPM availability'; return "$EXIT_PRECHECK_FAILED"; }
   upstream="$(kernel_lifecycle_upstream_latest)" || {
-    ui_error 'Cannot read the kernel.org stable release feed; APPLY would stop at the kernel step. Check the network and retry.'
+    ui_error 'Cannot read the kernel.org stable release feed: the kernel target cannot be verified, so the kernel is not changed. Check the network and retry.'
     return "$EXIT_KERNEL_DEFERRED"
   }
-  core="$(kernel_channel_core_package)" || return 1
-  candidates="$(kernel_lifecycle_probe_candidates "$core")" || { ui_error 'Cannot build the read-only kernel repository query'; return "$EXIT_PRECHECK_FAILED"; }
-  while IFS= read -r candidate; do
-    kernel_channel_release_matches "$candidate" || continue
-    kernel_lifecycle_version_matches_upstream "$candidate" "$upstream" || continue
-    kernel_lifecycle_release_is_stable "$candidate" || continue
-    kernel_lifecycle_version_at_least "$candidate" || continue
-    matches+=("$candidate")
-  done <<< "$candidates"
-  (( ${#matches[@]} > 0 )) || {
-    ui_error "kernel.org stable=$upstream is not yet published by $(kernel_channel_copr). APPLY would stop at the kernel step: retry the dry-run once the RPM is available (usually within a day)."
+  inventory="$(kernel_lifecycle_candidate_inventory)" || { ui_error 'Cannot build the read-only kernel repository query'; return "$EXIT_PRECHECK_FAILED"; }
+  kernel_lifecycle_select_target "$upstream" "$inventory"
+}
+kernel_lifecycle_resolve_latest_stable() { kernel_lifecycle_probe_latest_stable; }
+
+# kernel_lifecycle_target_still_available RELEASE: the exact validated target is
+# still final and complete in the authorized repositories. Never selects another.
+kernel_lifecycle_target_still_available() {
+  local release="$1" inventory pkg
+  local -a missing=()
+  if ! kernel_channel_release_matches "$release" || ! kernel_lifecycle_release_is_stable "$release" ||
+     ! kernel_lifecycle_version_at_least "$release"; then
+    ui_error "Refusing unstable, custom or unsupported kernel target: $release"
+    return "$EXIT_SECURITY_BLOCK"
+  fi
+  inventory="$(kernel_lifecycle_candidate_inventory)" || { ui_error 'Cannot build the read-only kernel repository query'; return "$EXIT_PRECHECK_FAILED"; }
+  while IFS= read -r pkg; do
+    grep -Fxq -- "$pkg"$'\t'"$release" <<<"$inventory" || missing+=("$pkg")
+  done < <(kernel_channel_packages)
+  (( ${#missing[@]} == 0 )) || {
+    ui_error "The validated kernel target $release is no longer complete in $(kernel_channel_copr) (missing: ${missing[*]}). Nothing was installed and no other kernel is selected; retry later."
     return "$EXIT_KERNEL_DEFERRED"
   }
-  printf '%s\n' "${matches[@]}" | sort -V | tail -n1
 }
 
+# kernel_lifecycle_is_upgrade RELEASE: strictly newer than the installed N (no
+# automatic downgrade, no reinstall).
+kernel_lifecycle_is_upgrade() {
+  local latest
+  latest="$(kernel_lifecycle_latest_installed)"
+  [[ -z "$latest" ]] && return 0
+  [[ "$1" != "$latest" && "$(printf '%s\n%s\n' "$1" "$latest" | sort -V | tail -n1)" == "$1" ]]
+}
+
+# Canonical manifest of the target: one exact NEVRA per required package, then the
+# optional packages published with exactly the same release. Fails if any
+# required package is missing or ambiguous.
 kernel_lifecycle_latest_nevras() {
-  local release="$1" pkg found vr
-  local -a required=() optional=() repo_args=()
+  local release="$1" pkg found
+  local -a repo_args=() matches=()
   mapfile -t repo_args < <(kernel_lifecycle_repo_args)
   (( ${#repo_args[@]} > 0 )) || return 1
-  mapfile -t required < <(kernel_channel_packages)
-  mapfile -t optional < <(kernel_channel_optional_packages)
-  vr="${release%.*}"
-  for pkg in "${required[@]}"; do
-    found="$(kernel_lifecycle_query_dnf "${repo_args[@]}" repoquery --available --qf $'%{NAME}-%{VERSION}-%{RELEASE}.%{ARCH}\n' "$pkg" 2>/dev/null \
-      | grep -Fx "$pkg-$release" | sed -n 1p)"
-    [[ -n "$found" ]] || { ui_error "Exact upstream NEVRA missing for $pkg release=$release"; return 1; }
-    printf '%s\n' "$found"
-  done
-  for pkg in "${optional[@]}"; do
-    kernel_lifecycle_query_dnf "${repo_args[@]}" repoquery --available --qf $'%{NAME}-%{VERSION}-%{RELEASE}.%{ARCH}\n' "$pkg" 2>/dev/null \
-      | grep -F -- "-$vr." | sort -V | tail -n1 || true
-  done
+  while IFS= read -r pkg; do
+    mapfile -t matches < <(kernel_lifecycle_query_dnf "${repo_args[@]}" repoquery --available \
+      --qf $'%{NAME}-%{VERSION}-%{RELEASE}.%{ARCH}\n' "$pkg" 2>/dev/null | grep -Fx -- "$pkg-$release" | sort -u)
+    (( ${#matches[@]} == 1 )) || { ui_error "Exact upstream NEVRA missing for $pkg release=$release"; return 1; }
+    printf '%s\n' "${matches[0]}"
+  done < <(kernel_channel_packages)
+  while IFS= read -r pkg; do
+    found="$(kernel_lifecycle_query_dnf "${repo_args[@]}" repoquery --available \
+      --qf $'%{NAME}-%{VERSION}-%{RELEASE}.%{ARCH}\n' "$pkg" 2>/dev/null | grep -Fx -- "$pkg-$release" | sed -n 1p)" || true
+    [[ -z "$found" ]] || printf '%s\n' "$found"
+  done < <(kernel_channel_optional_packages)
 }
 
 kernel_lifecycle_expected_nevra_count() {
   kernel_channel_packages | wc -l | tr -d '[:space:]'
+}
+
+# kernel_lifecycle_manifest_complete RELEASE NEVRA...: exactly one NEVRA per
+# required package, all of RELEASE; optional packages of RELEASE only.
+kernel_lifecycle_manifest_complete() {
+  local release="$1" pkg nevra allowed
+  shift
+  while IFS= read -r pkg; do
+    [[ "$(printf '%s\n' "$@" | grep -Fxc -- "$pkg-$release")" == 1 ]] || return 1
+  done < <(kernel_channel_packages)
+  allowed="$( { kernel_channel_packages; kernel_channel_optional_packages; } | sed "s/\$/-$release/")"
+  for nevra in "$@"; do grep -Fxq -- "$nevra" <<<"$allowed" || return 1; done
 }
 
 kernel_lifecycle_installed_all_releases() {
@@ -404,36 +482,6 @@ kernel_lifecycle_ensure_dnf_retention() {
   current="$(kernel_lifecycle_dnf_limit)"
   [[ "$current" == "$dnf_limit" ]] || { ui_error "DNF installonly_limit mismatch: expected=$dnf_limit actual=${current:-unknown}"; return "$EXIT_POSTCHECK_FAILED"; }
   ui_check OK 'Kernel retention' "DNF installonly_limit=$dnf_limit (upstream N/N-1 + Fedora fallback + install slot)"
-}
-
-# RPMs may encode the first final series release as X.Y.0, kernel.org as X.Y.
-kernel_lifecycle_version_matches_upstream() {
-  local version="${1%%-*}" upstream="$2"
-  [[ "$version" == "$upstream" ]] && return 0
-  [[ "$upstream" =~ ^[0-9]+[.][0-9]+$ && "$version" == "$upstream.0" ]]
-}
-
-kernel_lifecycle_resolve_latest_stable() {
-  local available upstream
-  kernel_channel_require_platform || return $?
-  upstream="$(kernel_lifecycle_upstream_latest)" || {
-    ui_error 'Cannot verify the current kernel.org release feed; refusing a stale target.'
-    return "$EXIT_KERNEL_DEFERRED"
-  }
-  available="$(kernel_lifecycle_available_for_upstream "$upstream")" || {
-    local highest
-    highest="$(kernel_lifecycle_latest_available 2>/dev/null || true)"
-    ui_error "kernel.org stable=$upstream; highest RPM candidate=${highest:-none}; exact stable RPM unavailable. Packaging is pending; no other kernel is called latest."
-    return "$EXIT_KERNEL_DEFERRED"
-  }
-  if ! kernel_lifecycle_release_is_stable "$available" ||
-     ! kernel_lifecycle_version_at_least "$available" ||
-     ! kernel_channel_release_matches "$available" ||
-     ! kernel_lifecycle_version_matches_upstream "$available" "$upstream"; then
-      ui_error "Refusing unstable, custom or unsupported kernel: $available"
-      return "$EXIT_SECURITY_BLOCK"
-  fi
-  printf '%s\n' "$available"
 }
 
 kernel_lifecycle_prepare_rolling_update() {
@@ -653,27 +701,48 @@ kernel_lifecycle_write_state() {
   } | evidence_atomic_write "$(kernel_lifecycle_state_path)" 0600
 }
 
+# kernel_lifecycle_install_latest [TARGET]: without TARGET, select the newest
+# available stable kernel now. With TARGET (the release validated by the APPLY
+# gate after the operator's confirmation), install exactly that release or
+# nothing: no other kernel is ever selected silently.
 kernel_lifecycle_install_latest() {
+  local target="${1:-}" available installed nevra
+  local -a exact_nevras=() install_args=()
   kernel_lifecycle_require_install_gate || return $?
+  # Read-only check before any mutation (COPR, DNF retention, Fedora fallback).
+  if [[ -n "$target" ]]; then
+    kernel_lifecycle_target_still_available "$target" || return $?
+    available="$target"
+  else
+    available="$(kernel_lifecycle_probe_latest_stable)" || return $?
+  fi
   kernel_lifecycle_ensure_tooling_and_repo || return $?
   kernel_lifecycle_ensure_dnf_retention || return $?
   kernel_lifecycle_ensure_fedora_fallback ensure || return $?
 
-  local available installed
-  local -a exact_nevras=() install_args=()
-  available="$(kernel_lifecycle_resolve_latest_stable)" || return $?
-  mapfile -t exact_nevras < <(kernel_lifecycle_latest_nevras "$available")
-  (( ${#exact_nevras[@]} >= $(kernel_lifecycle_expected_nevra_count) )) || { ui_error "Incomplete exact $(kernel_channel_label) NEVRA set"; return "$EXIT_POSTCHECK_FAILED"; }
-  kernel_lifecycle_pin_target "$available" || return $?
-  is_true "${KERNEL_VENDOR_CHANGE_ALLOWED:-true}" && install_args+=(--setopt=allow_vendor_change=1)
-  sudo dnf5 -y "${install_args[@]}" install "${exact_nevras[@]}" || return $?
-
-  installed="$(kernel_lifecycle_latest_installed)"
-  [[ "$installed" == "$available" ]] || { ui_error "Kernel install mismatch: installed=${installed:-missing} available=$available"; return "$EXIT_POSTCHECK_FAILED"; }
+  if kernel_lifecycle_is_upgrade "$available"; then
+    mapfile -t exact_nevras < <(kernel_lifecycle_latest_nevras "$available")
+    kernel_lifecycle_manifest_complete "$available" "${exact_nevras[@]}" || {
+      ui_error "The kernel target $available is no longer complete in $(kernel_channel_copr). Nothing was installed and no other kernel is selected; retry later."
+      return "$EXIT_KERNEL_DEFERRED"
+    }
+    kernel_lifecycle_pin_target "$available" || return $?
+    is_true "${KERNEL_VENDOR_CHANGE_ALLOWED:-true}" && install_args+=(--setopt=allow_vendor_change=1)
+    sudo dnf5 -y "${install_args[@]}" install "${exact_nevras[@]}" || return $?
+    for nevra in "${exact_nevras[@]}"; do
+      rpm -q "$nevra" >/dev/null 2>&1 || { ui_error "Kernel package not installed after the transaction: $nevra"; return "$EXIT_POSTCHECK_FAILED"; }
+    done
+    installed="$(kernel_lifecycle_latest_installed)"
+    [[ "$installed" == "$available" ]] || { ui_error "Kernel install mismatch: installed=${installed:-missing} available=$available"; return "$EXIT_POSTCHECK_FAILED"; }
+  else
+    installed="$(kernel_lifecycle_latest_installed)"
+    ui_check OK 'Kernel target' "installed N=$installed is already the newest available stable ($available); no reinstall, no downgrade"
+    kernel_lifecycle_pin_target "$installed" || return $?
+  fi
   kernel_lifecycle_set_latest_default || return $?
   kernel_lifecycle_prune_old || return $?
   kernel_lifecycle_write_state initial-install
-  ui_check OK "$(kernel_channel_label) rolling" "$installed installed directly; previous kernel retained as N-1"
+  ui_check OK "$(kernel_channel_label) rolling" "N=$installed is the GRUB default; previous kernel retained as N-1"
 }
 
 kernel_lifecycle_finalize_update() {
@@ -718,7 +787,7 @@ kernel_lifecycle_status() {
   running="$(uname -r)"
   latest="$(kernel_lifecycle_latest_installed)"
   previous="$(kernel_lifecycle_previous_installed)"
-  available="$(kernel_lifecycle_latest_available 2>/dev/null || true)"
+  available="$(kernel_lifecycle_probe_latest_stable 2>/dev/null || true)"
   default="$(kernel_lifecycle_default_release)"
   count="$(kernel_lifecycle_installed_count)"
   limit="$(kernel_lifecycle_max_installed)"

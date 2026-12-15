@@ -69,19 +69,23 @@ else
 fi
 
 upstream="$(kernel_lifecycle_upstream_latest 2>/dev/null || true)"
-available="$(kernel_lifecycle_latest_available 2>/dev/null || true)"
+available="$(kernel_lifecycle_probe_latest_stable 2>/dev/null || true)"
 # Unreachable kernel.org (often the network right after resume) is not a kernel
-# defect: it only blocks the certification, which must prove the latest stable.
+# defect: it only blocks the certification, which must prove the target.
+# kernel.org is the ceiling of the newest available stable (ADR 0027): a COPR
+# that has not published it yet is reported, not a failure.
 if [[ -z "$upstream" ]] && $certify; then
-  emit KO 'Latest stable' 'kernel.org unavailable; current latest stable cannot be verified'
+  emit KO 'Latest stable' 'kernel.org unavailable; the newest available stable cannot be verified'
 elif [[ -z "$upstream" ]]; then
-  emit WARN 'Latest stable' 'kernel.org unavailable; latest stable not verified now (required by --certify)'
-elif ! kernel_lifecycle_version_matches_upstream "$latest" "$upstream"; then
-  emit WARN 'Latest stable' "kernel.org=$upstream installed=${latest:-none}; run a complete system update"
-elif ! kernel_lifecycle_version_matches_upstream "$available" "$upstream"; then
-  emit WARN 'Latest stable' "installed latest upstream=$upstream; RPM publication unresolved or behind"
+  emit WARN 'Latest stable' 'kernel.org unavailable; newest available stable not verified now (required by --certify)'
+elif kernel_lifecycle_version_matches_upstream "$latest" "$upstream"; then
+  emit OK 'Latest stable' "kernel.org=$upstream = installed N"
+elif [[ -n "$available" ]] && kernel_lifecycle_is_upgrade "$available"; then
+  emit WARN 'Latest stable' "newer stable available: $available (installed N=${latest:-none}); run a complete system update"
+elif [[ -n "$available" ]]; then
+  emit WARN 'Latest stable' "installed N=${latest:-none} is the newest available stable; kernel.org $upstream is not available yet in the COPR"
 else
-  emit OK 'Latest stable' "kernel.org=$upstream, RPM and installed N agree"
+  emit WARN 'Latest stable' "kernel.org=$upstream installed=${latest:-none}; no stable kernel verifiable in the COPR now"
 fi
 
 if lspci -nnk -d 8086:e20b 2>/dev/null | grep -F 'Kernel driver in use: xe' >/dev/null; then emit OK 'Arc B580' 'xe bound'; else emit KO 'Arc B580' 'xe not bound'; fi

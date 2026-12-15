@@ -16,7 +16,7 @@ Les ADR documentent les décisions qui structurent la Golden Workstation. Ils ex
 - [0012 — Canal noyau personnalisé — remplacé par ADR 0015](0012-kernel-channel-cachyos.md)
 - [0013 — Finition « Ubuntu-grade » sur GNOME upstream](0013-ubuntu-grade-gnome-polish.md)
 - [0014 — Sauvegardes Borg sans chiffrement](0014-borg-unencrypted-backups.md)
-- [0015 — Linux amont officiel stable uniquement](0015-official-upstream-linux.md)
+- [0015 — Linux amont officiel stable uniquement](0015-official-upstream-linux.md) — sélection de la version précisée par ADR 0027
 - [0016 — Transition Fedora 45 / GNOME 51](0016-fedora45-gnome51-transition.md)
 - [0017 — Accès distant : Tailscale, SSH, Wake-on-LAN, Sunshine en option](0017-remote-access.md)
 - [0018 — Installation neuve Fedora 45 / GNOME 51 — complété par ADR 0023](0018-fedora45-primary.md)
@@ -28,6 +28,7 @@ Les ADR documentent les décisions qui structurent la Golden Workstation. Ils ex
 - [0024 — La preuve Live est liée au contrat Live, pas au commit](0024-live-contract.md)
 - [0025 — Un RPM téléchargé directement s'installe par un seul chemin vérifié ; les clés éditeurs sont épinglées — complété par ADR 0026](0025-verified-rpm-supply-chain.md)
 - [0026 — Le signataire d'un paquet éditeur est lié à son dépôt ; la clé épinglée est importée en dernier](0026-vendor-signer-binding-and-late-key-import.md)
+- [0027 — Le noyau installé est le dernier Vanilla Stable complet disponible, plafonné par kernel.org](0027-newest-available-vanilla-stable.md)
 
 ## Écrire une nouvelle ADR
 

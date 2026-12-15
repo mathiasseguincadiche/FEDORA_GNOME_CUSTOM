@@ -18,7 +18,7 @@ for item in entries[1:]:
 assert m.render(text,"--clear")==other.rstrip()+"\n"
 next_text=m.render(text,"7.3-300.vanilla.fc45.x86_64")
 assert next_text.count(m.START)==1 and "7.2.9" not in next_text
-for release in ("7.3.0-0.rc6.vanilla.fc45.x86_64","7.2.9-200.fc45.x86_64","7.2.9-200.vanilla.fc46.x86_64","bad"):
+for release in ("7.3.0-0.rc6.vanilla.fc45.x86_64","7.4.0-0.1.vanilla.fc45.x86_64","7.4.0-0.0.next.20261215.453.vanilla.fc45.x86_64","7.2.9-200.fc45.x86_64","7.2.9-200.vanilla.fc46.x86_64","bad"):
     try:m.render(other,release)
     except ValueError:pass
     else:raise AssertionError("invalid target accepted")

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 
-# Noyau amont : installer la dernière version stable du canal amont (minimum KERNEL_MIN_VERSION), la définir par défaut dans GRUB, garder N/N-1 de ce canal plus un noyau Fedora signé en repli, désactiver l'entrée rescue.
+# Noyau amont : installer la dernière version stable disponible du canal amont (minimum KERNEL_MIN_VERSION, jamais au-delà de kernel.org), la définir par défaut dans GRUB, garder N/N-1 de ce canal plus un noyau Fedora signé en repli, désactiver l'entrée rescue.
 # Contrat de module : precheck, plan, apply, postcheck (docs/ARCHITECTURE.md, section « Contrat d'exécution »).
 
 source "$REPO_ROOT/lib/kernel_lifecycle.sh"
@@ -28,20 +28,26 @@ system_kernel_precheck() {
       return "$EXIT_SECURITY_BLOCK"
       ;;
   esac
-  # Read-only: when kernel.org is ahead of the COPR, the dry-run fails here
-  # instead of a real APPLY stopping at this module after earlier mutations.
+  # Read-only. In a real APPLY the target was selected by the gate and confirmed
+  # by the operator: only that exact release is checked again, never reselected.
   local target
-  target="$(kernel_lifecycle_probe_latest_stable)" || return $?
-  log_info SYSTEM "Kernel target available before APPLY: $target"
+  if [[ -n "${KERNEL_APPLY_TARGET:-}" ]]; then
+    kernel_lifecycle_target_still_available "$KERNEL_APPLY_TARGET" || return $?
+    target="$KERNEL_APPLY_TARGET"
+  else
+    is_true "${DRY_RUN:-true}" || { log_error SYSTEM 'Real APPLY without a kernel target confirmed by the APPLY gate'; return "$EXIT_SECURITY_BLOCK"; }
+    target="$(kernel_lifecycle_probe_latest_stable)" || return $?
+  fi
+  log_info SYSTEM "Kernel target before APPLY: $target"
 }
 
 system_kernel_plan() {
-  echo "Install the latest stable $(kernel_channel_label) kernel from $(kernel_channel_copr) directly (minimum ${KERNEL_MIN_VERSION:-7.3.8}), set it as GRUB default, retain only N/N-1 of that channel plus one signed Fedora kernel as a non-default boot fallback, and disable Fedora's separate rescue boot entry."
+  echo "Install the newest available stable $(kernel_channel_label) kernel from $(kernel_channel_copr) (complete package set, never ahead of kernel.org, minimum ${KERNEL_MIN_VERSION:-7.3.8}, no downgrade), set it as GRUB default, retain only N/N-1 of that channel plus one signed Fedora kernel as a non-default boot fallback, and disable Fedora's separate rescue boot entry."
 }
 
 system_kernel_apply() {
   is_true "${ENABLE_KERNEL_VANILLA_STABLE:-true}" || return 0
-  run_mutating SYSTEM bash "$REPO_ROOT/scripts/kernel/kernel-lifecycle.sh" install-latest || return $?
+  run_mutating SYSTEM bash "$REPO_ROOT/scripts/kernel/kernel-lifecycle.sh" install-latest "${KERNEL_APPLY_TARGET:-}" || return $?
   run_mutating SYSTEM bash "$REPO_ROOT/scripts/kernel/enforce-two-entry-grub.sh" --apply
 }
 

@@ -1,6 +1,6 @@
 # ADR 0015 — Linux amont officiel stable uniquement
 
-Statut : accepté. Remplace ADR 0012 ; précise ADR 0010. Décision utilisateur du 4 octobre 2026.
+Statut : accepté. Remplace ADR 0012 ; précise ADR 0010. Décision utilisateur du 4 octobre 2026. La règle « exactement `latest_stable` » est précisée par l'[ADR 0027](0027-newest-available-vanilla-stable.md) : dernier ensemble stable complet disponible, plafonné par kernel.org.
 
 ## Décision
 

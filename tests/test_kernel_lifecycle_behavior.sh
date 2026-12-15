@@ -191,14 +191,15 @@ expect_rc "$EXIT_POSTCHECK_FAILED" kernel_lifecycle_enforce_grub_surface --check
 KERNEL_KEEP_FEDORA_FALLBACK=false expect_rc 0 kernel_lifecycle_enforce_grub_surface --check
 
 # The kernel module installs N then enforces the GRUB surface, both as mutations.
-run_mutating() { shift; printf 'mutate %s\n' "$*" >> "$FAKE_LOG"; if [[ "$*" == *install-latest && "${FAKE_INSTALL_FAIL:-0}" == 1 ]]; then return 42; fi; }
+run_mutating() { shift; printf 'mutate %s\n' "$*" >> "$FAKE_LOG"; if [[ "$*" == *install-latest* && "${FAKE_INSTALL_FAIL:-0}" == 1 ]]; then return 42; fi; }
 is_true() { [[ "$1" == true ]]; }
 # shellcheck source=/dev/null
 source "$ROOT/modules/system/01a_kernel_latest_stable.sh"
 : > "$FAKE_LOG"
-system_kernel_apply
+# In a real APPLY the module installs exactly the target confirmed by the gate.
+KERNEL_APPLY_TARGET=7.3.9-400.vanilla.fc45.x86_64 system_kernel_apply
 mapfile -t calls < "$FAKE_LOG"
-[[ "${calls[0]}" == "mutate bash $ROOT/scripts/kernel/kernel-lifecycle.sh install-latest" ]] || fail "module did not install N first: ${calls[0]:-none}"
+[[ "${calls[0]}" == "mutate bash $ROOT/scripts/kernel/kernel-lifecycle.sh install-latest 7.3.9-400.vanilla.fc45.x86_64" ]] || fail "module did not install the confirmed N first: ${calls[0]:-none}"
 [[ "${calls[1]}" == "mutate bash $ROOT/scripts/kernel/enforce-two-entry-grub.sh --apply" ]] || fail "module did not enforce GRUB after install: ${calls[1]:-none}"
 : > "$FAKE_LOG"
 FAKE_INSTALL_FAIL=1 expect_rc 42 system_kernel_apply
@@ -206,5 +207,29 @@ FAKE_INSTALL_FAIL=1 expect_rc 42 system_kernel_apply
 : > "$FAKE_LOG"
 ENABLE_KERNEL_VANILLA_STABLE=false system_kernel_apply
 [[ ! -s "$FAKE_LOG" ]] || fail 'disabled kernel module still mutated the system'
+
+# Precheck: a real APPLY re-verifies exactly the confirmed target and never
+# reselects; without a confirmed target it refuses; the dry-run selects.
+(
+  command_exists() { return 0; }
+  kernel_channel_require_platform() { return 0; }
+  kernel_lifecycle_secure_boot_state() { echo disabled; }
+  log_error() { :; }
+  log_info() { :; }
+  kernel_lifecycle_target_still_available() { echo "still $1" >> "$FAKE_LOG"; return "${T_STILL:-0}"; }
+  kernel_lifecycle_probe_latest_stable() { echo probe >> "$FAKE_LOG"; echo 7.3.9-400.vanilla.fc45.x86_64; }
+  : > "$FAKE_LOG"
+  DRY_RUN=false KERNEL_APPLY_TARGET=7.3.9-400.vanilla.fc45.x86_64 expect_rc 0 system_kernel_precheck
+  [[ "$(cat "$FAKE_LOG")" == 'still 7.3.9-400.vanilla.fc45.x86_64' ]] || fail "precheck did not re-verify only the confirmed target: $(cat "$FAKE_LOG")"
+  : > "$FAKE_LOG"
+  T_STILL=75 DRY_RUN=false KERNEL_APPLY_TARGET=7.3.9-400.vanilla.fc45.x86_64 expect_rc 75 system_kernel_precheck
+  ! grep -Fxq probe "$FAKE_LOG" || fail 'vanished target triggered a silent reselection'
+  : > "$FAKE_LOG"
+  DRY_RUN=false KERNEL_APPLY_TARGET='' expect_rc "$EXIT_SECURITY_BLOCK" system_kernel_precheck
+  [[ ! -s "$FAKE_LOG" ]] || fail 'real APPLY without a confirmed target selected a kernel'
+  : > "$FAKE_LOG"
+  DRY_RUN=true KERNEL_APPLY_TARGET='' expect_rc 0 system_kernel_precheck
+  grep -Fxq probe "$FAKE_LOG" || fail 'dry-run did not select the kernel target'
+) || exit 1
 
 echo 'kernel lifecycle behavior: PASS'
