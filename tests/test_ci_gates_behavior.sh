@@ -108,6 +108,8 @@ dependabot = (root/".github/dependabot.yml").read_text(encoding="utf-8")
 assert re.search(r'(?m)^version: 2$', dependabot)
 assert re.findall(r'(?m)^  - package-ecosystem: "([^"]+)"$', dependabot) == ["github-actions"]
 assert 'directory: "/"' in dependabot and 'interval: "weekly"' in dependabot
+# Keep all CodeQL sub-actions in one version-update group.
+assert re.search(r'(?m)^    groups:\n      (?:#[^\n]*\n      )?codeql-action:\n        patterns:\n          - "github/codeql-action\*"\s*$', dependabot), "CodeQL actions must be grouped"
 
 # Every workflow that runs on each push to main gates the release. A paths
 # filter, a branch filter that excludes main, or a tags-only trigger means the
