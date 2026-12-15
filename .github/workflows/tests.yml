@@ -314,6 +314,8 @@ jobs:
       - if: ${{ !cancelled() }}
         run: bash tests/test_validation_gate_proof_behavior.sh
       - if: ${{ !cancelled() }}
+        run: bash tests/test_live_contract_behavior.sh
+      - if: ${{ !cancelled() }}
         run: bash tests/test_driver_runtime_behavior.sh
       - if: ${{ !cancelled() }}
         run: bash tests/test_kvm_xml_policy_behavior.sh

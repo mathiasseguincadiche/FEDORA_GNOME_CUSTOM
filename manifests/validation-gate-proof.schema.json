@@ -10,6 +10,8 @@
     "verdict",
     "environment",
     "project_commit",
+    "live_contract_sha256",
+    "live_parameters_sha256",
     "module_plan_sha256",
     "source_tree_clean",
     "hardware_certification",
@@ -20,7 +22,7 @@
   ],
   "properties": {
     "schema": {
-      "const": 2
+      "const": 3
     },
     "gate": {
       "const": 2
@@ -34,6 +36,14 @@
     "project_commit": {
       "type": "string",
       "pattern": "^[0-9a-f]{40}$"
+    },
+    "live_contract_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "live_parameters_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
     },
     "module_plan_sha256": {
       "type": "string",

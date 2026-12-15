@@ -15,7 +15,7 @@ Ne pas lancer ces essais depuis un runner GitHub ou une VM en prétendant tester
 - Média Fedora Workstation vérifié (nom, SHA-256) : NON RENSEIGNÉ
 - Séries du T705 système, du T705 `/data` et du support externe : NON RENSEIGNÉ
 - Dépôt Borg, nom et identifiant de l'archive complète : NON RENSEIGNÉ
-- SHA-256 de la preuve Live (même commit, même PC) : NON RENSEIGNÉ
+- SHA-256 de la preuve Live (même contrat Live, même PC) : NON RENSEIGNÉ
 
 Cible : Ryzen 7 7700, MSI MAG B850M Mortar WiFi, Intel Arc B580, 48 Gio DDR5, deux Crucial T705, Kingston XS1000 externe, ASUS ROG Strix OLED XG27AQDMES 2560×1440/~240 Hz. Relever l'inventaire réel au moment de l'essai et noter tout remplacement.
 

@@ -20,11 +20,12 @@ Les ADR documentent les décisions qui structurent la Golden Workstation. Ils ex
 - [0016 — Transition Fedora 45 / GNOME 51](0016-fedora45-gnome51-transition.md)
 - [0017 — Accès distant : Tailscale, SSH, Wake-on-LAN, Sunshine en option](0017-remote-access.md)
 - [0018 — Installation neuve Fedora 45 / GNOME 51 — complété par ADR 0023](0018-fedora45-primary.md)
-- [0019 — Validation native Live USB puis système installé](0019-native-live-usb-validation.md)
+- [0019 — Validation native Live USB puis système installé — complété par ADR 0024](0019-native-live-usb-validation.md)
 - [0020 — Noyau Fedora de secours à côté de Linux amont N / N-1](0020-fedora-kernel-boot-fallback.md)
 - [0021 — Aucune clé privée dans les sauvegardes non chiffrées](0021-no-private-keys-in-unencrypted-backups.md)
 - [0022 — oo7 est le seul service de secrets de l'hôte](0022-oo7-single-secret-service.md)
 - [0023 — Fedora 44 est retiré du dépôt](0023-remove-fedora44.md)
+- [0024 — La preuve Live est liée au contrat Live, pas au commit](0024-live-contract.md)
 
 ## Écrire une nouvelle ADR
 
