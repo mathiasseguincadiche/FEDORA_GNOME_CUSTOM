@@ -16,6 +16,8 @@ UPDATE_REBOOT_REQUIRED="unknown"
 UPDATE_KERNEL_TARGET=""
 UPDATE_KERNEL_PREVIOUS=""
 UPDATE_KERNEL_DEFERRED="false"
+UPDATE_KERNEL_MANIFEST=()
+UPDATE_OFFLINE_TRANSACTION=/usr/lib/sysimage/libdnf5/offline/transaction.json
 UPDATE_SOURCE_BOOT_ID=""
 UPDATE_TRANSACTION_COMMENT=""
 UPDATE_PREPARED_TIMESTAMP=""
@@ -263,6 +265,7 @@ mandatory_preupdate_backup() {
 }
 
 prepare_kernel_rolling_target() {
+  UPDATE_KERNEL_MANIFEST=()
   if ! is_true "${ENABLE_KERNEL_VANILLA_STABLE:-true}"; then
     UPDATE_KERNEL_TARGET=none
     UPDATE_KERNEL_PREVIOUS="$(uname -r)"
@@ -272,17 +275,68 @@ prepare_kernel_rolling_target() {
   local rc=0
   UPDATE_KERNEL_TARGET="$(kernel_lifecycle_prepare_rolling_update)" || rc=$?
   if ((rc == EXIT_KERNEL_DEFERRED)) && is_true "${KERNEL_DEFER_WHEN_UNAVAILABLE:-true}"; then
-    # A lagging RPM or an unreachable kernel.org must never hold back the
-    # security updates of every other package: the kernel alone is deferred,
-    # excluded from the transaction and stays on the running N.
+    # No verifiable stable kernel (kernel.org unreachable, repository down or no
+    # complete set): the kernel alone is deferred, excluded from the transaction
+    # and stays on the running N; every other update, security included, proceeds.
     UPDATE_KERNEL_TARGET=none
     UPDATE_KERNEL_DEFERRED=true
-    ui_check WARN 'Kernel update' "deferred: upstream kernel not verifiable or not packaged yet; current N=${UPDATE_KERNEL_PREVIOUS:-unknown} kept; rerun the update later"
+    ui_check WARN 'Kernel update' "deferred: no stable kernel can be verified now; current N=${UPDATE_KERNEL_PREVIOUS:-unknown} kept; rerun the update later"
     return 0
   fi
   ((rc == 0)) || return "$rc"
+  if ! kernel_lifecycle_is_upgrade "$UPDATE_KERNEL_TARGET"; then
+    # Already the newest available stable: the kernel is left out of the
+    # transaction. A target older than N is never installed (no downgrade).
+    ui_check PASS 'Kernel update' "N=${UPDATE_KERNEL_PREVIOUS:-none} is already the newest available stable ($UPDATE_KERNEL_TARGET); kernel unchanged, no downgrade"
+    UPDATE_KERNEL_TARGET=none
+    return 0
+  fi
+  mapfile -t UPDATE_KERNEL_MANIFEST < <(kernel_lifecycle_latest_nevras "$UPDATE_KERNEL_TARGET")
+  if ! kernel_lifecycle_manifest_complete "$UPDATE_KERNEL_TARGET" "${UPDATE_KERNEL_MANIFEST[@]}"; then
+    # A package left the repository after the selection: same rule as above.
+    UPDATE_KERNEL_MANIFEST=()
+    is_true "${KERNEL_DEFER_WHEN_UNAVAILABLE:-true}" || {
+      ui_error "The kernel target $UPDATE_KERNEL_TARGET is no longer complete; nothing was prepared"
+      return "$EXIT_KERNEL_DEFERRED"
+    }
+    ui_check WARN 'Kernel update' "deferred: the kernel target $UPDATE_KERNEL_TARGET is no longer complete; current N=${UPDATE_KERNEL_PREVIOUS:-unknown} kept; rerun the update later"
+    UPDATE_KERNEL_TARGET=none
+    UPDATE_KERNEL_DEFERRED=true
+    return 0
+  fi
   kernel_lifecycle_pin_target "$UPDATE_KERNEL_TARGET" || return $?
   ui_check PASS 'Kernel update target' "N=$UPDATE_KERNEL_TARGET; current=${UPDATE_KERNEL_PREVIOUS:-none}; retention=$(kernel_lifecycle_max_installed)"
+}
+
+# The staged offline transaction must install every package of the kernel
+# manifest, exactly: a package that vanished after validation would otherwise
+# leave a transaction without the kernel, discovered only after the reboot.
+# Real DNF5 (Fedora 45) writes "name-version-release.arch" for epoch 0, as the
+# manifest does, and the action is Install for the installonly kernel packages
+# but Upgrade for kernel and perf already installed. `upgrade --offline` never
+# adds perf or python3-perf when they are not installed: those are then not
+# required. A missing transaction.json is a failure, not a match.
+update_staged_kernel_matches_manifest() {
+  ((${#UPDATE_KERNEL_MANIFEST[@]} > 0)) || return 0
+  local nevra name optional
+  local -a wanted=()
+  optional="$(kernel_channel_optional_packages)"
+  for nevra in "${UPDATE_KERNEL_MANIFEST[@]}"; do
+    name="${nevra%-"$UPDATE_KERNEL_TARGET"}"
+    if grep -Fx -- "$name" <<<"$optional" >/dev/null && ! rpm -q "$name" >/dev/null 2>&1; then continue; fi
+    wanted+=("$nevra")
+  done
+  python3 -I - "$UPDATE_OFFLINE_TRANSACTION" "${wanted[@]}" <<'PY'
+import json, sys
+path, wanted = sys.argv[1], set(sys.argv[2:])
+try:
+    with open(path, encoding="utf-8") as handle:
+        rpms = json.load(handle)["rpms"]
+except (OSError, ValueError, KeyError, TypeError):
+    sys.exit(1)
+staged = {r.get("nevra") for r in rpms if r.get("action") in ("Install", "Upgrade")}
+sys.exit(0 if wanted <= staged else 1)
+PY
 }
 
 prepare_dnf_offline() {
@@ -298,13 +352,28 @@ prepare_dnf_offline() {
   UPDATE_SOURCE_BOOT_ID="$(update_current_boot_id)"
   UPDATE_TRANSACTION_COMMENT="fgc-offline-$(python3 -c 'import uuid; print(uuid.uuid4())')"
   UPDATE_PREPARED_TIMESTAMP="$(date +%s)"
+  # Without a validated target (deferred, or N already the newest), the kernel
+  # packages are excluded: DNF never selects a kernel on its own.
   local -a kernel_exclusion=()
-  if is_true "$UPDATE_KERNEL_DEFERRED"; then
+  if is_true "${ENABLE_KERNEL_VANILLA_STABLE:-true}" && [[ "$UPDATE_KERNEL_TARGET" == none ]]; then
     kernel_exclusion=(--exclude="$(kernel_lifecycle_managed_packages_csv)")
   fi
   local -a steam_repo_args=()
   [[ -z "$steam_repo_flag" ]] || steam_repo_args=("$steam_repo_flag")
   sudo dnf5 --refresh upgrade --offline -y --comment="$UPDATE_TRANSACTION_COMMENT" "${kernel_exclusion[@]}" "${steam_repo_args[@]}"
+  if [[ "$UPDATE_KERNEL_TARGET" != none ]] && ! update_staged_kernel_matches_manifest; then
+    # Disappeared after validation, or nothing staged although a new kernel was
+    # selected: cancel, then stage everything else with the kernel deferred (the
+    # running N is kept).
+    ui_check WARN 'Kernel update' "the staged transaction is missing or lacks part of the $UPDATE_KERNEL_TARGET kernel set; kernel deferred, other updates staged again"
+    sudo dnf5 offline clean
+    kernel_lifecycle_restore_pin || return $?
+    UPDATE_KERNEL_TARGET=none
+    UPDATE_KERNEL_DEFERRED=true
+    UPDATE_KERNEL_MANIFEST=()
+    is_true "${KERNEL_DEFER_WHEN_UNAVAILABLE:-true}" || { write_update_state failed "$mode" "$EXIT_KERNEL_DEFERRED"; return "$EXIT_KERNEL_DEFERRED"; }
+    sudo dnf5 --refresh upgrade --offline -y --comment="$UPDATE_TRANSACTION_COMMENT" --exclude="$(kernel_lifecycle_managed_packages_csv)" "${steam_repo_args[@]}"
+  fi
   if ! sudo test -e /usr/lib/sysimage/libdnf5/offline/transaction.json; then
     UPDATE_REBOOT_REQUIRED=false
     if [[ "$mode" == full ]]; then

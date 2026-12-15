@@ -22,7 +22,7 @@ Les verrous sont des constantes vérifiées, pas des options de `config/local.co
 
 ## Noyau Linux amont
 
-Le noyau vient du COPR `@kernel-vanilla/stable` (`config/kernel.conf`). Seule la version annoncée stable par kernel.org est acceptée, avec un plancher (`KERNEL_MIN_VERSION`) ; les versions RC et un COPR en retard sont refusés. Un noyau Fedora signé reste installé en secours. Le COPR est un dépôt communautaire signé par COPR. Voir [Linux amont](UPSTREAM_LINUX.md).
+Le noyau vient du COPR `@kernel-vanilla/stable` (`config/kernel.conf`). Le projet retient le dernier ensemble stable complet du COPR, jamais au-dessus de la stable annoncée par kernel.org, avec un plancher (`KERNEL_MIN_VERSION`) ; les RC, snapshots et versions non finales sont refusés, et chaque paquet obligatoire est vérifié par son NEVRA exact ([ADR 0027](adr/0027-newest-available-vanilla-stable.md)). Un noyau Fedora signé reste installé en secours. Le COPR est un dépôt communautaire signé par COPR. Voir [Linux amont](UPSTREAM_LINUX.md).
 
 ## Extensions GNOME
 

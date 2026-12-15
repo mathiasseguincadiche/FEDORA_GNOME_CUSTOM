@@ -67,6 +67,8 @@ if ! [[ "$apply_identity" == "$current_identity" ]] || ! apply_gate_require_clea
   ui_error "Identity or required proof changed during APPLY authorization"
   exit "$EXIT_SECURITY_BLOCK"
 fi
+# Second kernel selection, after the confirmation and before any mutation.
+apply_gate_confirm_kernel_target || exit "$EXIT_SECURITY_BLOCK"
 FGC_APPLY_CONFIG_SHA256="$(effective_config_sha256)" || exit "$EXIT_SECURITY_BLOCK"
 FGC_APPLY_COMMIT="$(repo_commit)" || exit "$EXIT_SECURITY_BLOCK"
 [[ "$apply_identity" == *$'\n'"effective_config_sha256=$FGC_APPLY_CONFIG_SHA256"$'\n'* && "$apply_identity" == "commit=$FGC_APPLY_COMMIT"$'\n'* ]] || exit "$EXIT_SECURITY_BLOCK"

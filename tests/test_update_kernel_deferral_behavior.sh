@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Behavioral test of scripts/maintenance/update-system.sh: when kernel.org is
-# unreachable or the kernel RPM lags behind it, ONLY the kernel is deferred:
+# unreachable or no complete stable set can be verified, ONLY the kernel is deferred:
 # every other package is still updated, the kernel packages are excluded from
 # the DNF transaction, and the deferral survives reboot and finalization.
 # Any other kernel failure still blocks the whole update.
@@ -24,7 +24,26 @@ SH
 cat > "$tmp/bin/dnf5" <<'SH'
 #!/usr/bin/env bash
 printf '%s\n' "$*" >> "$DNF_LOG"
-if [[ "$*" == *'upgrade --offline'* && "${T_NO_PLAN:-false}" != true ]]; then touch "$T_STATE.staged"; fi
+staged_once=false; [[ -e "$T_STATE.staged-once" ]] && staged_once=true
+if [[ "$*" == *'upgrade --offline'* && "${T_NO_PLAN:-false}" != true &&
+      ! ( "${T_NOTHING_STAGED:-false}" == true && "$staged_once" == false ) ]]; then
+  touch "$T_STATE.staged"
+  # The staged transaction, as real DNF5 writes it: the installonly packages are
+  # Install, kernel and an installed perf Upgrade; partial with T_VANISH.
+  python3 - "$T_STATE.transaction.json" "$*" "${T_VANISH:-false}" "${T_PERF:-none}" <<'PYT'
+import json, sys
+path, args, vanish, perf = sys.argv[1], sys.argv[2], sys.argv[3] == "true", sys.argv[4]
+release = "7.2.10-200.vanilla.fc45.x86_64"
+names = ["kernel", "kernel-core", "kernel-modules", "kernel-modules-core", "kernel-modules-extra"]
+if vanish: names.remove("kernel-modules-extra")
+rpms = [] if "--exclude=" in args else [{"nevra": n + "-" + release, "action": "Upgrade" if n == "kernel" else "Install"} for n in names]
+if perf == "installed" and "--exclude=" not in args: rpms.append({"nevra": "perf-" + release, "action": "Upgrade"})
+rpms.append({"nevra": "bash-5.3-1.fc45.x86_64", "action": "Upgrade"})
+json.dump({"rpms": rpms, "version": "1.0"}, open(path, "w"))
+PYT
+fi
+[[ "$*" != *'upgrade --offline'* ]] || touch "$T_STATE.staged-once"
+if [[ "$*" == 'offline clean' ]]; then rm -f "$T_STATE.staged" "$T_STATE.transaction.json"; fi
 if [[ "$*" == 'history info 1..last --json' ]]; then
   python3 - "$T_STATE" "${T_HISTORY:-good}" <<'PYH'
 import json,sys
@@ -44,6 +63,10 @@ printf '%s\n' "$*" >> "$FLATPAK_LOG"
 [[ "$*" == 'update -y' ]] || exit 99
 (( ${T_FLATPAK_RC:-0} == 0 )) || exit "$T_FLATPAK_RC"
 rm -f "$FLATPAK_PENDING"
+SH
+cat > "$tmp/bin/rpm" <<'SH'
+#!/usr/bin/env bash
+[[ "$1 $2" == '-q perf' && "${T_PERF:-none}" == installed ]]
 SH
 chmod +x "$tmp/bin/"*
 
@@ -72,11 +95,21 @@ run_update() {
     kernel_lifecycle_previous_installed() { echo '7.2.8-200.vanilla.fc45.x86_64'; }
     kernel_lifecycle_lock_hash() { echo lockhash; }
     kernel_lifecycle_pin_target() { echo "$1" > "$tmp/pinned"; }
+    kernel_lifecycle_restore_pin() { echo restored >> "$tmp/pinned"; }
+    UPDATE_OFFLINE_TRANSACTION="$T_STATE.transaction.json"
+    kernel_lifecycle_latest_nevras() {
+      local name; for name in kernel kernel-core kernel-modules kernel-modules-core kernel-modules-extra; do
+        [[ "${T_PARTIAL:-false}" == true && "$name" == kernel-modules-extra ]] || echo "$name-$1"
+      done
+      [[ "${T_PERF:-none}" == none ]] || echo "perf-$1"   # published with the target
+    }
     kernel_lifecycle_finalize_update() { [[ "$1" == none ]] || echo "$1" > "$tmp/finalized"; }
     kernel_lifecycle_prepare_rolling_update() {
       if (( kernel_rc == 0 )); then
         if [[ "${T_NO_PLAN:-false}" == true ]]; then
           kernel_lifecycle_latest_installed
+        elif [[ "${T_OLDER:-false}" == true ]]; then
+          kernel_lifecycle_previous_installed
         else
           echo '7.2.10-200.vanilla.fc45.x86_64'
         fi
@@ -108,7 +141,7 @@ run_update() {
   ) > "$tmp/out.log" 2>&1
 }
 state() { awk -F= -v k="$1" '$1==k {print $2}' "$tmp/update.status"; }
-reset() { rm -f "$tmp/dnf.log" "$tmp/update.status" "$tmp/update.status.staged" "$tmp/pinned" "$tmp/finalized" "$tmp/flatpak.log" "$tmp/flatpak-pending"; }
+reset() { rm -f "$tmp/dnf.log" "$tmp/update.status" "$tmp/update.status.staged" "$tmp/update.status.staged-once" "$tmp/update.status.transaction.json" "$tmp/pinned" "$tmp/finalized" "$tmp/flatpak.log" "$tmp/flatpak-pending"; }
 
 # 1. Packaging pending / kernel.org unreachable: everything except the kernel.
 reset
@@ -135,6 +168,59 @@ reset
 run_update 0 prepare || fail "normal update failed: $(tail -5 "$tmp/out.log")"
 grep -Eq -- '^--refresh upgrade --offline -y --comment=fgc-offline-[0-9a-f-]{36}$' "$tmp/dnf.log" || fail "unexpected transaction: $(cat "$tmp/dnf.log")"
 [[ "$(cat "$tmp/pinned")" == 7.2.10-200.vanilla.fc45.x86_64 && "$(state kernel_deferred)" == false ]] || fail 'normal kernel target not pinned'
+
+# N is already the newest available stable, or the repositories only offer an
+# older kernel: the kernel is left out of the transaction, never downgraded.
+for scenario in current older; do
+  reset
+  if [[ "$scenario" == current ]]; then T_NO_PLAN=true run_update 0 prepare || fail 'current kernel update failed'
+  else T_OLDER=true run_update 0 prepare || fail "older-target update failed: $(tail -5 "$tmp/out.log")"; fi
+  grep -Eq -- '--exclude=kernel,kernel-core,kernel-modules,kernel-modules-core,kernel-modules-extra' "$tmp/dnf.log" || fail "$scenario: kernel not excluded"
+  [[ ! -e "$tmp/pinned" && "$(state kernel_target)" == none && "$(state kernel_deferred)" == false ]] || fail "$scenario: kernel target recorded or pinned"
+  grep -Fq 'no downgrade' "$tmp/out.log" || fail "$scenario: no-downgrade decision not reported"
+done
+
+# The selected target lost a package before its manifest was built: the kernel
+# alone is deferred and excluded, nothing is pinned, the other updates proceed.
+reset
+T_PARTIAL=true run_update 0 prepare || fail "incomplete kernel manifest aborted the other updates: $(tail -5 "$tmp/out.log")"
+grep -Eq -- '--exclude=kernel,kernel-core,kernel-modules,kernel-modules-core,kernel-modules-extra' "$tmp/dnf.log" || fail 'incomplete kernel set not excluded'
+[[ ! -e "$tmp/pinned" && "$(state kernel_target)" == none && "$(state kernel_deferred)" == true ]] || fail 'incomplete kernel set pinned or not recorded as deferred'
+grep -Fq 'is no longer complete' "$tmp/out.log" || fail 'incomplete kernel set not reported'
+
+# The staged transaction holds the exact kernel manifest.
+reset
+run_update 0 prepare || fail 'normal update failed'
+python3 -c 'import json,sys; n={r["nevra"] for r in json.load(open(sys.argv[1]))["rpms"]}; assert "kernel-modules-extra-7.2.10-200.vanilla.fc45.x86_64" in n' "$tmp/update.status.transaction.json" || fail 'kernel manifest not staged'
+if grep -Fq 'offline clean' "$tmp/dnf.log"; then fail 'a complete staged kernel was cancelled'; fi
+
+# perf is published with the target: required when installed (DNF5 stages it as
+# Upgrade), not required when absent (upgrade --offline never adds it).
+for perf in installed absent; do
+  reset
+  T_PERF="$perf" run_update 0 prepare || fail "perf $perf: update failed: $(tail -5 "$tmp/out.log")"
+  if grep -Fq 'offline clean' "$tmp/dnf.log"; then fail "perf $perf: a complete kernel transaction was cancelled"; fi
+  [[ "$(state kernel_target)" == 7.2.10-200.vanilla.fc45.x86_64 && "$(state kernel_deferred)" == false ]] || fail "perf $perf: kernel target not kept"
+done
+
+# A new kernel was selected but DNF staged nothing: never reported as done.
+reset
+T_NOTHING_STAGED=true run_update 0 prepare || fail "empty transaction aborted the update: $(tail -5 "$tmp/out.log")"
+grep -Fxq 'offline clean' "$tmp/dnf.log" || fail 'missing transaction not handled'
+grep -- 'upgrade --offline' "$tmp/dnf.log" | sed -n '$p' | grep -F -- '--exclude=kernel,kernel-core' >/dev/null || fail 'restage after a missing transaction kept the kernel'
+[[ "$(state kernel_target)" == none && "$(state kernel_deferred)" == true ]] || fail 'missing transaction not recorded as a deferred kernel'
+grep -Fxq restored "$tmp/pinned" || fail 'versionlock not restored after a missing transaction'
+
+# A kernel package vanished between validation and staging: the transaction is
+# cancelled and staged again without the kernel; the running N is kept.
+reset
+T_VANISH=true run_update 0 prepare reboot newboot finalize || fail "vanished kernel package aborted the other updates: $(tail -5 "$tmp/out.log")"
+grep -Fxq 'offline clean' "$tmp/dnf.log" || fail 'partial kernel transaction not cancelled'
+[[ "$(grep -c -- 'upgrade --offline' "$tmp/dnf.log")" == 2 ]] || fail 'other updates not staged again'
+grep -- 'upgrade --offline' "$tmp/dnf.log" | sed -n '$p' | grep -F -- '--exclude=kernel,kernel-core' >/dev/null || fail 'restaged transaction still contains the kernel'
+grep -Fxq restored "$tmp/pinned" || fail 'versionlock not restored to the installed N'
+[[ "$(state kernel_target)" == none && "$(state kernel_deferred)" == true && "$(state phase)" == completed && ! -e "$tmp/finalized" ]] || fail 'vanished kernel not recorded as deferred'
+grep -Fq 'lacks part of the 7.2.10-200.vanilla.fc45.x86_64 kernel set' "$tmp/out.log" || fail 'vanished package not reported'
 
 # An installed RPM Steam is updated from its Fedora-owned repository, which is
 # disabled for ordinary DNF transactions after installation.

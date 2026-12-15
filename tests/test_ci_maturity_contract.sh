@@ -77,12 +77,16 @@ if grep -Fq 'public.ecr.aws/docker/library/fedora:' "$ROOT/.github/workflows/ups
   echo 'upstream kernel preflight may not fetch Fedora from ECR Public' >&2
   exit 1
 fi
-grep -Fq 'kernel_ci_expected_packaging_delay' "$ROOT/.github/workflows/upstream-kernel.yml" || {
-  echo 'kernel RPM preflight must distinguish verified packaging delay from a genuine failure' >&2; exit 1;
+# shellcheck disable=SC2016  # literal workflow text
+grep -Fq 'kernel_lifecycle_manifest_complete "$target" "${packages[@]}"' "$ROOT/.github/workflows/upstream-kernel.yml" || {
+  echo 'kernel RPM preflight must check the exact manifest of the selected target' >&2; exit 1;
 }
-grep -Fq 'status=DEFERRED' "$ROOT/.github/workflows/upstream-kernel.yml" || {
-  echo 'kernel RPM preflight must preserve a visible DEFERRED status' >&2; exit 1;
+grep -Fq 'kernel_org=%s' "$ROOT/.github/workflows/upstream-kernel.yml" || {
+  echo 'kernel RPM preflight must record kernel.org beside the selected target' >&2; exit 1;
 }
+if grep -Fq 'status=DEFERRED' "$ROOT/.github/workflows/upstream-kernel.yml"; then
+  echo 'a COPR behind kernel.org is no longer a deferral: the newest available stable is selected' >&2; exit 1
+fi
 grep -Fq 'status=PASS' "$ROOT/.github/workflows/upstream-kernel.yml" || {
   echo 'kernel RPM preflight must distinguish validated RPM transactions from deferral' >&2; exit 1;
 }

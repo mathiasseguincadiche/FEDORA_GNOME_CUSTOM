@@ -81,7 +81,7 @@ La suite est volontairement humaine : exporter le rapport, relire les résultats
 
 **Principe.** Trois niveaux de repli : le noyau amont courant (N), le précédent (N-1) gardé pour revenir en arrière, et un noyau Fedora signé, toujours installé en secours. Aucun noyau n'est retiré tant que le nouveau n'a pas démarré.
 
-**Dans le projet.** Seule la version annoncée stable par kernel.org est acceptée, depuis le COPR `@kernel-vanilla/stable` (`config/kernel.conf`). `./control.sh kernel rollback` revient à N-1 ; `./control.sh kernel fallback` passe au noyau Fedora ([Linux amont](UPSTREAM_LINUX.md)).
+**Dans le projet.** Le projet installe le dernier noyau Vanilla Stable disponible dans le COPR `@kernel-vanilla/stable` (`config/kernel.conf`), complet et jamais au-dessus de la stable annoncée par kernel.org ; les RC et versions expérimentales sont refusées. `./control.sh kernel rollback` revient à N-1 ; `./control.sh kernel fallback` passe au noyau Fedora ([Linux amont](UPSTREAM_LINUX.md)).
 
 **Le vérifier.** `./control.sh kernel status` montre le noyau démarré et les noyaux installés.
 
