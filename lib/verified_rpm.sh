@@ -476,7 +476,9 @@ verified_local_rpm_install() (
   fi
   vrpm_inventory > "$after" || { vrpm_refuse "$VRPM_RC_DIVERGENCE" "cannot read the RPM inventory after installation"; exit; }
   vrpm_check_post_install "$before" "$after" "$nevra" "$f_header" "$f_payload" || exit
-  { vrpm_system_keys > "$keys_final" && [[ "$(< "$keys_after")" == "$(< "$keys_final")" ]]; } ||
-    { vrpm_refuse "$VRPM_RC_DIVERGENCE" "the system keyring changed during the installation of $nevra"; exit; }
+  vrpm_system_keys > "$keys_final" ||
+    { vrpm_refuse "$VRPM_RC_DIVERGENCE" "cannot read the system keyring after the installation of $nevra"; exit; }
+  [[ "$(< "$keys_after")" == "$(< "$keys_final")" ]] ||
+    { vrpm_refuse "$VRPM_RC_DIVERGENCE" "the system keyring changed during the installation of $nevra: lost [$(LC_ALL=C comm -23 "$keys_after" "$keys_final" | tr '\n' ' ')] gained [$(LC_ALL=C comm -13 "$keys_after" "$keys_final" | tr '\n' ' ')]"; exit; }
   vrpm_log "installed $nevra ($mode): inventory diff and digests match the verified file"
 )

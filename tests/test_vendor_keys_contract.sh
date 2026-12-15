@@ -81,7 +81,33 @@ fi
 grep -Fq 'install-vendor-package.sh code code' "$ROOT/.github/workflows/fedora45-package-preflight.yml" ||
   fail 'the signer-bound path is not exercised on the official repositories'
 
-# 5. RPM Fusion: the URL never reaches DNF or rpm; the verified helper does everything.
+# 5. Keys that vendor packages add themselves: a closed, qualified list, one row per
+#    (repository, package); each key differs from the repository's approved set.
+scriptlet_table="$ROOT/config/keys/vendor-scriptlet-keys.tsv"
+[[ -f "$scriptlet_table" && ! -L "$scriptlet_table" ]] || fail 'vendor-scriptlet-keys.tsv missing'
+declare -A pair_seen=()
+while IFS=$'\t' read -r repo package added url qualified extra; do
+  [[ -z "$repo" || "$repo" == \#* ]] && continue
+  [[ -z "$extra" && -n "$qualified" && "$qualified" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] || fail "scriptlet keys $repo/$package: malformed row"
+  [[ "$url" =~ ^https://[a-z0-9.-]+/ ]] || fail "scriptlet keys $repo/$package: official source must be HTTPS"
+  [[ "$package" =~ ^[A-Za-z0-9][A-Za-z0-9._+-]*$ ]] || fail "scriptlet keys $repo: bad package name"
+  [[ -z "${pair_seen[$repo/$package]:-}" ]] || fail "scriptlet keys $repo/$package: duplicate row"
+  pair_seen[$repo/$package]=1
+  approved="$(awk -F '\t' -v r="$repo" '$1 == r { print $5 }' "$table")"
+  [[ -n "$approved" ]] || fail "scriptlet keys: $repo is not a vendor repository"
+  IFS=, read -ra fprs <<< "$added"
+  (( ${#fprs[@]} > 0 )) || fail "scriptlet keys $repo/$package: no fingerprint"
+  for fpr in "${fprs[@]}"; do
+    [[ "$fpr" =~ ^[0-9A-F]{40}$ ]] || fail "scriptlet keys $repo/$package: '$fpr' is not a full fingerprint"
+    [[ ",$approved," != *",$fpr,"* ]] || fail "scriptlet keys $repo/$package: $fpr is already approved for $repo"
+  done
+  grep -Fq "$package" "$ROOT/docs/SUPPLY_CHAIN.md" || fail "scriptlet keys $repo/$package: not documented in SUPPLY_CHAIN.md"
+done < "$scriptlet_table"
+[[ "$(grep -vc '^#' "$scriptlet_table")" == 1 ]] || fail 'vendor-scriptlet-keys.tsv changed: review the list (one reviewed row: brave-browser/brave-keyring)'
+grep -Fq 'vendor_scriptlet_keys "$root" "$repo" "$work/names"' "$ROOT/lib/vendor_keys.sh" ||
+  fail 'the tolerance is not bound to the packages of the verified transaction'
+
+# 6. RPM Fusion: the URL never reaches DNF or rpm; the verified helper does everything.
 rpmfusion="$ROOT/scripts/packages/install-rpmfusion-release.sh"
 if grep -nE '\b(dnf5?|rpm)\b[^#]*\$url' "$rpmfusion"; then fail 'an RPM Fusion URL reaches dnf or rpm'; fi
 grep -Fq 'verified_local_rpm_install --url "$url"' "$rpmfusion" || fail 'RPM Fusion does not use the verified helper'

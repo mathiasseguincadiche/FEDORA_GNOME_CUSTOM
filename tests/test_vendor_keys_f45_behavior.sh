@@ -20,7 +20,7 @@ fixture_fpr=()
 cleanup() {
   local pkg fpr
   [[ -z "$server_pid" ]] || kill "$server_pid" 2>/dev/null || true
-  for pkg in fx-tool fx-lib fx-rogue fx-mixed fx-olib fx-gone fx-pick fx-victim; do
+  for pkg in fx-tool fx-lib fx-rogue fx-mixed fx-olib fx-gone fx-pick fx-victim fx-uses fx-plaindep; do
     if rpm -q "$pkg" >/dev/null 2>&1; then rpm -e --nodeps "$pkg" >/dev/null 2>&1 || true; fi
   done
   for fpr in "${fixture_fpr[@]}"; do rpmkeys --delete "${fpr,,}" >/dev/null 2>&1 || true; done
@@ -215,6 +215,8 @@ build_pkg vrepo fx-gone 1.0 "$PINNED" 'Obsoletes: fx-victim'
 build_pkg vrepo fx-pick 1.0 "$PINNED"
 build_pkg orepo fx-olib 1.0 "$OTHERV"
 build_pkg prepo fx-pick 9.0 -
+build_pkg vrepo fx-uses 1.0 "$PINNED" 'Requires: fx-plaindep'
+build_pkg prepo fx-plaindep 1.0 "$ROTATED"   # trusted system-wide below, like a Fedora package
 build_pkg local fx-victim 1.0 -
 # Same NEVRA as the published fx-tool, different content, signed by a key that is not approved.
 build_pkg alt fx-tool 1.0 "$ROTATED" 'Requires: fx-lib' 'Provides: fx-tool-alternate'
@@ -317,5 +319,64 @@ rc=0; bash "$fx/scripts/packages/install-vendor-package.sh" no-such-repo fx-tool
 rpm -e fx-victim >/dev/null
 drop_fixture_keys; rpmkeys --delete "${ROTATED,,}" >/dev/null
 echo '  ok: other origin, other vendor, removal and substitution refused before any change'
+
+echo '== keys added by the vendor packages themselves (vendor-scriptlet-keys.tsv)'
+# brave-keyring imports Brave's beta and nightly keys from its post-install script, in the
+# background. The replay shim emulates such a scriptlet: it changes the keyring once the
+# packages are in, as the vendor package would.
+BETA="$(gen_key beta)"; fixture_fpr+=("$BETA")
+gpg --batch --armor --export "$BETA" > "$tmp/beta.asc"
+mkdir -p "$tmp/shim-kr"
+printf '#!/usr/bin/env bash\nif [[ " $* " == *" replay "* ]]; then %q "$@" || exit; eval "$KR_ACTION"; exit 0; fi\nexec %q "$@"\n' \
+  "$(command -v dnf5)" "$(command -v dnf5)" > "$tmp/shim-kr/dnf5"
+chmod +x "$tmp/shim-kr/dnf5"
+scriptlet_table() {  # scriptlet_table PACKAGE FINGERPRINTS
+  printf '# fixture\nfx-vendor\t%s\t%s\thttps://fixture.invalid/keys\t2026-12-15\n' "$1" "$2" > "$fx/config/keys/vendor-scriptlet-keys.tsv"
+}
+kr_install() {  # kr_install EXPECTED_RC ACTION
+  KR_ACTION="$2" PATH="$tmp/shim-kr:$PATH" vendor_install "$1" fx-tool
+}
+kr_reset() { rpm -e fx-tool fx-lib >/dev/null 2>&1 || true; drop_fixture_keys; ! key_present "$BETA" || rpmkeys --delete "${BETA,,}" >/dev/null; }
+
+scriptlet_table fx-lib "$BETA"
+kr_install 0 "rpmkeys --import $tmp/beta.asc"
+key_present "$BETA" || fail 'declared scriptlet key not imported by the shim'
+grep -Fq "declared key(s) added by the fx-vendor packages themselves: ${BETA,,}" "$tmp/out" || { cat "$tmp/out" >&2; fail 'declared scriptlet key not logged'; }
+echo '  ok: a key declared for a package of the transaction is tolerated and logged'
+kr_reset
+
+scriptlet_table fx-absent "$BETA"
+printf 'fx-other\tfx-lib\t%s\thttps://fixture.invalid/keys\t2026-12-15\n' "$BETA" >> "$fx/config/keys/vendor-scriptlet-keys.tsv"
+kr_install 14 "rpmkeys --import $tmp/beta.asc"
+grep -Fq "the system keyring gained [${BETA,,}] during the installation of fx-tool" "$tmp/out" || { cat "$tmp/out" >&2; fail 'key declared for another package or repository tolerated'; }
+echo '  ok: a key declared for a package outside the transaction, or for another repository, is a divergence (code 14)'
+kr_reset
+
+# The declaration names a package of the vendor repository, not a homonym pulled from elsewhere.
+scriptlet_table fx-plaindep "$BETA"
+rpmkeys --import "$tmp/rotated.asc"
+KR_ACTION="rpmkeys --import $tmp/beta.asc" PATH="$tmp/shim-kr:$PATH" vendor_install 14 fx-uses
+grep -Fq "the system keyring gained [${BETA,,}] during the installation of fx-uses" "$tmp/out" || { cat "$tmp/out" >&2; fail 'key declared for a package of another repository tolerated'; }
+rpm -e fx-uses fx-plaindep >/dev/null; rpmkeys --delete "${ROTATED,,}" >/dev/null
+echo '  ok: a declared package name only counts when it comes from the vendor repository'
+kr_reset
+
+scriptlet_table fx-lib "$BETA"
+kr_install 14 "rpmkeys --import $tmp/beta.asc; rpmkeys --import $tmp/othervendor.asc"
+grep -Fq "the system keyring gained [${OTHERV,,}]" "$tmp/out" || { cat "$tmp/out" >&2; fail 'undeclared key tolerated'; }
+rpmkeys --delete "${OTHERV,,}" >/dev/null
+echo '  ok: a key that is not declared is a divergence (code 14), even next to a declared one'
+kr_reset
+
+rpmkeys --import "$tmp/rotated.asc"
+kr_install 14 "rpmkeys --delete ${ROTATED,,}"
+grep -Fq "the system keyring lost [${ROTATED,,}]" "$tmp/out" || { cat "$tmp/out" >&2; fail 'removed key not reported'; }
+echo '  ok: a key removed during the installation is a divergence (code 14)'
+kr_reset
+rm -f "$fx/config/keys/vendor-scriptlet-keys.tsv"
+kr_install 14 "rpmkeys --import $tmp/beta.asc"
+grep -Fq 'not declared for fx-vendor in config/keys/vendor-scriptlet-keys.tsv' "$tmp/out" || { cat "$tmp/out" >&2; fail 'missing table tolerated a key'; }
+kr_reset
+echo '  ok: without the table, no key change is tolerated'
 
 echo 'vendor keys F45 behavior: PASS (fixture vendor for refusals; committed official keys checked offline)'

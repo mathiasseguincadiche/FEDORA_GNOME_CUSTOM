@@ -46,18 +46,27 @@
 4. Chaque artefact est scellé. La même porte de clé s'applique, puis la transaction stockée est **rejouée sans aucun dépôt** (`dnf5 replay`) : ce sont exactement les fichiers vérifiés qui sont installés.
 5. Après installation, l'inventaire doit avoir gagné exactement les en-têtes (`SHA256HEADER`) des artefacts de la transaction, sans rien perdre. Le paquet demandé doit porter les condensats de l'artefact vérifié.
 6. Un paquet déjà installé n'est pas touché.
+7. Après installation, le trousseau système ne doit perdre aucune clé. Il ne peut gagner que les clés **déclarées et qualifiées** dans `config/keys/vendor-scriptlet-keys.tsv` pour ce dépôt et pour un paquet de la transaction vérifiée, sinon c'est le code 14. Les clés tolérées sont journalisées.
+
+**Clés ajoutées par un paquet éditeur lui-même.** Le préflight Fedora 45 a montré que le paquet officiel `brave-keyring`, dépendance de `brave-browser` signée par une clé Brave approuvée, lance en tâche de fond (`timeout 10m`, asynchrone) `brave-key-updater`. Ce script importe dans le trousseau système toutes les clés `/etc/pki/rpm-gpg/RPM-GPG-KEY-brave*` : les trois clés Release déjà approuvées, et les trois clés des canaux Beta et Nightly (`56F49901AB19BAF099A95A76C3DE1DD4F661CDCB`, `8C1F16AB24DF8F75C1CF56595929A141E0E87F1F`, `B721E073B7EF8E56ACC6B23ECBC67D2399225CCF`). Il retire aussi les anciennes clés `gpg-pubkey-c2d4e821-*`. Ces trois empreintes ont été recoupées le 2026-12-15 sur https://brave.com/signing-keys/, section « Linux Package Repositories - Beta and Nightly Channels ».
+
+Décision : ces trois clés, et elles seules, sont tolérées après l'installation de `brave-keyring` depuis le dépôt `brave-browser`. Elles élargissent la confiance du trousseau **global**, exactement comme le faisait une installation DNF ordinaire de Brave avant cette PR ; elles n'entrent pas dans l'ensemble approuvé du dépôt `brave-browser`, et l'installation initiale vérifiée continue de refuser un paquet signé par elles. Toute autre clé ajoutée, ou toute clé retirée, reste une divergence.
 
 ## Options écartées
 
 - **Restreindre DNF avec `--repo`** : cela fixe l'origine, pas le signataire.
 - **Vérifier en amont un paquet de référence, puis laisser DNF en choisir un** : DNF peut sélectionner un autre artefact, d'une autre version ou d'un autre dépôt.
 - **Un trousseau rpm propre à chaque dépôt pour l'installation** : rpm n'en connaît qu'un. Le trousseau isolé ne sert qu'à vérifier ; l'installation rejoue des fichiers déjà vérifiés.
+- **Refuser Brave tant que `brave-keyring` modifie le trousseau** : le paquet officiel de Brave ne s'installerait plus du tout par ce chemin.
+- **Installer `brave-browser` sans `brave-keyring`** (`--exclude`) : c'est une dépendance déclarée ; la contourner changerait la transaction choisie par l'éditeur.
+- **Tolérer toute clé ajoutée par un paquet éditeur** : le contrôle du trousseau n'aurait plus d'objet.
 - **Retirer la clé après un échec tardif** : le retrait d'une clé peut casser d'autres dépôts. Le code 15 le signale à l'opérateur.
 
 ## Conséquences
 
 - La première installation d'un paquet éditeur installe un artefact choisi par DNF, venant du dépôt attendu et signé par une clé approuvée pour ce dépôt. Les dépendances venant des dépôts Fedora sont vérifiées par DNF contre le trousseau système, comme toute installation ordinaire. Elles sont aussi scellées et comptées dans l'inventaire.
 - **Limite résiduelle : les mises à jour ordinaires** (`dnf upgrade`, mises à jour automatiques) suivent le chemin DNF normal. Un paquet signé par n'importe quelle clé du trousseau système y serait accepté. Lier le signataire à chaque mise à jour demanderait un greffon DNF ou un remplacement du cycle de mise à jour : c'est hors du périmètre du lot 2. Cette limite est consignée dans le guide de la chaîne d'approvisionnement. La surveillance hebdomadaire des signataires la réduit sans la supprimer.
+- **Limite : le script de `brave-keyring` est asynchrone.** Le contrôle final voit ce qu'il a déjà fait ; il peut encore importer ses clés, ou retirer les anciennes clés `c2d4e821`, jusqu'à dix minutes après. Ce qui arrive après le contrôle n'est pas vérifié. Après l'installation, le trousseau global fait confiance aux clés Beta et Nightly de Brave, comme avant cette PR.
 - Les paquets venant des dépôts Fedora ou RPM Fusion ne sont pas liés à un signataire par ce mécanisme.
 - Les appelants arrêtent sans réessayer sur 13, 14 et 15.
 - Tests sur Fedora 45 réel :

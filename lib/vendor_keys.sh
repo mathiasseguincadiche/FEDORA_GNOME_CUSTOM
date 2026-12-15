@@ -8,6 +8,7 @@
 source "$(dirname "${BASH_SOURCE[0]}")/verified_rpm.sh"
 
 VENDOR_KEYS_TABLE_RELATIVE='config/keys/vendor-keys.tsv'
+VENDOR_SCRIPTLET_KEYS_RELATIVE='config/keys/vendor-scriptlet-keys.tsv'
 
 # vendor_key_entry ROOT REPO_ID: prints the 7 tab-separated fields of exactly one row.
 vendor_key_entry() {
@@ -43,6 +44,18 @@ vendor_key_check() {
     printf '  Unapproved key rotation: re-qualify the key (supply chain guide, « Requalifier une clé éditeur ») before any installation.\n' >&2
     return 1
   fi
+}
+
+# vendor_scriptlet_keys ROOT REPO_ID NAMES_FILE: lower-case fingerprints that packages of
+# REPO_ID named in NAMES_FILE are declared to add to the system keyring themselves (for
+# example brave-keyring, whose post-install script imports Brave's beta and nightly keys).
+vendor_scriptlet_keys() {
+  local table="$1/$VENDOR_SCRIPTLET_KEYS_RELATIVE"
+  [[ -f "$table" && ! -L "$table" ]] || return 0
+  awk -F '\t' -v repo="$2" 'NR == FNR { names[$0] = 1; next }
+    $1 !~ /^#/ && NF == 5 && $1 == repo && ($2 in names) {
+      n = split($3, f, ","); for (i = 1; i <= n; i++) if (f[i] ~ /^[0-9A-F]{40}$/) print tolower(f[i])
+    }' "$3" "$table" | LC_ALL=C sort -u
 }
 
 # vendor_repo_ids ROOT: every repository id of the table, one per line.
@@ -106,7 +119,7 @@ verified_vendor_rpm_install() (
   local n=0 target='' target_header='' target_payload='' verified=0 other
   local seals="$work/seals" headers="$work/headers.expected"
   mkdir -m 0700 -- "$work/query" || exit "$VRPM_RC_USAGE"
-  : > "$seals"; : > "$headers"
+  : > "$seals"; : > "$headers"; : > "$work/names"
   while IFS=$'\t' read -r nevra reason origin path; do
     n=$((n + 1))
     f="$work/transaction/${path#./}"
@@ -133,6 +146,7 @@ verified_vendor_rpm_install() (
       vrpm_log "verified $nevra from $repo: signed by an approved $repo key"
     done
     printf '%s\t%s\n' "$f" "$f_sha" >> "$seals"
+    [[ "$origin" == "$repo" ]] && printf '%s\n' "$f_name" >> "$work/names"
     printf '%s\n' "$f_header" >> "$headers"
   done <<< "$listing"
   [[ -n "$target" ]] || { vrpm_refuse "$VRPM_RC_TRANSACTION" "$package is not in the stored transaction"; exit; }
@@ -164,7 +178,20 @@ verified_vendor_rpm_install() (
   installed="$(LC_ALL=C rpm -q --qf '%{SHA256HEADER} %{PAYLOADSHA256}\n' -- "$package" 2>/dev/null)" &&
     [[ "$installed" == "$target_header $target_payload" ]] ||
     { vrpm_refuse "$VRPM_RC_DIVERGENCE" "installed $package differs from the verified artifact"; exit; }
-  { vrpm_system_keys > "$keys_final" && [[ "$(< "$keys_after")" == "$(< "$keys_final")" ]]; } ||
-    { vrpm_refuse "$VRPM_RC_DIVERGENCE" "the system keyring changed during the installation of $target"; exit; }
+  # A vendor package may manage keys itself from its scriptlets: only the additions
+  # declared and qualified for that repository and package are tolerated; none may go.
+  local keys_lost keys_gained keys_declared keys_unexpected
+  vrpm_system_keys > "$keys_final" ||
+    { vrpm_refuse "$VRPM_RC_DIVERGENCE" "cannot read the system keyring after the installation of $target"; exit; }
+  keys_lost="$(LC_ALL=C comm -23 "$keys_after" "$keys_final")"
+  [[ -z "$keys_lost" ]] ||
+    { vrpm_refuse "$VRPM_RC_DIVERGENCE" "the system keyring lost [${keys_lost//$'\n'/ }] during the installation of $target"; exit; }
+  keys_gained="$(LC_ALL=C comm -13 "$keys_after" "$keys_final")"
+  keys_declared="$(vendor_scriptlet_keys "$root" "$repo" "$work/names")"
+  keys_unexpected="$(LC_ALL=C comm -23 <(sed '/^$/d' <<< "$keys_gained") <(sed '/^$/d' <<< "$keys_declared"))"
+  [[ -z "$keys_unexpected" ]] ||
+    { vrpm_refuse "$VRPM_RC_DIVERGENCE" "the system keyring gained [${keys_unexpected//$'\n'/ }] during the installation of $target, not declared for $repo in $VENDOR_SCRIPTLET_KEYS_RELATIVE"; exit; }
+  [[ -z "$keys_gained" ]] ||
+    vrpm_log "declared key(s) added by the $repo packages themselves: ${keys_gained//$'\n'/ } ($VENDOR_SCRIPTLET_KEYS_RELATIVE)"
   vrpm_log "installed $target from $repo with $((n - 1)) dependencies; $verified vendor artifact(s) verified against the approved $repo keys"
 )
