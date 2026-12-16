@@ -1,7 +1,7 @@
 # Linux amont officiel stable
 
 > Mise à jour : 2026-12-16 · Responsable : @mathiasseguincadiche
-> Dernière vérification : 2026-12-16 — sélection relue contre le flux kernel.org (7.3.9) et le COPR réel ; installation exacte, N/N-1, secours Fedora et purge exécutés avec DNF5 réel sous Fedora 45 (dépôts de test) ; installation, sélection GRUB et retour à N-1 relus contre `config/kernel.conf` et `lib/kernel_lifecycle.sh` ; lot 5 : résumé du cycle relu contre `lib/kernel_lifecycle.sh` (paquets obligatoires et facultatifs, manifeste de la cible) — matériel : non vérifié
+> Dernière vérification : 2026-12-16 — contrôle Secure Boot de la Gate APPLY relu contre `lib/apply_gate.sh` et `install.sh` ; sélection relue contre le flux kernel.org (7.3.9) et le COPR réel ; installation exacte, N/N-1, secours Fedora et purge exécutés avec DNF5 réel sous Fedora 45 (dépôts de test) ; installation, sélection GRUB et retour à N-1 relus contre `config/kernel.conf` et `lib/kernel_lifecycle.sh` ; lot 5 : résumé du cycle relu contre `lib/kernel_lifecycle.sh` (paquets obligatoires et facultatifs, manifeste de la cible) — matériel : non vérifié
 
 Le projet retire le noyau personnalisé et suit uniquement Linux publié par kernel.org, sans patch de distribution. Le canal de paquets est `@kernel-vanilla/stable` ; sa dépendance `@kernel-vanilla/fedora` contient également des noyaux amont sans patch. Ce nom ne désigne pas le noyau Fedora modifié. Les canaux mainline, stable-rc et next sont exclus.
 
@@ -104,7 +104,7 @@ Pour revenir à N-1, vérifier d'abord qu'il existe, puis demander explicitement
 
 Le projet conserve au maximum deux versions amont et le noyau Fedora de secours. La purge désigne les versions exactes à retirer et ne touche jamais le noyau démarré ; si cela laisse plus de deux versions amont, le contrôle échoue et demande de démarrer sur N avant de relancer la purge. `installonly_limit=4` laisse la place au nouveau N pendant son installation : avec la valeur Fedora par défaut (3), DNF retirerait le noyau Fedora de secours, le plus ancien, au moment d'installer N (vérifié avec DNF5 sous Fedora 45).
 
-Secure Boot actif ou indéterminé bloque l'installation d'un noyau amont et le retour à N-1. Le passage au noyau Fedora signé (`kernel fallback`, `kernel rollback-fedora`) reste permis, car c'est le seul qui démarre quand Secure Boot est actif. Le projet ne modifie ni l'UEFI ni la confiance MOK automatiquement. SELinux reste Enforcing, sans le réglage de chargement de modules auparavant associé au noyau personnalisé.
+Secure Boot actif ou indéterminé bloque l'installation d'un noyau amont et le retour à N-1. Pendant l'APPLY initial, la Gate APPLY le vérifie en lecture seule avant la confirmation puis juste après, avant tout module ; le module `system.kernel` et le moteur d'installation gardent leur propre contrôle. Le passage au noyau Fedora signé (`kernel fallback`, `kernel rollback-fedora`) reste permis, car c'est le seul qui démarre quand Secure Boot est actif. Le projet ne modifie ni l'UEFI ni la confiance MOK automatiquement. SELinux reste Enforcing, sans le réglage de chargement de modules auparavant associé au noyau personnalisé.
 
 La commande `./control.sh kernel rollback-fedora` est une récupération explicite vers les paquets Fedora ; elle sort du suivi amont. Requalifier les performances, l'Arc B580, la veille et les VM après tout changement du noyau utilisé.
 

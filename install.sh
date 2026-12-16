@@ -67,6 +67,9 @@ if ! [[ "$apply_identity" == "$current_identity" ]] || ! apply_gate_require_clea
   ui_error "Identity or required proof changed during APPLY authorization"
   exit "$EXIT_SECURITY_BLOCK"
 fi
+# Secure Boot again, read-only: its state may have changed while the confirmation
+# waited (system.kernel would only refuse it after system.updates).
+apply_gate_require_secure_boot_disabled || exit "$EXIT_SECURITY_BLOCK"
 # Second kernel selection, after the confirmation and before any mutation.
 apply_gate_confirm_kernel_target || exit "$EXIT_SECURITY_BLOCK"
 # Second extension RPM and archive cache checks, same reason: a cached copy may

@@ -31,6 +31,16 @@ source "$ROOT/lib/apply_gate.sh"
 # Only this prerequisite is simulated to exercise the other gate stages.
 # Actual target/profile/os-release selection is tested in test_fedora_release_behavior.sh.
 fedora_require_install_target() { [[ "${T_TARGET_READY:-true}" == true ]]; }
+# Secure Boot detection outcome; the real detection (mokutil) is used in section 10.
+# The gate function itself, apply_gate_require_secure_boot_disabled, is real.
+kernel_lifecycle_secure_boot_state() {
+  case "${T_SB:-disabled}" in
+    fail) return 1 ;;
+    fail-disabled) echo disabled; return 1 ;;
+    empty) ;;
+    *) printf '%b\n' "${T_SB:-disabled}" ;;
+  esac
+}
 # Git and the two heavier proofs are isolated here; the dry-run proof is real.
 apply_gate_require_clean_git() { [[ "${T_CLEAN:-true}" == true ]]; }
 validation_require_imported_gate() { [[ "$1" == 2 && "${T_LIVE_PROOF:-true}" == true ]]; }
@@ -79,6 +89,22 @@ if grep -Fq 'Type exactly' <<<"$out"; then fail 'missing extension archive reach
 expect_block 'no complete stable kernel can be verified' T_KERNEL=false
 expect_block 'APPLY would stop at the GNOME extensions step' T_EXT_RPMS=false
 
+# 1b. Secure Boot: only "disabled" passes; enabled, unknown, a failed detection
+# or any unexpected answer blocks before the confirmation prompt.
+sb_block() {  # sb_block <message fragment> <T_SB>
+  expect_block "$1" T_SB="$2"
+  if grep -Fq 'Type exactly' <<<"$out"; then fail "Secure Boot '$2' reached the confirmation"; fi
+  if grep -Fq 'GATE-RC=0' <<<"$out"; then fail "Secure Boot '$2' opened the gate"; fi
+}
+sb_block 'Secure Boot is enabled' enabled
+sb_block 'Secure Boot state cannot be proven disabled' unknown
+sb_block 'Secure Boot detection failed or returned an unexpected state' fail
+sb_block 'Secure Boot detection failed or returned an unexpected state' fail-disabled
+sb_block 'Secure Boot detection failed or returned an unexpected state' empty
+sb_block 'Secure Boot detection failed or returned an unexpected state' Disabled
+sb_block 'Secure Boot detection failed or returned an unexpected state' 'disabled\nenabled'
+sb_block 'Secure Boot detection failed or returned an unexpected state' 'disabled '
+
 # 2. The real dry-run proof is bound to commit, configuration and hardware.
 expect_block 'dry-run proof is missing/stale' T_COMMIT=2222222222222222222222222222222222222222
 expect_block 'dry-run proof is missing/stale' T_CONFIG=changed
@@ -96,6 +122,10 @@ run_gate 'apply fedora 45 workstation'
 grep -Fq 'GATE-RC=50' <<<"$out" || fail "approximate confirmation accepted: $out"
 run_gate 'APPLY FEDORA 45 WORKSTATION'
 grep -Fq 'GATE-RC=0' <<<"$out" || fail "valid APPLY refused: $out"
+# Without the upstream kernel channel no unsigned kernel is installed: the same
+# condition as system.kernel and the kernel target.
+run_gate 'APPLY FEDORA 45 WORKSTATION' T_SB=enabled ENABLE_KERNEL_VANILLA_STABLE=false
+grep -Fq 'GATE-RC=0' <<<"$out" || fail "Secure Boot checked with the upstream kernel channel disabled: $out"
 
 expect_block 'Live USB session' T_LIVE=true
 
@@ -187,5 +217,28 @@ rc=0; out="$(kgate "$K" '')" || rc=$?
 [[ "$rc" == 75 && "$out" != *EXPORTED=* ]] || fail "an unverifiable kernel after confirmation was accepted (rc=$rc): $out"
 rc=0; out="$(kgate '' "$K")" || rc=$?
 [[ "$rc" == 75 && "$out" != *'this APPLY installs'* && "$out" != *EXPORTED=* ]] || fail "an unverifiable kernel before confirmation did not stop the gate (rc=$rc): $out"
+
+# 10. The Secure Boot check with the real detection (kernel_lifecycle_secure_boot_state)
+# reading a fake mokutil: read-only, it never calls anything that changes the firmware.
+mkdir -p "$tmp/sbbin"
+cat > "$tmp/sbbin/mokutil" <<'SH'
+#!/usr/bin/env bash
+printf '%s\n' "$*" >> "$T_SB_LOG"
+printf 'SecureBoot %s\n' "$T_SB_STATE"
+SH
+chmod +x "$tmp/sbbin/mokutil"
+sbgate() {  # sbgate STATE -> rc of the real gate function, output in $out
+  local rc=0
+  out="$( (REPO_ROOT="$ROOT"; PATH="$tmp/sbbin:$PATH"; T_SB_STATE="$1"; T_SB_LOG="$tmp/mokutil.log"; export T_SB_STATE T_SB_LOG
+     source "$ROOT/lib/constants.sh"; source "$ROOT/lib/common.sh"
+     is_true() { [[ "${1,,}" == true ]]; }; ui_error() { printf 'GATE-ERROR: %s\n' "$*"; }
+     source "$ROOT/lib/apply_gate.sh"; apply_gate_require_secure_boot_disabled) 2>&1)" || rc=$?
+  return "$rc"
+}
+: > "$tmp/mokutil.log"
+sbgate disabled || fail "real detection: Secure Boot disabled refused: $out"
+rc=0; sbgate enabled || rc=$?
+if [[ "$rc" != 50 ]] || ! grep -Fq 'Secure Boot is enabled' <<<"$out"; then fail "real detection: Secure Boot enabled not refused (rc=$rc): $out"; fi
+[[ "$(sort -u "$tmp/mokutil.log")" == --sb-state ]] || fail "the gate ran mokutil for something else than reading the state: $(cat "$tmp/mokutil.log")"
 
 echo 'apply gate behavior: PASS'
