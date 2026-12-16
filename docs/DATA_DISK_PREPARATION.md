@@ -1,7 +1,7 @@
 # Préparer ou réutiliser le disque de données `/data`
 
-> Mise à jour : 2026-11-07 · Responsable : @mathiasseguincadiche
-> Dernière vérification : 2026-11-07 — contrat d'identité relu contre `lib/persistent_data_identity.py` et `diagnostics/baseline-doctor` ; opérations de partitionnement et montage **non exécutées** — matériel : non vérifié
+> Mise à jour : 2026-12-16 · Responsable : @mathiasseguincadiche
+> Dernière vérification : 2026-12-16 — lot 5 : procédure de panne ajoutée, relue contre `lib/persistent_data.sh`, `lib/persistent_data_identity.py`, `lib/baseline.sh`, `diagnostics/storage-doctor` et les exclusions de `lib/backup_runtime.sh` ; opérations de partitionnement, montage et réparation **non exécutées** — matériel : non vérifié
 
 **Objectif :** rendre le second Crucial T705 disponible en EXT4 sous `/data`, sans toucher au disque système ni détruire un disque déjà utilisé. Le [guide d'installation](INSTALLATION_GUIDE.md#4-préparer-le-second-t705-pour-data) fixe le moment où exécuter cette procédure : **après l'installation de Fedora sur le T705 système, avant la baseline et l'APPLY**.
 
@@ -148,7 +148,60 @@ L'enrôlement est une écriture **de l'identité approuvée**, pas un formatage.
 
 Revenir à la [section 4 du guide d'installation](INSTALLATION_GUIDE.md#4-préparer-le-second-t705-pour-data), puis continuer sur la baseline et le dry-run. **Les sous-dossiers `/data/Documents`, `/data/Projets`, `/data/libvirt`, etc. seront créés ou normalisés par l'APPLY** ; ne pas conclure à un échec de `data-storage-doctor` avant cette phase s'ils n'existent pas encore.
 
-## Échec, retour arrière et limites
+## 4. Pannes du disque `/data`
+
+Cette section est **la procédure de référence** pour une panne de `/data` ; le [dépannage](TROUBLESHOOTING.md#données-data-et-gaming), les [sauvegardes](BACKUP_RESTORE.md) et la [reprise isolée](ISOLATED_RECOVERY_RUNBOOK.md) y renvoient. Elle commence toujours par des contrôles **en lecture seule**, et n'autorise une écriture qu'une fois la cause établie.
+
+### Ce que le code vérifie, et ce qu'une panne bloque
+
+`/data` est accepté seulement s'il est monté en **EXT4, en lecture-écriture**, sur un seul NVMe du modèle attendu, distinct du disque de `/`, et si cette identité (modèle, numéro de série, WWN et UUID des systèmes de fichiers de `/` et de `/data`) est **exactement** celle enregistrée par `enroll-data` (`lib/persistent_data_identity.py`). Tant que ce n'est pas le cas, le projet refuse d'écrire sur `/data` :
+
+- les sauvegardes quotidienne et complète échouent volontairement, au lieu d'archiver un emplacement inattendu ;
+- la baseline devient invalide (son empreinte contient l'identité de `/data`), ce qui bloque l'APPLY et la certification Gate 3, et rend un certificat existant `STALE` ;
+- `data-storage-doctor`, `gaming-doctor` et le banc NVMe signalent l'échec.
+
+Si `/data` revient **à l'identique** (même disque, mêmes UUID), ces preuves redeviennent valides d'elles-mêmes. Si l'identité change, elles doivent être refaites : voir la dernière colonne du tableau.
+
+### Contrôles communs, en lecture seule
+
+À lancer d'abord dans tous les cas, et à **conserver** (copier la sortie dans un fichier hors de `/data`) avant toute correction :
+
+```bash
+findmnt -T /data -o SOURCE,TARGET,FSTYPE,OPTIONS,UUID   # /data est-il monté, en ext4, en rw ?
+lsblk -e7 -o NAME,TYPE,MODEL,SERIAL,SIZE,FSTYPE,UUID,MOUNTPOINTS
+./diagnostics/baseline-doctor storage-identity          # identités des deux T705, sans rien écrire
+./control.sh doctor data                                 # contrat de /data, dossiers, droits, labels
+./diagnostics/storage-doctor                             # SMART, lien PCIe x4, journal NVMe
+sudo journalctl -k -b --no-pager | grep -Ei 'nvme|ext4|I/O error' | tail -n 50
+```
+
+**Interdits dans tous les cas :** formater ou repartitionner `/data` ; lancer `enroll-data` pour faire disparaître une différence d'identité ; monter un autre disque sur `/data` ; `chmod 777`, `chown -R` aveugle ou désactivation de SELinux ; éditer un marqueur de preuve ; lancer l'APPLY, une sauvegarde ou un essai NVMe tant que la cause n'est pas établie.
+
+### Les huit situations
+
+| Situation | Symptômes | Premier diagnostic | Récupération autorisée quand | Contrôle après | Effet sur les preuves |
+| --- | --- | --- | --- | --- | --- |
+| 1. Montage absent | `findmnt -T /data` montre `/` ; dossiers vides ou absents ; sauvegarde refusée | contrôles communs ; `sudo findmnt --verify` | la partition attendue est visible dans `lsblk`, avec son UUID enregistré : `sudo mount /data` | `findmnt`, `storage-identity`, `./control.sh doctor data` sans `KO` | redeviennent valides si l'identité est inchangée |
+| 2. Erreur de configuration du montage | démarrage en mode d'urgence, `findmnt --verify` en erreur, UUID ou option erronés dans `/etc/fstab` | `sudo findmnt --verify --verbose` ; comparer `/etc/fstab` aux copies `/etc/fstab.avant-fgc-data*` | la ligne fautive est identifiée : corriger **cette seule ligne** avec `sudoedit /etc/fstab` (ou restaurer la copie correspondant au dernier état valide, après comparaison) | `findmnt --verify` sans erreur, puis redémarrage maîtrisé et `findmnt -T /data` | redeviennent valides si l'identité est inchangée |
+| 3. Disque temporairement indisponible | un seul T705 dans `lsblk`, `storage-doctor` en `KO` d'inventaire, NVMe absent après une intervention matérielle ou une mise à jour de l'UEFI | contrôles communs ; inventaire NVMe de l'UEFI | PC **éteint et débranché** : vérifier la carte, le connecteur M.2 et le dissipateur, sans changer d'emplacement par hasard ; redémarrer | le disque réapparaît avec le **même numéro de série** ; situation 1 si besoin | redeviennent valides si l'identité est inchangée |
+| 4. Erreur de système de fichiers | messages `EXT4-fs error`, montage refusé ou remonté en lecture seule (`ro` dans `findmnt`) | contrôles communs, puis, VM arrêtées et `/data` démonté (`sudo umount /data`), `sudo e2fsck -fn /dev/disk/by-id/PARTITION_DATA` (`-n` : examen sans aucune réparation) | les données irremplaçables **absentes de Borg** sont copiées ou le disque est imagé sur un autre support ; alors seulement `sudo e2fsck -f` interactif, en lisant chaque question | `e2fsck -fn` sans erreur, montage `rw`, contrôle des fichiers importants | inchangées si l'UUID n'a pas changé ; ne jamais régénérer l'UUID (`tune2fs -U`) |
+| 5. Dégradation matérielle | `storage-doctor` en `KO` SMART ou PCIe, erreurs `nvme … I/O error` ou `reset controller` répétées | contrôles communs ; `sudo smartctl -a /dev/nvmeN` (lecture seule) | **aucune réparation logicielle** : limiter les écritures, copier en priorité ce qui n'est pas dans Borg vers un autre support, puis préparer le remplacement (situation 6) | — | l'APPLY et la Gate 3 restent bloqués tant que le disque est en `KO` |
+| 6. Remplacement physique | nouveau numéro de série dans `storage-identity` ; `validate` refuse l'identité | contrôles communs ; inventaire privé des numéros de série | le propriétaire a **décidé** du remplacement : préparer le nouveau disque selon le [parcours B](#b--préparer-un-disque-neuf) (destructif, sur le seul disque neuf), le monter ([section 2](#2-déclarer-et-vérifier-le-montage-data)), puis l'enrôler ([section 3](#3-enrôler-le-disque-et-reprendre-linstallation)) | `storage-identity`, `./control.sh doctor data`, puis restauration (situation 7) | **toutes refaites** : baseline complète, dry-run, sauvegarde pré-APPLY si un APPLY est prévu, puis Gate 3 |
+| 7. Restauration depuis une sauvegarde | dossiers à reconstituer après la situation 4, 5 ou 6 | `scripts/backup/restore.sh list` puis `verify` | `verify` réussit : restaurer en staging ([restaurer](BACKUP_RESTORE.md#restaurer)), inspecter, puis copier à la main vers `/data/Documents`, `/data/Projets` ou `/data/IA/Openclaw` ; `sudo restorecon -RFv` sur les seuls dossiers copiés | `./control.sh doctor data` sans `KO` ; fichiers importants relus | aucune, si `/data` est déjà enrôlé et monté |
+| 8. Réinstallation du système, `/data` conservé | Fedora réinstallée sur le T705 système ; le disque `/data` est intact | `lsblk -f` : l'EXT4 du second T705 et son UUID d'origine | reprendre le [guide d'installation](INSTALLATION_GUIDE.md) : déclaration du montage par l'UUID **existant** ([parcours A](#a--réutiliser-un-disque-contenant-des-données)), puis `enroll-data` | `storage-identity`, puis la suite du guide | **toutes refaites** : l'UUID de `/` change, et l'état local du projet repart de zéro |
+
+### Ce que Borg ne peut pas rendre
+
+Borg ne sauvegarde que `/data/Documents`, `/data/Projets` et `/data/IA/Openclaw` ([ce qui est sauvegardé](BACKUP_RESTORE.md#ce-qui-est-sauvegardé)). Ne jamais compter sur lui pour :
+
+- `/data/ISO` et `/data/Jeux`, exclus volontairement ;
+- `/data/libvirt` : disques, XML et NVRAM des VM, à exporter à part selon la [procédure libvirt](KVM_EXPORT_RESTORE.md) ;
+- les dossiers `.ssh`, `.gnupg`, les fichiers `.env`, les identifiants DevOps et les états Terraform, **même rangés sous `/data/Projets`** ([ADR 0021](adr/0021-no-private-keys-in-unencrypted-backups.md)) ;
+- tout ce qui a été créé ou modifié après la dernière archive réussie.
+
+Pour ces éléments, seule une copie séparée faite par le propriétaire permet une récupération. Un disque effacé ou physiquement détruit sans telle copie relève d'une récupération de données spécialisée, hors du projet.
+
+## Échec pendant la préparation, retour arrière et limites
 
 | Symptôme | Conduite sûre |
 | --- | --- |

@@ -32,3 +32,7 @@ Règles :
 - Le bureau ressemble à Ubuntu dans son ergonomie tout en restant GNOME upstream.
 - Tiling Assistant est une extension supplémentaire : une mise à jour de GNOME Shell exige de vérifier sa compatibilité, comme pour DING et Show Desktop Plus.
 - Toute dérive (réglage modifié à la main, extension désactivée) est signalée par `./diagnostics/polish-doctor` et par le postcheck.
+
+## Note de traçabilité (lot 5, décembre 2026)
+
+Note ajoutée sans modifier la décision ci-dessus, pour signaler ce qui a changé depuis. Les versions et le mode d'installation cités ont évolué : Tiling Assistant est épinglé en v56, et Show Desktop Plus a été remplacé par Show Desktop Button pour GNOME 51 (`config/gnome-extensions.lock`). Depuis l'[ADR 0028](0028-gnome-extension-rpm-cache.md) et l'[ADR 0029](0029-gnome-extension-archive-cache.md), les deux RPM d'extensions (Dash to Dock, AppIndicator) et les quatre archives d'extensions s'installent uniquement depuis un cache local vérifié, rempli par `./control.sh artifacts fetch` ; l'APPLY ne télécharge plus rien. Blur My Shell reste refusé tant qu'aucune version n'est qualifiée. Le principe de cette ADR est inchangé.

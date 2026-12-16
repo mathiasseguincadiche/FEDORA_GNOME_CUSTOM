@@ -1,7 +1,7 @@
 # Sauvegarde, restauration et reprise après sinistre
 
-> Mise à jour : 2026-12-09 · Responsable : @mathiasseguincadiche
-> Dernière vérification : 2026-12-09 — estimation de capacité relue contre `backup_runtime_source_bytes` et `tests/test_backup_capacity_behavior.sh` ; préparation du XS1000 en ext4 relue contre `prepare-preapply-backup.sh` et `config/local.conf.example` ; exclusions des données reconstructibles relues contre `BACKUP_REBUILDABLE_EXCLUDES` et `tests/test_borg_roundtrip.sh` (vrai Borg, utilisateur non privilégié) ; essais physiques non rejoués — matériel : non vérifié
+> Mise à jour : 2026-12-16 · Responsable : @mathiasseguincadiche
+> Dernière vérification : 2026-12-16 — lot 5 : renvoi vers la procédure de panne de `/data` relu contre `lib/persistent_data_identity.py` ; vérification précédente : 2026-12-09 — estimation de capacité relue contre `backup_runtime_source_bytes` et `tests/test_backup_capacity_behavior.sh` ; préparation du XS1000 en ext4 relue contre `prepare-preapply-backup.sh` et `config/local.conf.example` ; exclusions des données reconstructibles relues contre `BACKUP_REBUILDABLE_EXCLUDES` et `tests/test_borg_roundtrip.sh` (vrai Borg, utilisateur non privilégié) ; essais physiques non rejoués — matériel : non vérifié
 
 **Une sauvegarde doit permettre de récupérer quelque chose, pas seulement produire un fichier.**
 
@@ -228,6 +228,8 @@ Pour reprendre `config/local.conf` sur une nouvelle machine, vérifier sa copie 
 **Ce que la restauration prouve :** une restauration de fichiers réussie ne prouve pas qu'un Fedora ou une VM redémarre. L'exercice complet est décrit dans la [reprise isolée](ISOLATED_RECOVERY_RUNBOOK.md).
 
 ## Reprendre après une perte totale
+
+Pour une panne limitée au disque `/data` (montage, système de fichiers, remplacement), suivre d'abord la [procédure de panne de `/data`](DATA_DISK_PREPARATION.md#4-pannes-du-disque-data) : elle indique quand restaurer, et ce que Borg ne contient pas.
 
 Le dépôt n'étant pas chiffré, aucun secret n'est nécessaire : sur une machine neuve, installer `borgbackup`, cloner le projet, brancher le support et lancer `scripts/backup/restore.sh list` (ou `borg list` sur le dépôt).
 

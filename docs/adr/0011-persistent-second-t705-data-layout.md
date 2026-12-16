@@ -73,3 +73,7 @@ Documents + Projets + ISO + Jeux + VM restent présents
 ```
 
 Cette décision remplace ADR 0004 sans changer son invariant fondamental : root et `/data` restent deux NVMe physiques distincts et le projet ne réalise aucune opération de partitionnement/formatage automatique du second disque.
+
+## Note de traçabilité (lot 5, décembre 2026)
+
+Note ajoutée sans modifier la décision ci-dessus, pour signaler ce qui a changé depuis. Le schéma de réinstallation ci-dessus mentionne Fedora 44, cible active lors de la décision. La cible est aujourd'hui Fedora 45 ([ADR 0018](0018-fedora45-primary.md), [ADR 0023](0023-remove-fedora44.md)) ; le modèle reste identique : `/data` est remonté **sans formatage**, puis réenrôlé. La procédure de panne du disque `/data`, réinstallation comprise, est dans la [préparation du disque `/data`](../DATA_DISK_PREPARATION.md#4-pannes-du-disque-data).

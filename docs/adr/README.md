@@ -11,13 +11,13 @@ Les ADR documentent les décisions qui structurent la Golden Workstation. Ils ex
 - [0007 — KVM réseau fail-closed](0007-kvm-network-fail-closed.md)
 - [0008 — Aucun flash firmware automatique](0008-no-automatic-firmware-flash.md)
 - [0009 — Ancienne validation virtuelle — remplacée par ADR 0019](0009-three-gate-validation.md)
-- [0010 — Kernel Vanilla rolling N / N-1](0010-kernel-rolling-n-nminus1.md)
-- [0011 — Second T705 persistant : données utilisateur + KVM](0011-persistent-second-t705-data-layout.md)
+- [0010 — Kernel Vanilla rolling N / N-1](0010-kernel-rolling-n-nminus1.md) — précisé par ADR 0015, 0020 et 0027
+- [0011 — Second T705 persistant : données utilisateur + KVM](0011-persistent-second-t705-data-layout.md) — exemple Fedora 44 historique, voir sa note
 - [0012 — Canal noyau personnalisé — remplacé par ADR 0015](0012-kernel-channel-cachyos.md)
-- [0013 — Finition « Ubuntu-grade » sur GNOME upstream](0013-ubuntu-grade-gnome-polish.md)
+- [0013 — Finition « Ubuntu-grade » sur GNOME upstream](0013-ubuntu-grade-gnome-polish.md) — installation des extensions précisée par ADR 0028 et 0029
 - [0014 — Sauvegardes Borg sans chiffrement](0014-borg-unencrypted-backups.md)
 - [0015 — Linux amont officiel stable uniquement](0015-official-upstream-linux.md) — sélection de la version précisée par ADR 0027
-- [0016 — Transition Fedora 45 / GNOME 51](0016-fedora45-gnome51-transition.md)
+- [0016 — Transition Fedora 45 / GNOME 51](0016-fedora45-gnome51-transition.md) — transition close par ADR 0018 et 0023
 - [0017 — Accès distant : Tailscale, SSH, Wake-on-LAN, Sunshine en option](0017-remote-access.md)
 - [0018 — Installation neuve Fedora 45 / GNOME 51 — complété par ADR 0023](0018-fedora45-primary.md)
 - [0019 — Validation native Live USB puis système installé — complété par ADR 0024](0019-native-live-usb-validation.md)
@@ -55,4 +55,4 @@ Chaque option sérieuse et la raison de son rejet.
 Ce que la décision apporte, ce qu'elle coûte, et ce qu'elle interdit.
 ```
 
-Une décision remplacée n'est jamais effacée : son statut devient « remplacé par ADR NNNN », et cette liste le reprend. Une raison inconnue s'écrit « raison non documentée » ; elle ne se reconstitue pas après coup.
+Une décision remplacée n'est jamais effacée : son statut devient « remplacé par ADR NNNN », et cette liste le reprend. Quand une décision ultérieure rend une phrase d'une ADR inexacte sans la remplacer entièrement, une « Note de traçabilité » datée est ajoutée à la fin de l'ADR, sans réécrire son texte. Une raison inconnue s'écrit « raison non documentée » ; elle ne se reconstitue pas après coup.

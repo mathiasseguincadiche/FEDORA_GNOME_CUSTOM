@@ -1,7 +1,7 @@
 # Virtualisation — référence KVM et Rocky DevOps
 
-> Mise à jour : 2026-12-08 · Responsable : @mathiasseguincadiche
-> Dernière vérification : 2026-12-08 — profil relu contre `config/vm-profiles.conf` et `config/virtualization.conf`, versions contre `guest/rocky-devops/bootstrap-devops.sh`, clé contre `scripts/kvm/verify_rocky_cloud_image.sh` ; mention de la mise à niveau Fedora retirée — matériel : non vérifié
+> Mise à jour : 2026-12-16 · Responsable : @mathiasseguincadiche
+> Dernière vérification : 2026-12-16 — lot 5 : privilèges libvirt relus contre `modules/virtualization/31_kvm_stack.sh`, `33_kvm_storage_pools.sh`, `diagnostics/kvm-domain-doctor` et `scripts/kvm/create_rocky_devops_vm.sh` ; profil relu contre `config/vm-profiles.conf` et `config/virtualization.conf` — matériel : non vérifié
 
 Pour l'usage quotidien et le dépannage, voir le [démarrage KVM](KVM_QUICKSTART.md). Ce document décrit l'architecture, le profil Rocky DevOps et ce qui est vérifié. Les valeurs exécutables viennent de `config/virtualization.conf` et `config/vm-profiles.conf` ; une contradiction entre ces fichiers, les scripts et ce document est un bug.
 
@@ -99,6 +99,61 @@ image_id="$(docker image inspect --format '{{.Id}}' busybox:1.37.0)"
 ```
 
 Le script n'utilise que le socket Docker local avec `--pull=never` et journalise l'ID et les RepoDigests utilisés. Il ne valide ni Swarm, ni les CNI Kubernetes, ni le débit physique. Un test réussi ne rend pas les modules EL10 maintenus.
+
+## Privilèges libvirt
+
+Cette section décrit **les autorisations réellement installées par le projet** et leur portée. Elle n'en propose aucune modification.
+
+### Ce que le projet change
+
+| Mécanisme | Ce que fait le projet | Source |
+| --- | --- | --- |
+| Groupes | l'APPLY ajoute l'opérateur aux groupes `libvirt` et `kvm` (`sudo usermod -aG`), seulement s'il n'en est pas déjà membre | `modules/virtualization/31_kvm_stack.sh`, `KVM_OPERATOR_GROUPS` dans `config/virtualization.conf` |
+| Polkit | **aucune règle ajoutée** pour libvirt. L'accès sans mot de passe aux membres de `libvirt` vient de la règle livrée par le paquet libvirt de Fedora (`/usr/share/polkit-1/rules.d/50-libvirt.rules`) | grep du dépôt : seules les options d'accès distant posent une règle polkit, pour l'extinction ([accès distant](REMOTE_ACCESS.md)) |
+| Démons | activation des sockets modulaires `virtqemud`, `virtnetworkd`, `virtstoraged`, `virtlogd`, `virtlockd` ; `libvirtd.socket` seulement en repli | `31_kvm_stack.sh` |
+| Configuration QEMU | **inchangée** : `/etc/libvirt/qemu.conf` garde les réglages Fedora | aucune référence dans le dépôt |
+| Stockage | `/data/libvirt` et ses sous-dossiers créés `root:root` en `0755`, règle SELinux persistante `virt_image_t` sur `/data/libvirt(/.*)?` (`semanage fcontext`), puis `restorecon -R` ; pool `devops-data` sur `/data/libvirt/images` | `modules/virtualization/33_kvm_storage_pools.sh` |
+| Réseau | réseau `devops-nat` isolé, zone firewalld `libvirt`, garde nftables fail-closed | [réseau KVM](KVM_NETWORK.md) |
+
+### Portée réelle : `libvirt` équivaut à un accès administrateur
+
+Être membre du groupe `libvirt` donne un **accès complet à `qemu:///system`, sans mot de passe** : créer, modifier, démarrer et supprimer n'importe quel domaine, réseau ou pool. Cette autorisation est **équivalente à un accès root sur l'hôte** : un domaine défini par un membre du groupe peut recevoir un disque de l'hôte, un fichier système ou un périphérique, et libvirt agit pour lui avec ses propres privilèges. La documentation de libvirt le décrit ainsi ; le projet ne le restreint pas.
+
+Conséquences :
+
+- un programme exécuté sous le compte de bureau, ou une session de ce compte compromise, peut obtenir les droits root **sans demander de mot de passe**, par libvirt. Ne pas ajouter d'autre compte au groupe `libvirt` ;
+- le groupe `kvm` donne l'accès à `/dev/kvm`, utile aux sessions `qemu:///session` ; il n'élargit pas l'accès à `qemu:///system` ;
+- `sudo` reste demandé pour les opérations du projet qui ne passent pas par libvirt (paquets, `semanage`, création des dossiers).
+
+### Prise en compte après l'APPLY
+
+Un groupe ajouté par `usermod` ne s'applique qu'aux **nouvelles sessions** : le postcontrôle de l'APPLY l'annonce (`a logout/login may be required`). Après le redémarrage de la [section 9 du guide d'installation](INSTALLATION_GUIDE.md#9-redémarrer-sur-linux-amont-n), vérifier :
+
+```bash
+id -nG                                   # doit contenir libvirt et kvm
+virsh --connect qemu:///system list --all   # sans sudo ; doit répondre sans erreur
+```
+
+`kvm-domain-doctor` exige cet accès direct (« direct qemu:///system access works without sudo fallback ») ; en cas d'échec, fermer la session GNOME et se reconnecter, sans modifier les groupes ni les règles polkit.
+
+### Privilèges de l'utilisateur et des processus QEMU
+
+Ce sont deux identités distinctes. L'**utilisateur** pilote libvirt par son socket. Les **processus QEMU** des domaines de `qemu:///system` sont lancés par `virtqemud` avec l'identité prévue par Fedora, le compte système `qemu`, et sont confinés par SELinux (sVirt) : chaque VM reçoit le type `svirt_t` et une catégorie MCS propre, et ne peut lire que les fichiers étiquetés pour elle. Un processus QEMU compromis n'obtient donc ni les droits de l'utilisateur, ni l'accès aux disques des autres VM. Vérifier en lecture seule :
+
+```bash
+ps -eZ | grep qemu                       # contexte svirt_t:s0:cNNN,cMMM par VM démarrée
+ls -Zd /data/libvirt /data/libvirt/images  # virt_image_t
+```
+
+### Disques des VM sous `/data/libvirt`
+
+- **Contexte SELinux.** La règle `virt_image_t` persiste dans la politique locale ; libvirt réétiquette ensuite chaque disque utilisé avec le contexte propre à sa VM. Un fichier copié à la main peut garder un mauvais contexte : `sudo restorecon -Rv /data/libvirt` le corrige *(modifie les labels)*. Ne jamais désactiver SELinux ni utiliser `chcon` à la main.
+- **Droits.** Les dossiers sont `root:root` en `0755` ; les disques créés par `create-rocky` le sont par `sudo qemu-img`. Ne pas élargir les droits (`chmod 777`, `chown -R` vers l'utilisateur) : libvirt gère lui-même l'accès de QEMU.
+- **Séparation.** `/data/ISO` n'est pas exposé à QEMU : seuls les médias copiés dans `/data/libvirt/iso` le sont ([ADR 0011](adr/0011-persistent-second-t705-data-layout.md)). `/data/libvirt` est hors Borg : exporter les VM selon la [procédure libvirt](KVM_EXPORT_RESTORE.md).
+
+### Protections réseau
+
+`devops-nat` (`virbr50`, `192.168.50.0/24`) donne aux VM l'accès à l'hôte, entre elles et à Internet par NAT ; l'accès des VM au LAN et du LAN vers les VM est bloqué par un garde nftables qui passe en mode d'urgence restrictif à chaque changement de connexion sortante ([ADR 0007](adr/0007-kvm-network-fail-closed.md), [réseau KVM](KVM_NETWORK.md)). Ce garde protège le réseau, pas l'hôte : il ne réduit pas les droits de l'utilisateur sur libvirt.
 
 ## Ce qui est vérifié
 
