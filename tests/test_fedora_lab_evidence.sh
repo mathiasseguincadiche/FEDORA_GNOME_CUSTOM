@@ -112,7 +112,24 @@ assert 'grep -Fxq custom-accel-config' not in guest
 # verifier. Repository testing is explicit and confined to the QEMU branch;
 # promotion separately requires these exact RPMs in stable repositories.
 curated_step = guest.split("  install)", 1)[1].split("  session)", 1)[0]
-assert curated_step.count('bash "$REPO/scripts/gnome/install-fedora45-rpm-extensions.sh" --lab-testing') == 1
+assert curated_step.count('bash "$rpm_installer" --lab-testing') == 1
+# A promoted profile takes the production path in the lab: fetch into the
+# verified cache, then a real installation from it (not an already-installed
+# no-op). Candidate qualification (--lab-testing) stays for a pending profile.
+assert 'if [[ "$profile_status" == ready ]]; then' in curated_step
+production_branch = curated_step.split('if [[ "$profile_status" == ready ]]; then', 1)[1].split('      else', 1)[0]
+assert 'bash "$rpm_installer" --fetch' in production_branch
+assert 'bash "$rpm_installer" 2>&1 | tee' in production_branch
+assert "installed 2 qualified GNOME extension RPM(s)" in production_branch
+assert 'if rpm -q "$rpm_name" >/dev/null; then' in production_branch
+assert '--lab-testing' not in production_branch
+assert '[[ "$LAB_RELEASE:$LAB_EXTENSION_MODE" == 45:curated ]] && extension_rpms=(dnf5-plugins)' in curated_step
+preflight = (root / ".github/workflows/fedora-package-preflight.yml").read_text()
+step = preflight.split("Install the qualified GNOME extension RPMs from the cache (production path)", 1)[1].split("      - name:", 1)[0]
+assert "gnome-shell-extension-dash-to-dock gnome-shell-extension-appindicator; do" in step
+assert "install gnome-shell-extension" not in preflight and "blur-my-shell" not in step
+assert "installed 2 qualified GNOME extension RPM(s)" in step
+assert "every qualified GNOME extension RPM is already installed exactly" in step
 rpm_installer=(root / "scripts/gnome/install-fedora45-rpm-extensions.sh").read_text()
 assert "--disablerepo='*' --enablerepo=fedora --enablerepo=updates" in rpm_installer
 assert '--lab-testing)' in rpm_installer and '/opt/fgc-lab/repo' in rpm_installer

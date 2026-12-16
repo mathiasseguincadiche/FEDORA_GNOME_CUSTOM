@@ -229,8 +229,20 @@ expect_log "$DASH-110-1.fc45.noarch: downloaded from the fallback and verified"
 run 0 bash "$INSTALLER" --cache-check
 echo '  ok: the fallback restores the exact verified files'
 
+echo '== APPLY gate: the real check before the confirmation, then again after it'
+gate_check() { (REPO_ROOT="$fx" ENABLE_GNOME_EXTENSIONS=true; is_true() { [[ "$1" == true ]]; }
+  source "$fx/lib/apply_gate.sh"; apply_gate_require_extension_rpms); }
+run 0 gate_check
+cp -p "$CACHE/$IND_SHA.rpm" "$tmp/ind.keep"
+rm -f "$CACHE/$IND_SHA.rpm"            # vanished while the confirmation waited
+run 11 gate_check
+cp -p "$tmp/ind.keep" "$CACHE/$IND_SHA.rpm"
+run 0 gate_check
+echo '  ok: a cached RPM removed after the first check fails the second (install.sh order: test_dryrun_lifecycle_behavior.sh)'
+
 echo '== 6. corrupt cached file'
 printf 'x' >> "$CACHE/$DASH_SHA.rpm"
+run 11 gate_check                      # altered while the confirmation waited
 run 11 bash "$INSTALLER" --cache-check
 expect_log 'file SHA-256'
 run 12 install_cached

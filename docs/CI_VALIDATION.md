@@ -108,7 +108,8 @@ Fichier : `.github/workflows/fedora-package-preflight.yml`. Dans un conteneur Fe
 
 - résout tous les manifests ;
 - vérifie les dépôts éditeurs (VS Code, Brave), les identifiants Flathub et les remplacements multimédia ;
-- télécharge et contrôle les quatre archives d'extensions du verrou (UUID, compatibilité GNOME Shell 51, SHA-256).
+- télécharge et contrôle les quatre archives d'extensions du verrou (UUID, compatibilité GNOME Shell 51, SHA-256) ;
+- remplit le cache des RPM d'extensions qualifiés (`--fetch`, `--cache-check`), puis les installe par le chemin de production sur une base à jour où seul `gnome-shell` est préinstallé : l'étape échoue si une extension était déjà installée, si les deux paquets ne sont pas réellement installés depuis le cache, ou si un second passage n'est pas sans effet.
 
 Il tourne aussi chaque dimanche, pour détecter une rupture externe sans attendre un commit.
 

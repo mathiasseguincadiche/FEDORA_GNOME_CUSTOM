@@ -362,7 +362,7 @@ L'APPLY vérifie toutes les préconditions, puis demande de taper exactement `AP
 - une sauvegarde pré-APPLY absente ou inaccessible ;
 - Secure Boot actif ou indéterminé ;
 - aucun noyau stable complet vérifiable, ou une cible noyau qui change entre l'affichage et la confirmation (la cible est sélectionnée avant la confirmation, puis de nouveau juste après ; rien n'est modifié : relancer l'APPLY pour examiner la nouvelle cible) ;
-- une version épinglée de Dash to Dock ou d'AppIndicator absente du cache local ou altérée depuis le dry-run (vérification en lecture seule, sans réseau, rien n'est modifié).
+- une version épinglée de Dash to Dock ou d'AppIndicator absente du cache local ou altérée depuis le dry-run, ou pendant la confirmation (vérification en lecture seule, sans réseau, avant puis juste après la confirmation ; rien n'est modifié).
 
 Parmi les modules appliqués :
 
