@@ -589,6 +589,7 @@ if [[ "$1" == --snapshot ]]; then
   [[ "${DISPLAY_SNAPSHOT_DEADLINE:-}" =~ ^[0-9]+[.][0-9]+$ ]] && printf 'snapshot deadline\n' >> "$T_LOG"
   # A slow Mutter: the layout is written, but only after the sleep deadline.
   printf '{}\n' > "$XDG_STATE_HOME/fedora-gnome-custom/display-before-suspend.json"
+  printf 'snapshot %s\n' "$(date +%s.%N)" >> "$T_LOG.times"
   sleep "${T_SNAP_DELAY:-0}"
 fi
 SH
@@ -604,7 +605,7 @@ fi
 printf 'inhibit %s\n' "$1 $2" >> "$T_LOG"
 [[ "${T_INHIBIT:-ok}" != refused ]] || exit 1
 printf '%s\n' "$$" > "$T_INHIBIT_PID"
-trap 'printf "inhibit released\n" >> "$T_LOG"; exit 0' TERM
+trap 'printf "inhibit released\n" >> "$T_LOG"; printf "released %s\n" "$(date +%s.%N)" >> "$T_LOG.times"; exit 0' TERM
 sleep 30 & wait
 SH
 cat > "$tmp/bin/busctl" <<'SH'
@@ -649,10 +650,12 @@ presleep 'inhibitor refused by logind' 'snapshot skipped: no confirmed sleep del
 presleep 'inhibitor never confirmed' 'snapshot skipped: no confirmed sleep delay lock' T_INHIBIT=unlisted
 ! grep -q '^repair --snapshot' "$T_LOG" || fail 'snapshot taken with an unconfirmed sleep delay lock'
 presleep 'logind delay too short' 'no confirmed sleep delay lock or time [(]budget -0[.]500s[)]' T_DELAY_US=1000000
-start=$SECONDS
-# A long logind delay (30 s) still caps the capture at 3 s.
+# A long logind delay (30 s) still caps the capture at 3 s: the delay lock is
+# released about 3 s after the capture started, not after the 8 s Mutter takes.
+rm -f "$T_LOG.times"
 presleep 'Mutter slower than the sleep deadline' 'reason=suspend rc=(124|137)$' T_SNAP_DELAY=8 T_DELAY_US=30000000
-(( SECONDS - start < 8 )) || fail 'a slow pre-sleep capture held the sleep delay lock'
+awk '$1 == "snapshot" && !s { s = $2 } $1 == "released" && s && !r { r = $2 } END { exit !(s && r && r - s < 5) }' "$T_LOG.times" \
+  || fail "a slow pre-sleep capture held the sleep delay lock: $(paste -sd'|' "$T_LOG.times")"
 # Recovery lock held beyond the sleep deadline: no wait past it, the lock is released first.
 ( flock 9; sleep 6; printf 'holder released\n' >> "$T_LOG" ) 9>"$state/display-repair.lock" & holder=$!
 sleep 0.3
