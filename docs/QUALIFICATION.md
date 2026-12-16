@@ -53,7 +53,7 @@ Le [guide d'installation](INSTALLATION_GUIDE.md#5-certifier-la-baseline-matérie
 | CPU | 1800 s sur tous les cœurs, température lisible avant/pendant/après et < 95 °C, AMD P-State et boost vérifiés ; tout MCE, EDAC non corrigé, seuil thermique critique ou *hard lockup* refuse |
 | NVMe | `fio` sur un fichier temporaire de 4 Gio en I/O direct avec CRC32C, jamais sur le disque brut ; `/` et `/data` sur deux NVMe physiques distincts |
 
-L'empreinte enregistrée couvre carte mère, BIOS, UUID plateforme, CPU, B580 et pilote, classe mémoire testée (quantité installée arrondie à 4 Gio, pour rester identique après le passage au noyau amont), NVMe (modèle, série, firmware) et EDID. Un changement significatif (mise à jour BIOS, vitesse mémoire, écran) invalide la baseline : refaire les essais concernés.
+L'empreinte enregistrée couvre carte mère, BIOS, UUID plateforme, CPU, B580 et pilote, classe mémoire testée (quantité installée arrondie à 4 Gio, pour rester identique après le passage au noyau amont), NVMe (modèle, série, firmware) et EDID de l'écran certifié seulement. Un changement significatif (mise à jour BIOS, vitesse mémoire, écran certifié remplacé) invalide la baseline : refaire les essais concernés. Un second écran, sur la B580 ou sur l'iGPU, ne change plus l'empreinte ; un écran certifié absent, illisible ou ambigu la rend invalide et aucune preuve n'est écrite ([ADR 0030](adr/0030-certified-display-identity-and-verified-recovery.md)).
 
 L'APPLY n'est autorisé qu'avec : preuve Gate 2 importée et valide, baseline certifiée, dry-run au même état, sauvegarde Borg pré-APPLY vérifiée et confirmation opérateur ([installation](INSTALLATION_GUIDE.md), [contrat d'exécution](ARCHITECTURE.md#contrat-dexécution)).
 

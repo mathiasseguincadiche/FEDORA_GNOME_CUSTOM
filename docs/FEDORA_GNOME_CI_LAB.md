@@ -70,6 +70,7 @@ La v145 nécessitait un correctif local de fermeture. Les deux essais QEMU de la
 | Média | signature de la clé Fedora 45 et paire nom / SHA-256 exacte |
 | Démarrage | Fedora 45, SSH, cloud-init terminé, identifiant de démarrage enregistré |
 | GNOME | GDM, GNOME Shell 51, session Wayland active, bus du Shell, extensions actives, processus Nautilus, Ptyxis et portail |
+| Affichage | EDID de l'écran QEMU lu par le noyau et validé par `display-state.py`, connecteur unique du GPU virtio, état Mutter (mode courant, écran principal), capture puis restauration sans écriture. L'écran QEMU ne prouve rien de l'OLED physique |
 | Redémarrage | nouvel identifiant de démarrage ; GNOME, données et TPM persistants |
 | Fichiers Borg | moteur du projet, dépôt non chiffré, archive exacte vérifiée |
 | Archive de la VM à froid | QEMU et swtpm arrêtés avant capture ; disque autonome, NVRAM et TPM inclus ; vérification intégrale par Borg |

@@ -41,7 +41,9 @@ fake xdg-user-dirs-update 'printf "xdg-user-dirs-update %s\n" "$*" >> "$T_LOG"'
 for command in findmnt xdg-user-dir semanage restorecon drm_info nautilus; do fake "$command" ':'; done
 fake lsblk 'if [[ "$*" == "-dn -o SERIAL "* ]]; then echo " FIXTURE123 "; else echo "nvme0n1 CT1000T705SSD3 FIXTURE123 1T nvme"; fi'
 fake pgrep 'exit "${T_PGREP_RC:-1}"'
-fake gdctl 'printf "%s\n" "Monitors:" "├──Monitor DP-1 (Fixture 27\")" "│  ├──Current mode" "│  │   └──${T_MODE:-2560x1440@239.970}" "│  └──${T_RGB:-rgb-range: full}"'
+fake gdctl 'printf "%s\n" "Monitors:" "└──Monitor DP-1 (Fixture 27\")"'
+fake systemd-inhibit 'printf "inhibit %s\n" "$*" >> "$T_LOG"; exec sleep 30'
+fake systemctl 'exit 0'
 export PATH="$tmp/bin:$PATH"
 
 # Fixture engine: deterministic runtime and hardware identity, clean journal.
@@ -49,6 +51,14 @@ cat >> "$fixture/lib/apply_gate.sh" <<'SH'
 runtime_environment_detect() { echo "${T_RUNTIME:-baremetal}"; }
 hardware_b580_certified_connector() { echo /sys/class/drm/card1-DP-1; }
 hardware_b580_expected_edid_sha256() { echo fixture-edid; }
+# Mutter state of the certified connector, as display-state.py status prints it.
+hardware_display_state() {
+  [[ "$1" == status && "$2" == DP-1 ]] || return 3
+  local mode="${T_MODE:-2560x1440@239.970}" size
+  size="${mode%@*}"
+  printf 'connector=DP-1\ncurrent_mode=%s\ncurrent_width=%s\ncurrent_height=%s\ncurrent_refresh=%s\nrgb_range=%s\ncolor_mode=default\nscale=1.0\nprimary=yes\nmonitor_count=1\n' \
+    "$mode" "${size%x*}" "${size#*x}" "${mode#*@}" "${T_RGB-full}"
+}
 kernel_journal_require_clean() { return 0; }
 workstation_runtime_fingerprint() { echo fixture-fingerprint; }
 SH
@@ -91,7 +101,13 @@ chmod +x "$repair"
 watch() { # watch POLICY... : run the real watcher, print the repair calls
   rm -f "$T_LOG" "$state/display-repair-watch.log"
   printf '%s\n' "$@" > "$state/display-policy.env"
-  bash "$fixture/scripts/gnome/display-watch.sh" || fail "display watcher failed for: $*"
+  # The fake monitors end at once: the watcher must then fail, so that systemd restarts it.
+  rc=0; bash "$fixture/scripts/gnome/display-watch.sh" 2>"$tmp/watch.err" || rc=$?
+  if grep -q '^DISPLAY_REPAIR_ON_' <<<"$(printf '%s\n' "$@")" && grep -Fxq DISPLAY_REPAIR_ENABLED=true <<<"$(printf '%s\n' "$@")"; then
+    [[ "$rc" == 1 ]] && grep -Fq 'an event monitor ended' "$tmp/watch.err" || fail "ended monitor not reported as a failure for: $* (rc=$rc)"
+  else
+    [[ "$rc" == 0 ]] || fail "display watcher failed for: $* (rc=$rc)"
+  fi
   grep '^repair ' "$T_LOG" 2>/dev/null | paste -sd'|' || true
 }
 [[ "$(watch DISPLAY_REPAIR_ENABLED=true DISPLAY_REPAIR_ON_RESUME=true)" == 'repair --snapshot|repair --restore' ]] \
@@ -190,13 +206,14 @@ refused 'Kickstart generated outside a Git checkout' "EFFACER $disk\nS3cret-pass
 mv "$tmp/git.off" "$fixture/.git"
 
 # Display doctor: certified mode within the refresh tolerance, Wayland required.
+printf 'edid_sha256=fixture-edid\n' > "$state/display-profile.env"
 doctor() { XDG_SESSION_TYPE="${T_SESSION:-wayland}" bash "$fixture/diagnostics/display-doctor" > "$tmp/out" 2>&1; }
 doctor || { cat "$tmp/out" >&2; fail 'display doctor rejected 2560x1440@239.970 full RGB'; }
 rc=0; T_MODE=2560x1440@143.998 doctor || rc=$?; [[ "$rc" != 0 ]] || fail '144 Hz passed the 240 Hz certification'
 rc=0; T_MODE=1920x1080@239.970 doctor || rc=$?; [[ "$rc" != 0 ]] || fail 'wrong resolution passed'
 rc=0; T_SESSION=x11 doctor || rc=$?; [[ "$rc" != 0 ]] || fail 'X11 session passed'
-T_RGB='color-mode: default' doctor || fail 'unconfirmed RGB range must warn, not fail'
-grep -Fq 'Full RGB not confirmed' "$tmp/out" || fail 'unconfirmed RGB range not reported'
+T_RGB='' doctor || fail 'unconfirmed RGB range must warn, not fail'
+grep -Fq 'not verifiable: Mutter does not report it' "$tmp/out" || fail 'unconfirmed RGB range not reported'
 printf 'DISPLAY_CERT_TOLERANCE_HZ="0.01"\n' > "$fixture/config/local.conf"
 rc=0; doctor || rc=$?; [[ "$rc" != 0 ]] || fail 'refresh tolerance from the configuration ignored'
 rm -f "$fixture/config/local.conf"

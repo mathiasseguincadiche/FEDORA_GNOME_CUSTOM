@@ -132,6 +132,15 @@ jobs:
             test "$(python3 -c 'import json; print(json.load(open("profiles/fedora45/profile.json"))["status"])')" = pending
             echo 'Pending: exact compatible stable RPMs must be available before production promotion.'
           fi
+      # Lot 4C: the display helper, repair and watcher against a real headless
+      # Mutter 51 (virtual monitors, real DisplayConfig D-Bus API and gdctl).
+      # Virtual monitors are not the physical OLED: no EDID or panel proof here.
+      - name: Display recovery against a real Mutter 51 (state, modes, restore, repair, watcher)
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          dnf -y --disablerepo=fedora-cisco-openh264 install mutter python3-gobject dbus-daemon util-linux procps-ng
+          bash tests/test_display_recovery_f45_behavior.sh
       - name: GNOME extension archive cache (dangerous archives, private cache, real user installation, restore)
         shell: bash
         run: |

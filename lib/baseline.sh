@@ -81,12 +81,21 @@ baseline_memory_inventory() {
     "${BASELINE_MEMORY_XMP_MT_S:-6000}"
 }
 
+# Only the certified screen's EDID (lot 4C): plugging or removing another screen
+# no longer invalidates the hardware evidence. An absent, invalid or ambiguous
+# certified screen is recorded as unavailable, and evidence writers refuse it.
 baseline_edid_hashes() {
-  local f
-  for f in /sys/class/drm/card*-*/edid; do
-    [[ -s "$f" ]] || continue
-    printf 'edid=%s\n' "$(sha256sum "$f" | awk '{print $1}')"
-  done | sort
+  local edid
+  if edid="$(hardware_b580_identity_edid_sha256 2>/dev/null)"; then
+    printf 'edid=%s\n' "$edid"
+  else
+    printf 'edid=unavailable\n'
+  fi
+}
+baseline_require_display_identity() {
+  hardware_b580_identity_edid_sha256 >/dev/null 2>&1 && return 0
+  log_error BASELINE 'certified display EDID absent, invalid or ambiguous on the Arc B580; no evidence written'
+  return 1
 }
 
 baseline_fingerprint_payload(){
@@ -113,6 +122,7 @@ baseline_fingerprint() {
 baseline_write_evidence() {
   runtime_is_baremetal || return "$EXIT_SECURITY_BLOCK"
   local name="$1" status="$2" detail="${3:-}" path
+  baseline_require_display_identity || return 1
   baseline_ensure_dirs
   path="$(baseline_evidence_dir)/$name.ok"
   {
@@ -166,7 +176,8 @@ baseline_certify(){
   rd="$(baseline_evidence_device nvme-root)"; dd="$(baseline_evidence_device nvme-data)"
   [[ -n "$rd" && -n "$dd" && "$rd" != "$dd" ]] || { log_error BASELINE 'root and /data must be backed by two distinct physical NVMe devices'; return 1; }
   baseline_automatic_health_check || return 1
-  hardware_b580_capture_display_profile || { log_error BASELINE 'unable to bind exactly one 2560x1440 display EDID to the Arc B580'; return 1; }
+  hardware_b580_capture_display_profile || { log_error BASELINE 'unable to bind exactly one valid 2560x1440 display EDID to the Arc B580'; return 1; }
+  baseline_require_display_identity || return 1
   baseline_ensure_dirs; path="$(baseline_certification_path)"
   {
     printf 'verdict=PASS\nfingerprint=%s\ncertified_utc=%s\nmemory_5600=PASS\nmemory_6000=PASS\ncpu_soak=PASS\nnvme_root=%s\nnvme_data=%s\n' "$(baseline_fingerprint)" "$(date -u +%FT%TZ)" "$rd" "$dd"

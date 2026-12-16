@@ -2,12 +2,16 @@
 Description=Repair GNOME display state after resume and DRM/monitor hotplug
 After=graphical-session.target
 PartOf=graphical-session.target
+# A watcher that keeps failing stops after 5 starts in 5 minutes instead of
+# restarting forever; `systemctl --user status` and display-doctor show it.
+StartLimitIntervalSec=300
+StartLimitBurst=5
 
 [Service]
 Type=simple
 ExecStart=%h/.local/libexec/fedora-gnome-display-watch
 Restart=on-failure
-RestartSec=2
+RestartSec=5
 
 [Install]
 WantedBy=graphical-session.target

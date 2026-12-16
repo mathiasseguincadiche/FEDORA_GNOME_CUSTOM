@@ -278,7 +278,7 @@ Régler ensuite 6000 MT/s dans l'UEFI, redémarrer, puis terminer :
 
 Les essais mémoire et CPU durent environ deux heures et demie, d'après les durées par défaut de `diagnostics/baseline-doctor` : 3 600 secondes par passe mémoire (5600 puis 6000 MT/s) et 1 800 secondes de charge CPU. C'est une estimation à partir de ces durées, à laquelle s'ajoutent les essais NVMe. Le projet ne change jamais les réglages de l'UEFI ; chaque essai vérifie la vitesse réellement configurée. Les essais NVMe écrivent un fichier temporaire, jamais sur le disque brut.
 
-**Réussite :** `certify` réussit. Le profil d'écran certifié est alors enregistré dans `~/.local/state/fedora-gnome-custom/display-profile.env`. Un échec matériel arrête le parcours.
+**Réussite :** `certify` réussit. Le profil d'écran certifié est alors enregistré dans `~/.local/state/fedora-gnome-custom/display-profile.env`. Un échec matériel arrête le parcours. Seul l'écran OLED doit être branché sur l'Arc B580 en 2560×1440 pendant la certification : une EDID absente, invalide ou un second écran candidat est refusé explicitement, sans preuve écrite (voir le [dépannage](TROUBLESHOOTING.md)).
 
 ## 6. Lancer le dry-run final
 

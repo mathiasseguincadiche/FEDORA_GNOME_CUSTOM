@@ -127,6 +127,10 @@ Pour l'écran 240 Hz, la moyenne FPS ne suffit pas. Le doctor sait analyser un C
 
 Il produit les percentiles de frametime p50/p95/p99/p99.9 et leur FPS équivalent. Ces mesures servent aux comparaisons A/B : Fedora par défaut, profil `balanced`, profil `performance` et, éventuellement, SCX après un essai réussi.
 
+## Surveillance de l'affichage
+
+La surveillance d'affichage (`fedora-gnome-display-watch.service`, session utilisateur) n'interroge rien périodiquement : elle attend des signaux D-Bus de logind et de Mutter et des événements udev DRM. Une rafale d'événements produit un seul contrôle en lecture, au plus 10 secondes après le premier. Hors de ces événements, elle ne consomme ni CPU ni GPU. Son journal est plafonné à 512 Kio, et un arrêt anormal est relancé au plus cinq fois en cinq minutes.
+
 ## Ce que vérifie la certification
 
 La performance fait partie du contrat Gate 3, mais la certification ne transforme pas les expérimentations en réglages permanents.

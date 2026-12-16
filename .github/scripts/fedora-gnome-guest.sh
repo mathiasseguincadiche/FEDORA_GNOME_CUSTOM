@@ -158,6 +158,23 @@ check_extensions() {
   as_user python3 "$REPO/.github/scripts/fedora45-ci-extension-audit.py" \
     | tee /var/lib/fgc-lab/gnome51-curated-runtime.json
 }
+# Lot 4C on a real GNOME Wayland session over the virtio-gpu DRM driver: the
+# kernel's EDID read and validated by the production helper, the GPU/connector
+# association, the real Mutter state and a no-op restore cycle. QEMU's virtual
+# screen proves nothing about the physical OLED (EDID, 240 Hz, RGB range).
+check_display() {
+  local helper="$REPO/scripts/gnome/display-state.py" lines path name edid status snap="/tmp/fgc-display-snapshot.json"
+  lines="$(python3 -I "$helper" connectors 1af4 1050)"
+  [[ "$(grep -c . <<<"$lines")" == 1 ]] || { echo "display: expected one connected virtio-gpu connector with a valid EDID: $lines" >&2; return 1; }
+  IFS=$'\t' read -r path _ _ name edid <<<"$lines"
+  [[ "$(python3 -I "$helper" edid "$path/edid")" == "$edid" ]]
+  status="$(as_user python3 -I "$helper" status "${name#card*-}")"
+  grep -Eq '^current_mode=[0-9]+x[0-9]+@[0-9.]+$' <<<"$status" && grep -Fxq primary=yes <<<"$status"
+  rm -f "$snap"
+  as_user python3 -I "$helper" snapshot "$snap"
+  [[ "$(as_user python3 -I "$helper" restore "$snap")" == 'Layout unchanged; no display mutation' && ! -e "$snap" ]]
+  echo "PASS: display identity and Mutter state on $name (kernel EDID sha256 $edid; $(grep '^current_mode=' <<<"$status"))"
+}
 settle_session() {
   require_session
   check_extensions
@@ -409,6 +426,7 @@ CONF
   session)
     require_session
     check_extensions
+    check_display
     for key in download-updates allow-updates; do
       [[ "$(as_user gsettings get org.gnome.software "$key")" == false ]]
       [[ "$(as_user gsettings writable org.gnome.software "$key")" == false ]]
