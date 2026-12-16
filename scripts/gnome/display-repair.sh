@@ -9,6 +9,8 @@ mkdir -p "$state_root"
 action="${1:---check}"
 case "$action" in --check|--snapshot|--restore|--reset-certified) ;; *) echo 'Usage: display-repair [--check|--snapshot|--restore|--reset-certified]' >&2; exit 2;; esac
 [[ "$action" != --snapshot ]] || rm -f "$state_root/display-before-suspend.json"
+# A restore attempt that stops before its outcome is recorded must not leave an earlier success behind.
+[[ "$action" != --restore ]] || rm -f "$state_root/display-repair-last.txt"
 policy="$state_root/display-policy.env"
 [[ ! -r "$policy" ]] || source "$policy"
 profile="$state_root/display-profile.env"

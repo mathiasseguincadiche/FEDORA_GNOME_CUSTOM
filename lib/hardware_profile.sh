@@ -91,6 +91,17 @@ hardware_display_profile_path() {
   printf '%s/hardware/display-profile.env\n' "$STATE_ROOT"
 }
 
+# Screen confirmed by baseline-doctor reenroll-display, until certify binds it.
+hardware_display_reenroll_path() {
+  printf '%s/hardware/display-reenroll.env\n' "$STATE_ROOT"
+}
+hardware_b580_reenroll_edid_sha256() {
+  local value
+  value="$(evidence_marker_value "$(hardware_display_reenroll_path)" edid_sha256 2>/dev/null || true)"
+  [[ "$value" =~ ^[0-9a-f]{64}$ ]] || return 1
+  printf '%s\n' "$value"
+}
+
 hardware_b580_capture_display_profile() {
   runtime_is_baremetal || return "$EXIT_SECURITY_BLOCK"
   local -a connectors=()
@@ -101,6 +112,10 @@ hardware_b580_capture_display_profile() {
   (( ${#connectors[@]} == 1 )) || return 1
   IFS=$'\t' read -r path bdf card name edid <<<"${connectors[0]}"
   [[ "$edid" =~ ^[0-9a-f]{64}$ && -n "$bdf" && -n "$card" ]] || return 1
+  # After a re-enrollment, only the screen the user confirmed can be certified.
+  if [[ -e "$(hardware_display_reenroll_path)" ]]; then
+    [[ "$edid" == "$(hardware_b580_reenroll_edid_sha256)" ]] || return 1
+  fi
   marker="$(hardware_display_profile_path)"
   user_marker="${XDG_STATE_HOME:-$HOME/.local/state}/fedora-gnome-custom/display-profile.env"
   payload="$(
@@ -116,6 +131,7 @@ hardware_b580_capture_display_profile() {
   printf '%s\n' "$payload" | evidence_atomic_write "$marker" 0600 || return 1
   # The repair service reads the user copy: both copies name the same screen, or none.
   printf '%s\n' "$payload" | evidence_atomic_write "$user_marker" 0600 || { rm -f -- "$marker"; return 1; }
+  rm -f -- "$(hardware_display_reenroll_path)"
 }
 
 hardware_b580_expected_edid_sha256() {
@@ -142,7 +158,8 @@ hardware_b580_certified_connector() {
 }
 
 # EDID identity of the screen the hardware fingerprint covers: the certified
-# screen once the profile exists, before that the single 2560x1440 candidate.
+# screen once the profile exists, after a re-enrollment only the confirmed screen,
+# otherwise (first certification) the single 2560x1440 candidate.
 # Other screens, on the B580 or another GPU, do not change it. Absent or
 # ambiguous: fails, and the fingerprint records it as unavailable.
 hardware_b580_identity_edid_sha256() {
@@ -157,5 +174,8 @@ hardware_b580_identity_edid_sha256() {
   (( ${#connectors[@]} == 1 )) || return 1
   IFS=$'\t' read -r path _ _ _ hash <<<"${connectors[0]}"
   [[ "$hash" =~ ^[0-9a-f]{64}$ ]] || return 1
+  if [[ -e "$(hardware_display_reenroll_path)" ]]; then
+    [[ "$hash" == "$(hardware_b580_reenroll_edid_sha256)" ]] || return 1
+  fi
   printf '%s\n' "$hash"
 }

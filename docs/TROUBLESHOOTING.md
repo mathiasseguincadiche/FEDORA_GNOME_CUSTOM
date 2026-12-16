@@ -168,10 +168,15 @@ Ne jamais ajouter `xe.force_probe` ou `i915.force_probe`.
 **Remplacement de l'écran certifié.** Il s'agit d'une action volontaire, en trois étapes :
 
 1. Brancher uniquement le nouvel écran sur l'Arc B580, en 2560×1440, puis exécuter `./diagnostics/baseline-doctor reenroll-display`. La commande ne modifie rien : elle affiche le candidat (connecteur, GPU, SHA-256 de son EDID validé) et la commande de confirmation. Elle refuse s'il n'y a pas exactement un écran valide.
-2. Après avoir vérifié que c'est bien le nouvel écran, exécuter `./diagnostics/baseline-doctor reenroll-display <sha256>` *(modifie l'état)*. Une empreinte qui ne correspond pas au candidat est refusée. Le retrait porte sur la certification de la baseline, puis sur les deux copies du profil (système et `~/.local/state/fedora-gnome-custom/display-profile.env`). Une interruption laisse un poste non certifié, jamais un profil mixte.
-3. Toutes les preuves de baseline, liées à l'empreinte matérielle, ne correspondent plus. Refaire la qualification complète de la [section 5 du guide](INSTALLATION_GUIDE.md#5-certifier-la-baseline-matérielle), puis `certify`. Cette dernière lie le nouvel écran et écrit les deux copies du profil, ou aucune. Les cycles de veille de la Gate 3 sont à refaire.
+2. Après avoir vérifié que c'est bien le nouvel écran, exécuter `./diagnostics/baseline-doctor reenroll-display <sha256>` *(modifie l'état)*. Une empreinte qui ne correspond pas au candidat est refusée. L'écran confirmé est enregistré (`state/hardware/display-reenroll.env`), puis sont supprimés :
+   - les preuves matérielles de la baseline (`state/baseline/evidence/*.ok`) ;
+   - la certification ;
+   - les deux copies du profil (système et `~/.local/state/fedora-gnome-custom/display-profile.env`).
 
-Rebrancher l'ancien écran ensuite ne le rend pas valide.
+   Une interruption laisse un poste non certifié, jamais un profil mixte.
+3. Refaire la qualification complète de la [section 5 du guide](INSTALLATION_GUIDE.md#5-certifier-la-baseline-matérielle), puis `certify`. Jusque-là, seul l'écran confirmé est accepté : l'ancien écran rebranché, ou tout autre écran, rend l'identité indisponible et bloque les preuves et la certification. `certify` lie l'écran confirmé, écrit les deux copies du profil (ou aucune), puis efface l'enregistrement de confirmation. Les cycles de veille de la Gate 3 sont à refaire.
+
+Une preuve antérieure remise en place ne compte pas : elle ne correspond à l'empreinte d'aucun écran accepté.
 
 **Réparation d'affichage refusée.** `Degraded` (code 4) : le meilleur mode 2560×1440 est hors de 240 ± 1 Hz, rien n'est modifié ; vérifier le câble, le port DisplayPort et le réglage 240 Hz de l'écran. `Unavailable` (code 5) : l'écran n'annonce pas 2560×1440. `N/V` dans `display-doctor` : Mutter ou le journal n'ont pas répondu, ce n'est ni un succès ni la preuve d'une panne ; relancer dans la session GNOME. Le résultat des restaurations automatiques est dans `~/.local/state/fedora-gnome-custom/display-repair-watch.log`. Une ligne `reason=suspend rc=75` (ou `rc=124`, `rc=137` selon la version de `timeout`) indique que la capture d'avant veille n'a pas pu se faire dans le délai de logind : verrou de délai refusé ou non confirmé, réparation en cours, ou Mutter trop lent. Aucun instantané n'est alors conservé, et la restauration de la reprise échoue, de façon visible. Un cycle de veille n'est enregistré en Gate 3 (`record-suspend`) qu'avec la restauration automatique vérifiée de ce cycle. Une réparation manuelle `--reset-certified` ne la remplace pas.
 

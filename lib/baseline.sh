@@ -100,10 +100,9 @@ baseline_require_display_identity() {
 
 # Explicit replacement of the certified screen. Nothing is accepted automatically:
 # the user names the EDID SHA-256 of the single valid 2560x1440 candidate on the
-# B580. The certification and both profile copies are withdrawn, so the identity
-# falls back to that candidate, every earlier evidence no longer matches the
-# hardware fingerprint, and the full baseline qualification must be run again;
-# certify then binds the new screen.
+# B580. That screen is recorded as the only acceptable one, then the hardware
+# evidence, the certification and both profile copies are withdrawn: the full
+# baseline qualification must be run again, and certify binds that screen only.
 baseline_reenroll_display(){
   runtime_is_baremetal || return "$EXIT_SECURITY_BLOCK"
   local confirm="${1:-}" current path bdf card name edid file user_profile
@@ -127,8 +126,16 @@ baseline_reenroll_display(){
     return 1
   fi
   user_profile="${XDG_STATE_HOME:-$HOME/.local/state}/fedora-gnome-custom/display-profile.env"
-  # The certification goes first: an interruption leaves an uncertified state, never a mixed one.
-  for file in "$(baseline_certification_path)" "$(hardware_display_profile_path)" "$user_profile"; do
+  # The confirmed screen is recorded first: from then on it is the only screen the
+  # identity, the evidence and certify accept (the previous one, plugged back, is not).
+  printf 'edid_sha256=%s\nconnector=%s\nbdf=%s\nprevious_edid_sha256=%s\nutc=%s\n' "$edid" "${name#"$card"-}" "$bdf" "${current:-none}" "$(date -u +%FT%TZ)" \
+    | evidence_atomic_write "$(hardware_display_reenroll_path)" 0600 || { log_error BASELINE 'cannot record the confirmed screen; nothing changed'; return 1; }
+  # Then every proof of the previous qualification: hardware evidence, certification,
+  # both profile copies. An interruption leaves an uncertified state, never a mixed one.
+  shopt -s nullglob
+  local -a withdrawn=("$(baseline_evidence_dir)"/*.ok)
+  shopt -u nullglob
+  for file in "${withdrawn[@]}" "$(baseline_certification_path)" "$(hardware_display_profile_path)" "$user_profile"; do
     rm -f -- "$file" && [[ ! -e "$file" ]] || { log_error BASELINE "cannot withdraw $file; re-enrollment incomplete"; return 1; }
   done
   printf 'Previous certified display withdrawn, hardware certification revoked. Run the hardware baseline qualification again, then certify, with only the new screen connected.\n'

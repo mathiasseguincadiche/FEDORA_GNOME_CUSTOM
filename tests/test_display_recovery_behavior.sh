@@ -355,6 +355,8 @@ out = cli('snapshot', str(late), str(time.time() - 1))
 assert out.returncode == 3 and not late.exists() and 'no snapshot' in out.stderr, out
 (work / 'oled.bin').write_bytes(oled); (work / 'other.bin').write_bytes(other)
 (work / 'new.bin').write_bytes(base_block(serial=4321) + cta_block())
+# Screen C: valid, never confirmed by the user.
+tree('third', [('DP-1', 'connected', base_block(serial=5555) + cta_block(), modes_1440)])
 print('python level: PASS')
 PY
 
@@ -418,15 +420,31 @@ SH
   ! HARDWARE_SYSFS_ROOT="$tmp/py/two" baseline_reenroll_display "$new_hash" >/dev/null 2>&1 && kept || { echo 'ambiguous re-enrollment accepted' >&2; exit 1; }
   ! HARDWARE_SYSFS_ROOT="$tmp/py/invalid" baseline_reenroll_display "$new_hash" >/dev/null 2>&1 && kept || { echo 're-enrollment without a valid EDID accepted' >&2; exit 1; }
   [[ "$(HARDWARE_SYSFS_ROOT="$sysfs" baseline_reenroll_display "$oled_hash")" == *'already the certified display'* ]] && kept || { echo 'certified screen re-enrolled' >&2; exit 1; }
+  cp "$(baseline_evidence_dir)/fixture.ok" "$tmp/old-evidence.ok"
   baseline_reenroll_display "$new_hash" >/dev/null || { echo 'confirmed re-enrollment refused' >&2; exit 1; }
   [[ ! -e "$(baseline_certification_path)" && ! -e "$STATE_ROOT/hardware/display-profile.env" && ! -e "$state/display-profile.env" ]] || { echo 'previous certification kept' >&2; exit 1; }
-  ! baseline_evidence_valid fixture || { echo 'evidence of the previous screen still valid' >&2; exit 1; }
+  [[ ! -e "$(baseline_evidence_dir)/fixture.ok" ]] || { echo 'hardware evidence of the previous qualification kept' >&2; exit 1; }
+  grep -Fxq "edid_sha256=$new_hash" "$(hardware_display_reenroll_path)" || { echo 'confirmed screen not recorded' >&2; exit 1; }
+  # An evidence file from before the re-enrollment, put back, never counts: not with
+  # the previous screen A plugged back, not with the confirmed screen B.
+  cp "$tmp/old-evidence.ok" "$(baseline_evidence_dir)/fixture.ok"
+  ! HARDWARE_SYSFS_ROOT="$sysfs" baseline_evidence_valid fixture && ! baseline_evidence_valid fixture || { echo 'evidence from before the re-enrollment reused' >&2; exit 1; }
+  rm "$(baseline_evidence_dir)/fixture.ok"
+  # Re-enrolled to B, then A plugged back, or an unconfirmed screen C: no identity,
+  # no evidence, no certification.
+  for tree in "$sysfs" "$tmp/py/third"; do
+    [[ "$(HARDWARE_SYSFS_ROOT="$tree" baseline_edid_hashes)" == 'edid=unavailable' ]] || { echo "unconfirmed screen identity accepted ($tree)" >&2; exit 1; }
+    ! HARDWARE_SYSFS_ROOT="$tree" baseline_write_evidence fixture PASS 2>/dev/null || { echo "evidence written for an unconfirmed screen ($tree)" >&2; exit 1; }
+    ! HARDWARE_SYSFS_ROOT="$tree" hardware_b580_capture_display_profile && [[ ! -e "$STATE_ROOT/hardware/display-profile.env" ]] || { echo "unconfirmed screen certified ($tree)" >&2; exit 1; }
+  done
   # Requalification: new evidence, then the capture of certify binds the new screen in both copies.
   baseline_write_evidence fixture PASS && baseline_evidence_valid fixture || { echo 'requalification blocked' >&2; exit 1; }
   # A publication failure of the user copy leaves no system copy behind.
   mkdir -p "$tmp/blocked"; : > "$tmp/blocked/fedora-gnome-custom"
   ! XDG_STATE_HOME="$tmp/blocked" hardware_b580_capture_display_profile 2>/dev/null && [[ ! -e "$STATE_ROOT/hardware/display-profile.env" ]] || { echo 'half-published display profile' >&2; exit 1; }
+  [[ -e "$(hardware_display_reenroll_path)" ]] || { echo 'confirmed screen forgotten after a failed publication' >&2; exit 1; }
   hardware_b580_capture_display_profile && grep -Fxq "edid_sha256=$new_hash" "$STATE_ROOT/hardware/display-profile.env" "$state/display-profile.env" || { echo 'new screen not certified' >&2; exit 1; }
+  [[ ! -e "$(hardware_display_reenroll_path)" ]] || { echo 're-enrollment record kept after certification' >&2; exit 1; }
   [[ "$(baseline_edid_hashes)" == "edid=$new_hash" ]] || { echo 'fingerprint does not name the new screen' >&2; exit 1; }
   # The old screen plugged back is not accepted automatically.
   [[ "$(HARDWARE_SYSFS_ROOT="$sysfs" baseline_edid_hashes)" == 'edid=unavailable' ]] || { echo 'previous screen accepted again' >&2; exit 1; }
@@ -509,6 +527,11 @@ first_id="$(awk -F= '$1=="restore_id" {print $2}' "$marker")"
 rm -f "$state/display-before-suspend.json"; T_RESTORE_RC=3 restore; grep -Fxq snapshot_epoch=none "$marker" && ! grep -Fxq "restore_id=$first_id" "$marker" || fail 'restore without snapshot reuses the previous proof'
 T_RESTORE_RC=3 restore
 [[ "$rc" == 3 ]] && grep -Fxq result=failed "$marker" && ! grep -Fxq result=verified "$marker" || fail 'failed restore left a verified marker'
+# A restore that stops before reaching Mutter (here: outside the Wayland session)
+# does not leave the earlier verified marker behind.
+printf '{}\n' > "$state/display-before-suspend.json"; restore; grep -Fxq result=verified "$marker" || fail 'setup: verified restore'
+XDG_SESSION_TYPE=x11 restore
+[[ "$rc" != 0 && ! -e "$marker" ]] || fail 'restore failing early left an earlier verified marker'
 reset
 [[ "$rc" == 0 ]] && grep -Fxq action=reset-certified "$marker" && ! grep -q '^action=restore' "$marker" || fail 'manual reset recorded as an automatic restore'
 # 18. A recovery already running holds the lock: the manual reset waits, then refuses.

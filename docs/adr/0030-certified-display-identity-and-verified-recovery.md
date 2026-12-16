@@ -40,18 +40,18 @@ Vérifié aussi avec le vrai Mutter : `gdbus monitor` survit à un redémarrage 
    - Une capture trop tardive, impossible ou interrompue ne laisse aucun instantané ; l'ancien est supprimé.
    - Le verrou de délai est relâché dans tous les cas : la mise en veille n'est jamais retenue au-delà du délai.
 8. **Preuve de restauration liée au cycle.**
-   - `--restore` écrit toujours un marqueur, avec : `result=verified|failed`, `boot_id`, un identifiant unique, la date de l'instantané consommé et la sienne. Un échec remplace donc un succès antérieur.
+   - `--restore` supprime d'abord le marqueur précédent, puis écrit toujours un marqueur, avec : `result=verified|failed`, `boot_id`, un identifiant unique, la date de l'instantané consommé et la sienne. Un échec, même précoce, ne laisse donc jamais un succès antérieur.
    - `final-certification record-suspend` ne compte un cycle que s'il réunit tous ces points :
      - restauration automatique (`action=restore-preserved-layout`, et non `reset-certified`) vérifiée ;
      - écran certifié ;
      - démarrage courant ;
-     - instantané antérieur au journal de reprise du cycle, et restauration postérieure ;
+     - instantané pris pendant ce cycle : après le journal `post` du cycle précédent et avant le journal `pre` de ce cycle (journaux du hook de veille existant), puis restauration postérieure au journal `post` ;
      - identifiant jamais compté pour un autre cycle (enregistré dans la preuve).
    - Le mécanisme de preuve existant (`suspend-<cycle>.ok`) est réutilisé, sans nouveau moteur.
 9. **Remplacement explicite de l'écran** : `baseline-doctor reenroll-display <sha256>`.
    - Il exige un seul candidat valide et la confirmation de son SHA-256 par l'utilisateur.
-   - Il retire la certification, puis les deux copies du profil. L'identité retombe alors sur ce candidat, sans boucle entre preuve et certification.
-   - Les preuves antérieures ne correspondent plus à l'empreinte : la qualification matérielle complète est obligatoire.
+   - Il enregistre l'écran confirmé, puis supprime les preuves matérielles de la baseline, la certification et les deux copies du profil.
+   - Jusqu'à `certify`, l'identité, les preuves et la capture n'acceptent que l'écran confirmé, ce qui évite toute boucle entre preuve et certification. L'ancien écran rebranché, ou un autre écran, est refusé. La qualification matérielle complète est obligatoire.
    - La capture publie les deux copies du profil ou aucune.
 
 ## Options écartées

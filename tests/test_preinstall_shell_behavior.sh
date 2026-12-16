@@ -129,8 +129,10 @@ for doctor in kernel graphics display storage hardware-components driver usb-res
 done
 printf 'post resume\n' > "$tmp/resume-unique.log"
 post_ts="$(stat -c %Y "$tmp/resume-unique.log")"
+printf 'pre suspend\n' > "$tmp/unique-pre-suspend.log"; touch -d "@$((post_ts - 60))" "$tmp/unique-pre-suspend.log"
+ln -sfn "$tmp/unique-pre-suspend.log" "$tmp/latest-pre.log"
 printf 'epoch=%s\nboot_id=%s\nrestore_id=%s\nsnapshot_epoch=%s\nedid_sha256=edid-current\naction=restore-preserved-layout\nresult=verified\n' \
-  "$post_ts" "$(</proc/sys/kernel/random/boot_id)" "$(</proc/sys/kernel/random/uuid)" "$((post_ts - 1))" > "$HOME/.local/state/fedora-gnome-custom/display-repair-last.txt"
+  "$post_ts" "$(</proc/sys/kernel/random/boot_id)" "$(</proc/sys/kernel/random/uuid)" "$((post_ts - 62))" > "$HOME/.local/state/fedora-gnome-custom/display-repair-last.txt"
 latest_post_resume_log() { echo "$tmp/resume-unique.log"; }
 require_baremetal() { :; }; require_validation_chain() { :; }
 final_fingerprint() { workstation_runtime_fingerprint; }
