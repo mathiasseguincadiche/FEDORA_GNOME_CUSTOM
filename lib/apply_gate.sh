@@ -94,6 +94,26 @@ apply_gate_require_baseline() {
   baseline_certification_valid && baseline_automatic_health_check
 }
 
+# The upstream kernels are unsigned: with the Vanilla Stable channel enabled, the
+# Golden HOST policy requires Secure Boot disabled, and system.kernel refuses it
+# (kernel_lifecycle_require_host_gate). That module runs after system.updates, so
+# the same read-only detection runs here, before the confirmation and again after
+# it, before any module. Anything but "disabled" blocks; the firmware is never
+# changed.
+apply_gate_require_secure_boot_disabled() {
+  is_true "${ENABLE_KERNEL_VANILLA_STABLE:-true}" || return 0
+  declare -F kernel_lifecycle_secure_boot_state >/dev/null || source "$REPO_ROOT/lib/kernel_lifecycle.sh"
+  local state
+  state="$(kernel_lifecycle_secure_boot_state)" || state=''
+  case "$state" in
+    disabled) return 0 ;;
+    enabled) ui_error 'Secure Boot is enabled; the unsigned upstream kernel is blocked by the Golden HOST policy. Nothing was changed. Disable Secure Boot in the UEFI setup yourself, reboot, then run the dry-run and the APPLY again.' ;;
+    unknown) ui_error 'Secure Boot state cannot be proven disabled (mokutil and the EFI SecureBoot variable are unreadable); APPLY is blocked fail-closed. Nothing was changed.' ;;
+    *) ui_error 'Secure Boot detection failed or returned an unexpected state; APPLY is blocked fail-closed. Nothing was changed.' ;;
+  esac
+  return "$EXIT_SECURITY_BLOCK"
+}
+
 # The dry-run already selected a kernel; the repositories may have changed since,
 # so the gate selects again, read-only, and shows the target before the
 # confirmation. apply_gate_confirm_kernel_target repeats the selection after the
@@ -165,6 +185,7 @@ apply_gate_open() {
   apply_gate_require_dryrun || { ui_error 'dry-run proof is missing/stale for the current commit, effective configuration, module plan or hardware fingerprint'; return "$EXIT_SECURITY_BLOCK"; }
   apply_gate_require_baseline || { ui_error 'hardware baseline certification missing or invalid for the current hardware/BIOS fingerprint'; return "$EXIT_SECURITY_BLOCK"; }
   apply_gate_require_backup || { ui_error 'pre-APPLY Borg archive is missing, stale, no longer readable, or does not match current commit/config/hardware'; return "$EXIT_SECURITY_BLOCK"; }
+  apply_gate_require_secure_boot_disabled || return $?
   apply_gate_require_kernel_target || { ui_error 'no complete stable kernel can be verified in the authorized repositories (or kernel.org is unreachable); APPLY would stop at the kernel step after earlier changes. Retry later; nothing was changed'; return "$EXIT_SECURITY_BLOCK"; }
   apply_gate_require_extension_rpms || { ui_error 'the qualified Fedora RPM builds of Dash to Dock or AppIndicator are not all in the local cache, or a cached copy fails verification (profiles/fedora45/gnome-rpms.json); APPLY would stop at the GNOME extensions step after earlier changes. Run ./control.sh artifacts fetch, then the dry-run again; nothing was changed'; return "$EXIT_SECURITY_BLOCK"; }
   apply_gate_require_extension_archives || { ui_error 'the qualified GNOME extension archives (Gtk4 DING, Show Desktop Button, Vitals, Tiling Assistant; profiles/fedora45/gnome-extensions.lock) are not all in the local cache, or a cached copy fails verification; APPLY would stop at a GNOME step after earlier changes. Run ./control.sh artifacts fetch, then the dry-run again; nothing was changed'; return "$EXIT_SECURITY_BLOCK"; }

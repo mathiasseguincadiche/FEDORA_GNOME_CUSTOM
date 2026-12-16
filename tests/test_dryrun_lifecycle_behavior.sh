@@ -40,7 +40,9 @@ reset_cache
 cp "$ROOT/install.sh" "$fixture/"
 cp "$ROOT/lib/apply_gate.sh" "$ROOT/lib/evidence.sh" "$fixture/lib/"
 printf 'install_lock_acquire() { :; }\n' > "$fixture/lib/install_lock.sh"
-printf 'apply_incident_require_clear() { :; }\napply_incident_begin() { :; }\napply_incident_close() { :; }\n' > "$fixture/lib/apply_incident.sh"
+# The stand-in body is written literally; STATE_ROOT expands when it runs.
+# shellcheck disable=SC2016
+printf 'apply_incident_require_clear() { :; }\napply_incident_begin() { echo opened > "$STATE_ROOT/incident-opened"; }\napply_incident_close() { :; }\n' > "$fixture/lib/apply_incident.sh"
 cat > "$fixture/lib/bootstrap.sh" <<'BOOT'
 # Load real libraries before defining fixture overrides: sourcing during
 # engine_bootstrap would replace the test's identity and APPLY callbacks.
@@ -66,6 +68,13 @@ apply_gate_require_clean_git() { return 0; }
 apply_gate_require_live_proof() { :; }
 apply_gate_require_backup() { :; }
 config_load() { :; }
+# Secure Boot detection outcome, read from a file so that it can change while the
+# confirmation waits; every call is counted. The gate check that reads it,
+# apply_gate_require_secure_boot_disabled, is the real one.
+kernel_lifecycle_secure_boot_state() {
+  echo sb >> "$STATE_ROOT/sb-calls"
+  case "$(cat "$STATE_ROOT/sb")" in fail) return 1 ;; *) cat "$STATE_ROOT/sb" ;; esac
+}
 orchestrator_run_all() {
   echo started > "$STATE_ROOT/modules-started"
   [[ ! -e "$STATE_ROOT/dryrun-$(repo_commit).ok" ]] || return 91
@@ -84,6 +93,8 @@ orchestrator_report() {
 # Other APPLY gates are verified separately in their own real behavior tests.
 apply_gate_open() {
   apply_gate_require_dryrun || return 1
+  # First Secure Boot check: the real gate function, before the confirmation.
+  apply_gate_require_secure_boot_disabled || return $?
   # First cache check: the real gate function, before the confirmation.
   apply_gate_require_extension_rpms || return 50
   apply_gate_require_extension_archives || return 50
@@ -94,15 +105,21 @@ apply_gate_open() {
     rpm-corrupted) printf 'tampered\n' >> "$STATE_ROOT/artifacts/gnome-rpms/fixture.rpm" ;;
     archive-vanished) rm -f "$STATE_ROOT/artifacts/gnome-extensions/fixture.zip" ;;
     archive-corrupted) printf 'tampered\n' >> "$STATE_ROOT/artifacts/gnome-extensions/fixture.zip" ;;
+    # The confirmation waits; meanwhile Secure Boot is reported enabled, unknown or
+    # undetectable (simulated: a running session cannot change the firmware).
+    sb-enabled) echo enabled > "$STATE_ROOT/sb" ;;
+    sb-unknown) echo unknown > "$STATE_ROOT/sb" ;;
+    sb-fail) echo fail > "$STATE_ROOT/sb" ;;
   esac
 }
 # The second kernel selection itself is verified in test_apply_gate_behavior.sh;
 # here only its place: after the confirmation, before any module.
-apply_gate_confirm_kernel_target() { [[ "${T_SCENARIO:-}" != kernel-changed ]] || return 50; }
-orchestrator_capture_rpm_inventory() { :; }
+apply_gate_confirm_kernel_target() { echo kernel >> "$STATE_ROOT/kernel-confirmed"; [[ "${T_SCENARIO:-}" != kernel-changed ]] || return 50; }
+orchestrator_capture_rpm_inventory() { echo "$1" >> "$STATE_ROOT/rpm-inventory"; }
 BOOT
 proof="$fixture/state/dryrun-$(printf '%040d' 1).ok"
 printf '2\n' > "$fixture/state/config"
+echo disabled > "$fixture/state/sb"
 run() { bash "$fixture/install.sh" "$@"; }
 valid() { run --dry-run; [[ -s "$proof" ]]; }
 for scenario in fail interrupted changed report-fail invalid-catalog; do
@@ -136,6 +153,39 @@ for scenario in rpm-vanished rpm-corrupted archive-vanished archive-corrupted; d
   [[ ! -e "$fixture/state/modules-started" ]] || { echo "$scenario: a module started" >&2; exit 1; }
   [[ -s "$proof" ]] || { echo "$scenario: the refused APPLY consumed the dry-run proof" >&2; exit 1; }
 done
+# Secure Boot: refused before the confirmation (enabled, unknown, failed detection),
+# or after it when the state changed while the confirmation waited. Every refusal
+# comes before the incident, the RPM inventory, the kernel confirmation and any
+# module, and keeps the dry-run proof.
+sb_refused() {  # sb_refused <label> <expected Secure Boot calls> <message fragment>
+  local label="$1" want="$2" fragment="$3"
+  [[ "$rc_out" == 50 ]] || { echo "$label: not refused with EXIT_SECURITY_BLOCK (rc=$rc_out): $out" >&2; exit 1; }
+  grep -Fq "$fragment" <<<"$out" || { echo "$label: wrong refusal: $out" >&2; exit 1; }
+  [[ "$(wc -l < "$fixture/state/sb-calls")" == "$want" ]] || { echo "$label: Secure Boot checked $(wc -l < "$fixture/state/sb-calls") times, expected $want" >&2; exit 1; }
+  for marker in modules-started incident-opened rpm-inventory kernel-confirmed; do
+    [[ ! -e "$fixture/state/$marker" ]] || { echo "$label: $marker after the Secure Boot refusal" >&2; exit 1; }
+  done
+  [[ -s "$proof" ]] || { echo "$label: the refused APPLY consumed the dry-run proof" >&2; exit 1; }
+}
+sb_reset() {  # sb_reset <initial state>
+  printf '2\n' > "$fixture/state/config"; reset_cache; echo disabled > "$fixture/state/sb"; valid
+  rm -f "$fixture/state/modules-started" "$fixture/state/incident-opened" "$fixture/state/rpm-inventory" "$fixture/state/kernel-confirmed" "$fixture/state/sb-calls"
+  echo "$1" > "$fixture/state/sb"
+}
+for state in enabled unknown fail; do
+  sb_reset "$state"; rc_out=0; out="$(run --apply 2>&1)" || rc_out=$?
+  fragment='Secure Boot detection failed'; [[ "$state" != enabled ]] || fragment='Secure Boot is enabled'; [[ "$state" != unknown ]] || fragment='cannot be proven disabled'
+  sb_refused "before the confirmation, $state" 1 "$fragment"
+done
+for scenario in sb-enabled sb-unknown sb-fail; do
+  sb_reset disabled; rc_out=0; out="$(T_SCENARIO="$scenario" run --apply 2>&1)" || rc_out=$?
+  fragment='Secure Boot detection failed'; [[ "$scenario" != sb-enabled ]] || fragment='Secure Boot is enabled'; [[ "$scenario" != sb-unknown ]] || fragment='cannot be proven disabled'
+  sb_refused "during the confirmation, $scenario" 2 "$fragment"
+done
+sb_reset disabled
+run --apply
+[[ "$(wc -l < "$fixture/state/sb-calls")" == 2 ]] || { echo 'Secure Boot not checked before and after the confirmation' >&2; exit 1; }
+[[ -e "$fixture/state/incident-opened" && -e "$fixture/state/modules-started" ]] || { echo 'valid APPLY with Secure Boot disabled did not start' >&2; exit 1; }
 printf '2\n' > "$fixture/state/config"; reset_cache
 valid; rm -f "$fixture/state/modules-started"
 run --apply
@@ -143,4 +193,4 @@ run --apply
 [[ ! -e "$proof" ]]
 if run --apply; then echo 'Consumed proof authorized another APPLY' >&2; exit 1; fi
 valid
-echo 'Dry-run lifecycle: PASS (failure, interruption, identity drift, extension RPM or archive vanished or altered during the confirmation, report failure, collect-all and consumed proof)'
+echo 'Dry-run lifecycle: PASS (failure, interruption, identity drift, Secure Boot not disabled before or during the confirmation, extension RPM or archive vanished or altered during the confirmation, report failure, collect-all and consumed proof)'

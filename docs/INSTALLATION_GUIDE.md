@@ -1,7 +1,7 @@
 # Guide d'installation neuve — Fedora 45 Workstation / GNOME 51
 
 > Mise à jour : 2026-12-16 · Responsable : @mathiasseguincadiche
-> Dernière vérification : 2026-12-16 — lot 5 : parcours relu étape par étape contre `install.sh`, `lib/apply_gate.sh`, `lib/validation_gates.sh`, `lib/baseline.sh`, `diagnostics/baseline-doctor`, `diagnostics/final-certification` et `installer/lib/generate-kickstart.sh` (préconditions, privilèges, délais, refus) — matériel : non vérifié
+> Dernière vérification : 2026-12-16 — Secure Boot vérifié par la Gate APPLY avant et après la confirmation, relu contre `lib/apply_gate.sh` et `install.sh` ; lot 5 : parcours relu étape par étape contre `install.sh`, `lib/apply_gate.sh`, `lib/validation_gates.sh`, `lib/baseline.sh`, `diagnostics/baseline-doctor`, `diagnostics/final-certification` et `installer/lib/generate-kickstart.sh` (préconditions, privilèges, délais, refus) — matériel : non vérifié
 
 Installer une workstation ne se résume pas à lancer un script. Avant chaque modification, ce projet demande de **vérifier le point de départ**, **prévoir un retour arrière** et **conserver une preuve du résultat**.
 
@@ -445,7 +445,7 @@ cible externe prouvée (ext4, 20 Gio libres au minimum)
 ./install.sh --apply
 ```
 
-L'APPLY vérifie d'abord ses préconditions, **avant toute modification** ; il demande ensuite de taper exactement `APPLY FEDORA 45 WORKSTATION`, puis revérifie les identités, les preuves, la cible noyau et le cache des extensions. Il refuse, sans rien modifier :
+L'APPLY vérifie d'abord ses préconditions, **avant toute modification** ; il demande ensuite de taper exactement `APPLY FEDORA 45 WORKSTATION`, puis revérifie les identités, les preuves, Secure Boot, la cible noyau et le cache des extensions. Il refuse, sans rien modifier :
 
 - une exécution hors du PC physique (VM, conteneur, CI, session Live) ;
 - `REAL_MACHINE_APPROVED` différent de `true`, ou un terminal non interactif ;
@@ -454,14 +454,13 @@ L'APPLY vérifie d'abord ses préconditions, **avant toute modification** ; il d
 - un dry-run absent ou périmé pour le commit, la configuration effective, le plan ou l'empreinte matérielle ;
 - une baseline absente ou périmée ;
 - une sauvegarde pré-APPLY absente, inaccessible, de plus de 24 heures ou liée à un autre état ;
+- Secure Boot actif, indéterminé ou non détectable, avant ou juste après la confirmation (lecture seule par `mokutil --sb-state` ou la variable EFI ; le projet ne modifie jamais l'UEFI) ;
 - aucun noyau stable complet vérifiable, ou une cible noyau qui change entre l'affichage et la confirmation (la cible est sélectionnée avant la confirmation, puis de nouveau juste après ; relancer l'APPLY pour examiner la nouvelle cible) ;
 - un des deux RPM ou une des quatre archives d'extensions GNOME absents du cache local ou altérés, avant ou juste après la confirmation (vérification en lecture seule, sans réseau) ;
 - un incident APPLY antérieur encore ouvert.
 
 Lancer `./install.sh --apply` depuis le **compte de bureau**, jamais avec `sudo` : les modules demandent `sudo` eux-mêmes pour chaque modification, et le module `system.preflight` refuse explicitement root.
 
-> [!WARNING]
-> **Secure Boot n'est pas contrôlé par cette porte d'entrée.** Le dry-run refuse Secure Boot actif ou indéterminé, mais pendant l'APPLY ce contrôle n'intervient qu'au module `system.kernel`, **après** le module `system.updates` qui installe et met à jour des paquets. Ne pas modifier l'UEFI entre le dry-run et l'APPLY ; en cas de doute, vérifier `mokutil --sb-state` (attendu : `SecureBoot disabled`) juste avant de lancer l'APPLY. Cet écart est signalé comme défaut logiciel séparé ; la documentation ne le corrige pas.
 
 Parmi les modules appliqués :
 
@@ -564,7 +563,7 @@ Chaque cause ci-dessous reste une hypothèse tant que la vérification indiquée
 | APPLY refusé : support Borg absent ou archive introuvable | Vérifier le montage et `./diagnostics/backup-doctor` | Rebrancher le support ou refaire la [sauvegarde vérifiée](#7-créer-la-sauvegarde-pré-apply). |
 | APPLY refusé : marqueur pré-APPLY trop ancien (24 h par défaut) | Examiner `state/preapply-backup.ok` et `BACKUP_MAX_AGE_HOURS` | **Avant un premier APPLY**, refaire la sauvegarde sous l'état validé ([section 7](#7-créer-la-sauvegarde-pré-apply)). |
 | Dry-run en échec sur `system.kernel`, ou APPLY refusé : « No complete stable … set », « no complete stable kernel can be verified » ou « The kernel target changed during the confirmation » | le message lui-même : il nomme la cible, la stable kernel.org et les paquets manquants | Rien n'a été modifié. Vérifier le réseau, puis relancer le dry-run ou l'APPLY. Un simple retard du COPR n'est pas une erreur : la version disponible est installée. |
-| Dry-run en échec ou APPLY arrêté au module `system.kernel` : Secure Boot actif ou état indéterminé | `mokutil --sb-state` | Désactiver Secure Boot dans l'UEFI. Si l'arrêt survient pendant un APPLY, des paquets ont déjà été mis à jour : suivre le [diagnostic d'un APPLY partiel](TROUBLESHOOTING.md#apply-commencé-puis-interrompu) avant toute nouvelle tentative. |
+| Dry-run en échec au module `system.kernel`, ou APPLY refusé : « Secure Boot is enabled », « Secure Boot state cannot be proven disabled » ou « Secure Boot detection failed » | `mokutil --sb-state` (attendu : `SecureBoot disabled`) | Rien n'a été modifié : l'APPLY vérifie Secure Boot avant la confirmation puis juste après, avant tout module. Désactiver soi-même Secure Boot dans l'UEFI, redémarrer, puis refaire le dry-run et l'APPLY. |
 | APPLY commencé puis échoué : Fedora potentiellement modifié en partie | Rapports `reports/run-<identifiant>.json` et journaux `logs/<identifiant>/` | **Ne pas relancer automatiquement** ; diagnostiquer l'état partiel et choisir réparation ou reprise en staging ([procédure](TROUBLESHOOTING.md#installation-et-apply)). Refaire ensuite les contrôles autorisés. |
 | Démarrage sur N-1 ou échec du noyau N | `./control.sh kernel status` et journal du boot précédent | `./control.sh kernel rollback` ; si aucun noyau amont ne démarre, choisir Fedora dans GRUB ([dépannage](TROUBLESHOOTING.md)), puis vérifier avec `kernel-doctor`. |
 

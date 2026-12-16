@@ -1,7 +1,7 @@
 # Dépannage
 
 > Mise à jour : 2026-12-16 · Responsable : @mathiasseguincadiche
-> Dernière vérification : 2026-12-16 — lot 5 : renvois vers la procédure de panne de `/data` et exigence d'écran de la baseline relus contre `lib/baseline.sh` ; vérification précédente : 2026-11-09 — restauration d'urgence et distinction diagnostic/préparation APPLY revues contre les scripts — matériel : non vérifié
+> Dernière vérification : 2026-12-16 — refus Secure Boot de la Gate APPLY relu contre `lib/apply_gate.sh` ; lot 5 : renvois vers la procédure de panne de `/data` et exigence d'écran de la baseline relus contre `lib/baseline.sh` ; vérification précédente : 2026-11-09 — restauration d'urgence et distinction diagnostic/préparation APPLY revues contre les scripts — matériel : non vérifié
 
 Ce guide part d'un **symptôme**. Méthode : observer, diagnostiquer, corriger le minimum, puis revalider. Commencer par l'état réel :
 
@@ -89,7 +89,7 @@ git status --short
 ./diagnostics/backup-doctor --certify-status
 ```
 
-Causes courantes : exécution hors du PC physique (VM, conteneur, WSL), dépôt Git modifié, dry-run absent ou d'un autre état, baseline incomplète, sauvegarde pré-APPLY absente ou illisible, Secure Boot actif ou indéterminé, `REAL_MACHINE_APPROVED=true` absent de `config/local.conf`, phrase de confirmation incorrecte. Changer `config/local.conf` impose de refaire le dry-run puis la sauvegarde.
+Causes courantes : exécution hors du PC physique (VM, conteneur, WSL), dépôt Git modifié, dry-run absent ou d'un autre état, baseline incomplète, sauvegarde pré-APPLY absente ou illisible, Secure Boot actif, indéterminé ou non détectable (vérifié avant la confirmation puis juste après, avant tout module ; rien n'est modifié), `REAL_MACHINE_APPROVED=true` absent de `config/local.conf`, phrase de confirmation incorrecte. Changer `config/local.conf` impose de refaire le dry-run puis la sauvegarde.
 
 **Après avoir identifié et corrigé la cause**, et seulement si aucun APPLY n'a encore commencé, reprendre les préparations dans l'ordre :
 
