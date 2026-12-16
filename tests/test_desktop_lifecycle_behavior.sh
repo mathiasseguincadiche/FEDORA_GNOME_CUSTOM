@@ -167,11 +167,19 @@ rc=0; DRY_RUN=false gnome_extensions_postcheck || rc=$?
 marker="$HOME/.local/state/fedora-gnome-custom/display-repair-last.txt"
 mkdir -p "$(dirname "$marker")"
 now="$(date +%s)"
-resume() { # resume NAME POST_AGE MARKER_AGE : a new physical resume cycle
-  printf 'post-resume %s\n' "$1" > "$tmp/var/suspend/$1.log"
-  ln -sfn "$tmp/var/suspend/$1.log" "$tmp/var/suspend/latest-post.log"
-  touch -d "@$((now - $2))" "$tmp/var/suspend/$1.log"
-  printf 'edid_sha256=fixture-edid\n' > "$marker"; touch -d "@$((now - $3))" "$marker"
+boot_id="$(</proc/sys/kernel/random/boot_id)"
+resume() { # resume NAME POST_AGE MARKER_AGE [KEY=VALUE...] : a new physical resume cycle
+  # and the watcher's restore marker, as display-repair --restore writes it.
+  local name="$1" post_age="$2" marker_age="$3" kv; shift 3
+  printf 'post-resume %s\n' "$name" > "$tmp/var/suspend/$name.log"
+  ln -sfn "$tmp/var/suspend/$name.log" "$tmp/var/suspend/latest-post.log"
+  touch -d "@$((now - post_age))" "$tmp/var/suspend/$name.log"
+  printf 'utc=x\nepoch=%s\nboot_id=%s\nrestore_id=%s\nsnapshot_epoch=%s\nconnector=DP-1\nedid_sha256=fixture-edid\naction=restore-preserved-layout\nresult=verified\n' \
+    "$((now - marker_age))" "$boot_id" "$(</proc/sys/kernel/random/uuid)" "$((now - post_age - 5))" > "$marker"
+  for kv in "$@"; do
+    if grep -q "^${kv%%=*}=" "$marker"; then sed -i "s|^${kv%%=*}=.*|$kv|" "$marker"; else printf '%s\n' "$kv" >> "$marker"; fi
+  done
+  touch -d "@$((now - marker_age))" "$marker"
 }
 record() { rm -f "$T_LOG"; bash "$fixture/diagnostics/final-certification" record-suspend > "$tmp/out" 2>&1; }
 evidence_count() { { find "$fixture/state/final/evidence" -name 'suspend-*.ok' 2>/dev/null || true; } | wc -l; }
@@ -202,6 +210,21 @@ rm "$fixture/state/final/evidence/suspend-copy.ok"
 resume cycle-2 20 30; rejected 'display repair from before the resume accepted'
 resume cycle-2 700 10; rejected 'stale post-resume evidence accepted'
 resume cycle-2 400 350; rejected 'stale display repair marker accepted'
+# The display proof is the automatic restore of this cycle, nothing else.
+first_restore="$(awk -F= '$1=="display_restore_id" {print $2}' "$evidence")"
+[[ "$first_restore" =~ ^[0-9a-f-]{36}$ ]] && grep -Fxq display_restore=restore-preserved-layout "$evidence" || fail 'suspend evidence does not name its display restore'
+# Automatic restore failed, then a manual reset-certified succeeded: not this cycle's proof.
+resume cycle-2 20 10 action=reset-certified mode=2560x1440@239.970 mode_class=tolerance
+rejected 'manual reset-certified after a failed automatic restore counted as a cycle'
+grep -Fq 'action is reset-certified' "$tmp/out" || fail 'manual repair not reported as such'
+resume cycle-2 20 10 result=failed; rejected 'failed automatic restore counted as a cycle'
+resume cycle-2 20 10 edid_sha256=other-screen; rejected 'restore of another screen accepted'
+resume cycle-2 20 10 boot_id=00000000-0000-0000-0000-000000000000; rejected 'restore from another boot accepted'
+resume cycle-2 20 10 snapshot_epoch="$((now - 15))"; rejected 'snapshot taken after the resume accepted'
+resume cycle-2 20 10 snapshot_epoch=none; rejected 'restore without snapshot accepted'
+resume cycle-2 20 10 epoch="$((now - 30))"; rejected 'restore recorded before the resume accepted'
+resume cycle-2 20 10 restore_id="$first_restore"; rejected 'restore of another cycle reused'
+grep -Fq 'already counted for another cycle' "$tmp/out" || fail 'reused restore not reported'
 resume cycle-2 20 10
 T_JOURNAL_RC=1 rejected 'cycle with critical kernel signals accepted'
 T_DOCTOR_RC=1 rejected 'cycle with a failing doctor accepted'

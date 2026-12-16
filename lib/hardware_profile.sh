@@ -113,8 +113,9 @@ hardware_b580_capture_display_profile() {
     printf 'mode=%sx%s\n' "${DISPLAY_TARGET_WIDTH:-2560}" "${DISPLAY_TARGET_HEIGHT:-1440}"
     printf 'utc=%s\n' "$(date -u +%FT%TZ)"
   )"
-  printf '%s\n' "$payload" | evidence_atomic_write "$marker" 0600
-  printf '%s\n' "$payload" | evidence_atomic_write "$user_marker" 0600
+  printf '%s\n' "$payload" | evidence_atomic_write "$marker" 0600 || return 1
+  # The repair service reads the user copy: both copies name the same screen, or none.
+  printf '%s\n' "$payload" | evidence_atomic_write "$user_marker" 0600 || { rm -f -- "$marker"; return 1; }
 }
 
 hardware_b580_expected_edid_sha256() {

@@ -241,13 +241,16 @@ def validate_restore(saved, state):
 class Mutter:
     """Live adapter; every other function is tested without D-Bus."""
 
-    def __init__(self, attempts=3, delay=1.0):
+    def __init__(self, attempts=3, delay=1.0, timeout_ms=5000):
         from gi.repository import Gio, GLib
         self.Gio, self.GLib = Gio, GLib
-        self.attempts, self.delay = attempts, delay
+        self.attempts, self.delay, self.timeout_ms = attempts, delay, timeout_ms
+        flags = (Gio.DBusProxyFlags.DO_NOT_AUTO_START | Gio.DBusProxyFlags.DO_NOT_LOAD_PROPERTIES
+                 | Gio.DBusProxyFlags.DO_NOT_CONNECT_SIGNALS)
         try:
+            # No property load at creation: every D-Bus wait is bounded by timeout_ms.
             self.proxy = Gio.DBusProxy.new_for_bus_sync(
-                Gio.BusType.SESSION, Gio.DBusProxyFlags.DO_NOT_AUTO_START, None,
+                Gio.BusType.SESSION, flags, None,
                 'org.gnome.Mutter.DisplayConfig', '/org/gnome/Mutter/DisplayConfig',
                 'org.gnome.Mutter.DisplayConfig', None)
         except GLib.Error as error:
@@ -258,7 +261,7 @@ class Mutter:
         for attempt in range(self.attempts):
             try:
                 return self.proxy.call_sync('GetCurrentState', None,
-                                            self.Gio.DBusCallFlags.NONE, 5000, None).unpack()
+                                            self.Gio.DBusCallFlags.NONE, self.timeout_ms, None).unpack()
             except self.GLib.Error as error:
                 if attempt + 1 == self.attempts:
                     raise ConnectionError(f'Mutter DisplayConfig unavailable: {error.message}') from error
@@ -295,11 +298,14 @@ def write_private(path, text):
             os.unlink(name)
 
 
-def do_snapshot(mutter, path):
+def do_snapshot(mutter, path, deadline=None):
+    """Save the layout; with a deadline (pre-sleep), a late capture is discarded."""
     # Delete an older cycle's snapshot before attempting to capture a new one.
     path.unlink(missing_ok=True)
     saved = snapshot(mutter.current())
     saved['boot_id'] = boot_id()
+    if deadline is not None and time.time() > deadline:
+        raise TimeoutError('the pre-sleep layout was read after its deadline; no snapshot kept')
     write_private(path, json.dumps(saved))
 
 
@@ -348,6 +354,15 @@ def main(argv):
             print(f'{path}\t{bdf}\t{card}\t{name}\t{digest}')
         return 0
     try:
+        if action == 'snapshot' and len(args) == 2:
+            # Pre-sleep capture: one D-Bus attempt, bounded by the deadline (epoch seconds).
+            deadline = float(args[1])
+            Path(args[0]).unlink(missing_ok=True)
+            remaining = deadline - time.time()
+            if remaining <= 0:
+                raise TimeoutError('no time left before sleep; no snapshot taken')
+            do_snapshot(Mutter(attempts=1, timeout_ms=max(1, int(remaining * 1000))), Path(args[0]), deadline)
+            return 0
         mutter = Mutter()
         if action in ('snapshot', 'restore') and len(args) == 1:
             (do_snapshot if action == 'snapshot' else do_restore)(mutter, Path(args[0]))
@@ -368,7 +383,7 @@ def main(argv):
             if status['rgb_range'] is None:
                 print('rgb_range=unverified')
             return 1 if problems else 0
-    except (ConnectionError, LookupError) as error:
+    except (ConnectionError, LookupError, TimeoutError) as error:
         print(error, file=sys.stderr)
         return EXIT_UNAVAILABLE
     raise SystemExit(f'Invalid arguments for {action}')

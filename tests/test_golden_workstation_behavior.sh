@@ -42,7 +42,11 @@ for command in findmnt xdg-user-dir semanage restorecon drm_info nautilus; do fa
 fake lsblk 'if [[ "$*" == "-dn -o SERIAL "* ]]; then echo " FIXTURE123 "; else echo "nvme0n1 CT1000T705SSD3 FIXTURE123 1T nvme"; fi'
 fake pgrep 'exit "${T_PGREP_RC:-1}"'
 fake gdctl 'printf "%s\n" "Monitors:" "└──Monitor DP-1 (Fixture 27\")"'
-fake systemd-inhibit 'printf "inhibit %s\n" "$*" >> "$T_LOG"; exec sleep 30'
+fake systemd-inhibit 'if [[ "$1" == --list ]]; then
+  [[ ! -s "$T_LOG.inhibit" ]] || printf "Fedora GNOME Custom display watch 1000 user %s sleep sleep Save delay\n" "$(<"$T_LOG.inhibit")"; exit 0
+fi
+printf "inhibit %s\n" "$*" >> "$T_LOG"; printf "%s\n" "$$" > "$T_LOG.inhibit"; exec sleep 30'
+fake busctl 'echo "t 5000000"'
 fake systemctl 'exit 0'
 export PATH="$tmp/bin:$PATH"
 

@@ -128,7 +128,9 @@ for doctor in kernel graphics display storage hardware-components driver usb-res
   chmod +x "$REPO_ROOT/diagnostics/$doctor-doctor"
 done
 printf 'post resume\n' > "$tmp/resume-unique.log"
-printf 'display repair\n' > "$HOME/.local/state/fedora-gnome-custom/display-repair-last.txt"
+post_ts="$(stat -c %Y "$tmp/resume-unique.log")"
+printf 'epoch=%s\nboot_id=%s\nrestore_id=%s\nsnapshot_epoch=%s\nedid_sha256=edid-current\naction=restore-preserved-layout\nresult=verified\n' \
+  "$post_ts" "$(</proc/sys/kernel/random/boot_id)" "$(</proc/sys/kernel/random/uuid)" "$((post_ts - 1))" > "$HOME/.local/state/fedora-gnome-custom/display-repair-last.txt"
 latest_post_resume_log() { echo "$tmp/resume-unique.log"; }
 require_baremetal() { :; }; require_validation_chain() { :; }
 final_fingerprint() { workstation_runtime_fingerprint; }

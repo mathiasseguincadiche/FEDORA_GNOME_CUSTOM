@@ -287,6 +287,22 @@ except ValueError as error:
 else:
     raise AssertionError('snapshot of another boot restored')
 m.boot_id = lambda: 'boot-1'
+# Pre-sleep capture with a deadline: a late read is discarded, never written.
+import time
+class SlowMutter(FakeMutter):
+    def current(self):
+        time.sleep(0.3)
+        return super().current()
+for mutter, deadline in ((FakeMutter([state]), time.time() - 1), (SlowMutter([state]), time.time() + 0.1)):
+    snap.write_text('{"old": true}')
+    try:
+        m.do_snapshot(mutter, snap, deadline)
+    except TimeoutError:
+        assert not snap.exists(), 'late snapshot kept'
+    else:
+        raise AssertionError('snapshot accepted after the sleep deadline')
+m.do_snapshot(FakeMutter([state]), snap, time.time() + 5)
+assert json.loads(snap.read_text())['boot_id'] == 'boot-1', 'nominal bounded snapshot not written'
 # 8. Mutter unavailable at resume: error, the snapshot is kept for a later attempt.
 m.do_snapshot(FakeMutter([state]), snap)
 try:
@@ -311,7 +327,7 @@ def adapter(failures):
     live = m.Mutter.__new__(m.Mutter)
     live.Gio = type('Gio', (), {'DBusCallFlags': type('F', (), {'NONE': 0})})
     live.GLib = type('GLib', (), {'Error': GLibError})
-    live.attempts, live.delay, live.proxy = 3, 0, Proxy(failures)
+    live.attempts, live.delay, live.timeout_ms, live.proxy = 3, 0, 5000, Proxy(failures)
     return live
 import inspect
 assert inspect.signature(m.Mutter.__init__).parameters['attempts'].default >= 2, 'live adapter does not retry'
@@ -334,7 +350,11 @@ assert out.returncode == 0 and out.stdout.split('\t')[1:] == ['0000:03:00.0', 'c
 assert cli('connectors', '--sysfs', str(work / 'twogpu'), '8086', 'e20b').returncode == 3
 assert cli('edid', str(edid_file)).stdout.strip() == oled_hash
 edid_file.write_bytes(oled[:128]); assert cli('edid', str(edid_file)).returncode != 0
+late = work / 'late.json'; late.write_text('{}')
+out = cli('snapshot', str(late), str(time.time() - 1))
+assert out.returncode == 3 and not late.exists() and 'no snapshot' in out.stderr, out
 (work / 'oled.bin').write_bytes(oled); (work / 'other.bin').write_bytes(other)
+(work / 'new.bin').write_bytes(base_block(serial=4321) + cta_block())
 print('python level: PASS')
 PY
 
@@ -384,6 +404,33 @@ SH
     [[ "$rc" != 0 && ! -e "$STATE_ROOT/hardware/display-profile.env" ]] || { echo "capture accepted $tree" >&2; exit 1; }
   done
   [[ "$(HARDWARE_SYSFS_ROOT="$tmp/py/two" baseline_edid_hashes)" == 'edid=unavailable' ]] || { echo 'two candidates accepted before capture' >&2; exit 1; }
+
+  # Legitimate replacement of the certified screen (the "unknown" tree holds the new one).
+  new_hash="$(sha256sum "$tmp/py/new.bin" | awk '{print $1}')"
+  hardware_b580_capture_display_profile && baseline_write_evidence fixture PASS || { echo 'old screen certification' >&2; exit 1; }
+  printf 'verdict=PASS\ndisplay_edid_sha256=%s\n' "$oled_hash" > "$(baseline_certification_path)"
+  export HARDWARE_SYSFS_ROOT="$tmp/py/unknown"
+  ! baseline_write_evidence fixture PASS 2>/dev/null || { echo 'new screen accepted without re-enrollment' >&2; exit 1; }
+  kept() { [[ -s "$(baseline_certification_path)" ]] && grep -Fxq "edid_sha256=$oled_hash" "$STATE_ROOT/hardware/display-profile.env" "$state/display-profile.env"; }
+  out="$(baseline_reenroll_display 2>&1)" && { echo 'unconfirmed re-enrollment succeeded' >&2; exit 1; }
+  [[ "$out" == *"reenroll-display $new_hash"* ]] && kept || { echo "re-enrollment without confirmation changed state: $out" >&2; exit 1; }
+  ! baseline_reenroll_display "$oled_hash" >/dev/null 2>&1 && kept || { echo 'wrong confirmation accepted' >&2; exit 1; }
+  ! HARDWARE_SYSFS_ROOT="$tmp/py/two" baseline_reenroll_display "$new_hash" >/dev/null 2>&1 && kept || { echo 'ambiguous re-enrollment accepted' >&2; exit 1; }
+  ! HARDWARE_SYSFS_ROOT="$tmp/py/invalid" baseline_reenroll_display "$new_hash" >/dev/null 2>&1 && kept || { echo 're-enrollment without a valid EDID accepted' >&2; exit 1; }
+  [[ "$(HARDWARE_SYSFS_ROOT="$sysfs" baseline_reenroll_display "$oled_hash")" == *'already the certified display'* ]] && kept || { echo 'certified screen re-enrolled' >&2; exit 1; }
+  baseline_reenroll_display "$new_hash" >/dev/null || { echo 'confirmed re-enrollment refused' >&2; exit 1; }
+  [[ ! -e "$(baseline_certification_path)" && ! -e "$STATE_ROOT/hardware/display-profile.env" && ! -e "$state/display-profile.env" ]] || { echo 'previous certification kept' >&2; exit 1; }
+  ! baseline_evidence_valid fixture || { echo 'evidence of the previous screen still valid' >&2; exit 1; }
+  # Requalification: new evidence, then the capture of certify binds the new screen in both copies.
+  baseline_write_evidence fixture PASS && baseline_evidence_valid fixture || { echo 'requalification blocked' >&2; exit 1; }
+  # A publication failure of the user copy leaves no system copy behind.
+  mkdir -p "$tmp/blocked"; : > "$tmp/blocked/fedora-gnome-custom"
+  ! XDG_STATE_HOME="$tmp/blocked" hardware_b580_capture_display_profile 2>/dev/null && [[ ! -e "$STATE_ROOT/hardware/display-profile.env" ]] || { echo 'half-published display profile' >&2; exit 1; }
+  hardware_b580_capture_display_profile && grep -Fxq "edid_sha256=$new_hash" "$STATE_ROOT/hardware/display-profile.env" "$state/display-profile.env" || { echo 'new screen not certified' >&2; exit 1; }
+  [[ "$(baseline_edid_hashes)" == "edid=$new_hash" ]] || { echo 'fingerprint does not name the new screen' >&2; exit 1; }
+  # The old screen plugged back is not accepted automatically.
+  [[ "$(HARDWARE_SYSFS_ROOT="$sysfs" baseline_edid_hashes)" == 'edid=unavailable' ]] || { echo 'previous screen accepted again' >&2; exit 1; }
+  unset HARDWARE_SYSFS_ROOT
 ) || fail 'certification identity'
 
 # 3. Display repair (--reset-certified) with a recording gdctl and helper double.
@@ -403,6 +450,8 @@ elif action == 'plan':
     rc = {'exact': 0, 'tolerance': 0, 'degraded': 4, 'unavailable': 5}.get(kind, 3)
     print(kind if kind in ('unavailable', 'down') else kind + '\t2560x1440@' + os.environ.get('T_HZ', '239.970') + '\t' + os.environ.get('T_HZ', '239.970'))
     sys.exit(rc)
+elif action == 'restore':
+    sys.exit(int(os.environ.get('T_RESTORE_RC', '0')))
 elif action == 'verify':
     if os.environ.get('T_RGB_UNREPORTED'): print('rgb_range=unverified')
     sys.exit(int(os.environ.get('T_VERIFY', '0')))
@@ -444,6 +493,24 @@ T_RGB_UNREPORTED=1 reset
 [[ "$rc" == 0 ]] && grep -Fxq 'rgb_range=unverified' "$marker" && grep -Fq 'not proven' "$tmp/out" || fail 'unreported RGB range presented as proven'
 T_MONITORS=2 reset
 [[ "$rc" == 1 && ! -e "$marker" ]] && grep -Fq 'refuses a multi-monitor layout' "$tmp/out" && ! grep -q '^gdctl set' "$T_LOG" || fail 'certified mono-screen profile forced on two screens'
+# The watcher's pre-sleep deadline reaches the helper.
+rm -f "$T_LOG"; DISPLAY_SNAPSHOT_DEADLINE=1797408261.500 "$libexec/fedora-gnome-display-repair" --snapshot >/dev/null 2>&1 || true
+grep -Fxq "helper snapshot $state/display-before-suspend.json 1797408261.500" "$T_LOG" || fail 'pre-sleep deadline not passed to the helper'
+# Automatic restore markers: bound to this boot and to the consumed snapshot; a failure
+# replaces an earlier success, and a manual reset is recorded as such.
+restore() { rm -f "$T_LOG"; rc=0; "$libexec/fedora-gnome-display-repair" --restore > "$tmp/out" 2>&1 || rc=$?; }
+printf '{}\n' > "$state/display-before-suspend.json"; touch -d '@1000000000' "$state/display-before-suspend.json"
+restore
+[[ "$rc" == 0 ]] && grep -Fxq action=restore-preserved-layout "$marker" && grep -Fxq result=verified "$marker" \
+  && grep -Fxq "boot_id=$(</proc/sys/kernel/random/boot_id)" "$marker" && grep -Fxq snapshot_epoch=1000000000 "$marker" \
+  && grep -Eq '^restore_id=[0-9a-f-]{36}$' "$marker" && grep -Eq '^epoch=[0-9]+$' "$marker" && grep -Fxq "edid_sha256=$oled_hash" "$marker" \
+  || { cat "$marker" >&2; fail 'automatic restore marker incomplete'; }
+first_id="$(awk -F= '$1=="restore_id" {print $2}' "$marker")"
+rm -f "$state/display-before-suspend.json"; T_RESTORE_RC=3 restore; grep -Fxq snapshot_epoch=none "$marker" && ! grep -Fxq "restore_id=$first_id" "$marker" || fail 'restore without snapshot reuses the previous proof'
+T_RESTORE_RC=3 restore
+[[ "$rc" == 3 ]] && grep -Fxq result=failed "$marker" && ! grep -Fxq result=verified "$marker" || fail 'failed restore left a verified marker'
+reset
+[[ "$rc" == 0 ]] && grep -Fxq action=reset-certified "$marker" && ! grep -q '^action=restore' "$marker" || fail 'manual reset recorded as an automatic restore'
 # 18. A recovery already running holds the lock: the manual reset waits, then refuses.
 ( flock 9; sleep 40 ) 9>"$state/display-repair.lock" & holder=$!
 sleep 0.5
@@ -518,14 +585,33 @@ cat > "$libexec/fedora-gnome-display-repair" <<'SH'
 #!/usr/bin/env bash
 printf 'repair %s\n' "$*" >> "$T_LOG"
 [[ "$1" != --check ]] || head -c "${T_CHECK_BYTES:-0}" /dev/zero | tr '\0' x
+if [[ "$1" == --snapshot ]]; then
+  [[ "${DISPLAY_SNAPSHOT_DEADLINE:-}" =~ ^[0-9]+[.][0-9]+$ ]] && printf 'snapshot deadline\n' >> "$T_LOG"
+  # A slow Mutter: the layout is written, but only after the sleep deadline.
+  printf '{}\n' > "$XDG_STATE_HOME/fedora-gnome-custom/display-before-suspend.json"
+  sleep "${T_SNAP_DELAY:-0}"
+fi
 SH
 chmod +x "$libexec/fedora-gnome-display-repair"
 cat > "$tmp/bin/systemd-inhibit" <<'SH'
 #!/usr/bin/env bash
+# T_INHIBIT: ok (held and listed by logind), refused (logind refuses), unlisted (never confirmed).
+if [[ "$1" == --list ]]; then
+  [[ "${T_INHIBIT:-ok}" != ok || ! -s "$T_INHIBIT_PID" ]] || \
+    printf 'Fedora GNOME Custom display watch 1000 user %s sleep sleep Save the display layout before sleep delay\n' "$(<"$T_INHIBIT_PID")"
+  exit 0
+fi
 printf 'inhibit %s\n' "$1 $2" >> "$T_LOG"
+[[ "${T_INHIBIT:-ok}" != refused ]] || exit 1
+printf '%s\n' "$$" > "$T_INHIBIT_PID"
 trap 'printf "inhibit released\n" >> "$T_LOG"; exit 0' TERM
 sleep 30 & wait
 SH
+cat > "$tmp/bin/busctl" <<'SH'
+#!/usr/bin/env bash
+printf 't %s\n' "${T_DELAY_US:-5000000}"
+SH
+chmod +x "$tmp/bin/busctl"; export T_INHIBIT_PID="$tmp/inhibit.pid"
 cat > "$tmp/bin/gdbus" <<'SH'
 #!/usr/bin/env bash
 case "$*" in
@@ -546,6 +632,33 @@ watch DISPLAY_REPAIR_ON_RESUME=true
 [[ "$rc" == 1 ]] && grep -Fq 'an event monitor ended' "$tmp/watch.err" || fail "ended monitor not reported (rc=$rc)"
 [[ "$(grep -E '^(inhibit|repair)' "$T_LOG" | paste -sd'|')" == 'inhibit --what=sleep --mode=delay|repair --snapshot|inhibit released|inhibit --what=sleep --mode=delay|repair --restore|inhibit released' ]] \
   || fail "sleep delay lock not held until the snapshot, then retaken: $(paste -sd'|' "$T_LOG")"
+grep -Fxq 'snapshot deadline' "$T_LOG" && grep -Eq ' reason=suspend rc=0$' "$state/display-repair-watch.log" || fail 'nominal pre-sleep capture not bounded or not recorded'
+# Pre-sleep capture without guarantee: no snapshot is kept (an older one is removed),
+# the sleep delay lock is released, and the restore then fails visibly.
+snap="$state/display-before-suspend.json"
+presleep() { # presleep WHY TEXT [VAR=VALUE...] : the capture is refused without a snapshot
+  local why="$1" text="$2"; shift 2
+  printf '{"old": true}\n' > "$snap"
+  # shellcheck disable=SC2163
+  ( (( $# == 0 )) || export "$@"; watch DISPLAY_REPAIR_ON_RESUME=true )
+  [[ ! -e "$snap" ]] && grep -Fq "$text" "$state/display-repair-watch.log" && grep -q '^repair --restore' "$T_LOG" \
+    || fail "$why: $(paste -sd'|' "$T_LOG") / $(paste -sd'|' "$state/display-repair-watch.log")"
+}
+presleep 'inhibitor refused by logind' 'snapshot skipped: no confirmed sleep delay lock' T_INHIBIT=refused
+! grep -q '^repair --snapshot' "$T_LOG" || fail 'snapshot taken without a sleep delay lock'
+presleep 'inhibitor never confirmed' 'snapshot skipped: no confirmed sleep delay lock' T_INHIBIT=unlisted
+! grep -q '^repair --snapshot' "$T_LOG" || fail 'snapshot taken with an unconfirmed sleep delay lock'
+presleep 'logind delay too short' 'no confirmed sleep delay lock or time (budget -0.500s)' T_DELAY_US=1000000
+start=$SECONDS
+# A long logind delay (30 s) still caps the capture at 3 s.
+presleep 'Mutter slower than the sleep deadline' 'reason=suspend rc=137' T_SNAP_DELAY=8 T_DELAY_US=30000000
+(( SECONDS - start < 8 )) || fail 'a slow pre-sleep capture held the sleep delay lock'
+# Recovery lock held beyond the sleep deadline: no wait past it, the lock is released first.
+( flock 9; sleep 6; printf 'holder released\n' >> "$T_LOG" ) 9>"$state/display-repair.lock" & holder=$!
+sleep 0.3
+presleep 'recovery lock busy past the sleep deadline' 'snapshot skipped: recovery lock busy past the sleep deadline'
+wait "$holder" 2>/dev/null || true
+[[ "$(awk '/^(inhibit released|holder released)/ && !seen { print; seen = 1 }' "$T_LOG")" == 'inhibit released' ]] || fail "sleep delayed until the recovery lock was free: $(paste -sd'|' "$T_LOG")"
 watch DISPLAY_REPAIR_ON_MONITOR_CHANGE=true
 [[ "$(grep -c '^repair --check' "$T_LOG")" == 2 ]] || fail "18: burst of MonitorsChanged not coalesced: $(grep -c '^repair' "$T_LOG")"
 ! grep -Eq '^repair --(restore|snapshot|reset-certified)' "$T_LOG" || fail '20: a monitor change replayed a layout'

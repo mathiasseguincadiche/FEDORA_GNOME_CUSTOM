@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Pre-APPLY hardware baseline. status, snapshot and storage-identity only read;
-# prepare-tools, enroll-*, run-*-test and certify write the baseline state (and
+# prepare-tools, enroll-*, reenroll-display, run-*-test and certify write the baseline state (and
 # prepare-tools installs packages). See docs/INSTALLATION_GUIDE.md, section 5.
 # shellcheck disable=SC2015
 set -Eeuo pipefail
@@ -16,6 +16,7 @@ Usage:
   baseline-doctor run-cpu-soak
   baseline-doctor run-memory-test <5600|6000>
   baseline-doctor run-nvme-test <root|data>
+  baseline-doctor reenroll-display [<new-edid-sha256>]  # explicit replacement of the certified screen
 TXT
 }
 require_baremetal(){ runtime_is_baremetal || { ui_error "Hardware evidence is bare-metal only; runtime=$(runtime_environment)"; exit "$EXIT_SECURITY_BLOCK"; }; }
@@ -124,6 +125,7 @@ case "${1:-status}" in
  run-cpu-soak) run_cpu_soak ;;
  run-memory-test) run_memory "${2:-}" ;;
  run-nvme-test) run_nvme "${2:-}" ;;
+ reenroll-display) require_baremetal; baseline_reenroll_display "${2:-}" || exit "$EXIT_PRECHECK_FAILED" ;;
  certify) prepare_platform; if baseline_certify; then ui_check OK Certification "$(baseline_certification_path)"; else ui_error 'Certification refused: RAM/CPU/NVMe evidence, DMI/BIOS, power, Wi-Fi/Bluetooth/cooling locks, GPU or storage health is incomplete.'; exit "$EXIT_PRECHECK_FAILED"; fi ;;
  *) usage; exit "$EXIT_USAGE" ;;
 esac

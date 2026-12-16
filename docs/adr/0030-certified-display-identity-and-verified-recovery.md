@@ -34,6 +34,25 @@ Vérifié aussi avec le vrai Mutter : `gdbus monitor` survit à un redémarrage 
    - une rafale d'événements donne un seul contrôle, après 2 s de calme et au plus 10 s après le premier événement ;
    - la fin d'un moniteur d'événements fait échouer le service, que systemd relance au plus 5 fois en 5 minutes ;
    - le journal est plafonné à 512 Kio.
+7. **Capture d'avant veille bornée** (contre-expertise).
+   - Le verrou de délai ne compte que si logind le liste (`systemd-inhibit --list`), sinon la capture n'a pas lieu.
+   - Le délai de capture vaut `InhibitDelayMaxSec` moins 1,5 s, au plus 3 s, et couvre l'attente du verrou de récupération et la lecture de Mutter. Cette lecture se fait en un seul essai, borné par l'échéance ; les autres opérations gardent leurs trois essais.
+   - Une capture trop tardive, impossible ou interrompue ne laisse aucun instantané ; l'ancien est supprimé.
+   - Le verrou de délai est relâché dans tous les cas : la mise en veille n'est jamais retenue au-delà du délai.
+8. **Preuve de restauration liée au cycle.**
+   - `--restore` écrit toujours un marqueur, avec : `result=verified|failed`, `boot_id`, un identifiant unique, la date de l'instantané consommé et la sienne. Un échec remplace donc un succès antérieur.
+   - `final-certification record-suspend` ne compte un cycle que s'il réunit tous ces points :
+     - restauration automatique (`action=restore-preserved-layout`, et non `reset-certified`) vérifiée ;
+     - écran certifié ;
+     - démarrage courant ;
+     - instantané antérieur au journal de reprise du cycle, et restauration postérieure ;
+     - identifiant jamais compté pour un autre cycle (enregistré dans la preuve).
+   - Le mécanisme de preuve existant (`suspend-<cycle>.ok`) est réutilisé, sans nouveau moteur.
+9. **Remplacement explicite de l'écran** : `baseline-doctor reenroll-display <sha256>`.
+   - Il exige un seul candidat valide et la confirmation de son SHA-256 par l'utilisateur.
+   - Il retire la certification, puis les deux copies du profil. L'identité retombe alors sur ce candidat, sans boucle entre preuve et certification.
+   - Les preuves antérieures ne correspondent plus à l'empreinte : la qualification matérielle complète est obligatoire.
+   - La capture publie les deux copies du profil ou aucune.
 
 ## Options écartées
 
@@ -48,10 +67,11 @@ Vérifié aussi avec le vrai Mutter : `gdbus monitor` survit à un redémarrage 
 
 - La certification, la réparation et le diagnostic désignent le même écran avec le même code. Une preuve ancienne qui ne correspond pas à cet écran ne peut plus passer.
 - La réparation manuelle ne peut plus annoncer un succès qu'elle n'a pas relu, ni appliquer un mode hors tolérance.
-- Un second écran, ou un écran branché sur l'iGPU, n'invalide plus la baseline. Pour remplacer l'écran certifié, il faut refaire la baseline.
+- Un second écran, ou un écran branché sur l'iGPU, n'invalide plus la baseline. Pour remplacer l'écran certifié, il faut le réenrôler explicitement (`reenroll-display`), puis refaire la baseline complète.
 - Le diagnostic, qui ne pouvait pas réussir sur le vrai poste, mesure désormais l'état réel de Mutter.
 - Limites :
   - le vrai EDID de l'OLED ASUS, ses 240 Hz, sa plage RGB, la persistance de `monitors.xml`, une vraie veille et une vraie reconnexion ne sont qualifiables que sur le matériel (Gate 3) ;
   - les moniteurs virtuels de Mutter et l'écran QEMU ne prouvent aucune propriété de l'écran physique ;
-  - un arrêt brutal pendant la capture reste hors de portée : la capture précédente est alors supprimée et la restauration échoue sans marqueur.
+  - un arrêt brutal pendant la capture reste hors de portée : la capture précédente est alors supprimée, et la restauration échoue avec un marqueur `result=failed` ;
+  - un délai de veille logind configuré à moins de 2 s ne laisse pas le temps de capturer : la restauration échoue alors à chaque reprise, de façon visible.
 - Contrat Live ([ADR 0024](0024-live-contract.md)) : les fichiers opérationnels modifiés en font partie, son empreinte change donc, et une preuve Live antérieure doit être refaite. Ni observation matérielle Live, ni paramètre Live, ni fichier du contrôle Live (`diagnostics/live-preflight.sh`, `lib/live_preflight_probe.sh`, `lib/live_validation.py`, `lib/validation_gates.sh`) ne change, et `lib/live_contract.exclude` reste inchangé.

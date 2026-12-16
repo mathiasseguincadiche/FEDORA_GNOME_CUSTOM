@@ -98,6 +98,42 @@ baseline_require_display_identity() {
   return 1
 }
 
+# Explicit replacement of the certified screen. Nothing is accepted automatically:
+# the user names the EDID SHA-256 of the single valid 2560x1440 candidate on the
+# B580. The certification and both profile copies are withdrawn, so the identity
+# falls back to that candidate, every earlier evidence no longer matches the
+# hardware fingerprint, and the full baseline qualification must be run again;
+# certify then binds the new screen.
+baseline_reenroll_display(){
+  runtime_is_baremetal || return "$EXIT_SECURITY_BLOCK"
+  local confirm="${1:-}" current path bdf card name edid file user_profile
+  local -a connectors=()
+  mapfile -t connectors < <(hardware_b580_connected_connectors)
+  if (( ${#connectors[@]} != 1 )); then
+    log_error BASELINE "display re-enrollment needs exactly one connected 2560x1440 screen with a valid EDID on the Arc B580; found ${#connectors[@]}; nothing changed"
+    return 1
+  fi
+  IFS=$'\t' read -r path bdf card name edid <<<"${connectors[0]}"
+  current="$(hardware_b580_expected_edid_sha256 2>/dev/null || true)"
+  if [[ "$edid" == "$current" ]]; then
+    printf 'The connected screen (%s) is already the certified display; nothing changed.\n' "${name#"$card"-}"
+    return 0
+  fi
+  if [[ "$confirm" != "$edid" ]]; then
+    printf 'Candidate screen: %s on %s, EDID SHA-256 %s\n' "${name#"$card"-}" "$bdf" "$edid"
+    printf 'Certified screen: %s\n' "${current:-none}"
+    printf 'To replace it, run: diagnostics/baseline-doctor reenroll-display %s\n' "$edid"
+    [[ -z "$confirm" ]] || log_error BASELINE 'the confirmation does not match the connected candidate; nothing changed'
+    return 1
+  fi
+  user_profile="${XDG_STATE_HOME:-$HOME/.local/state}/fedora-gnome-custom/display-profile.env"
+  # The certification goes first: an interruption leaves an uncertified state, never a mixed one.
+  for file in "$(baseline_certification_path)" "$(hardware_display_profile_path)" "$user_profile"; do
+    rm -f -- "$file" && [[ ! -e "$file" ]] || { log_error BASELINE "cannot withdraw $file; re-enrollment incomplete"; return 1; }
+  done
+  printf 'Previous certified display withdrawn, hardware certification revoked. Run the hardware baseline qualification again, then certify, with only the new screen connected.\n'
+}
+
 baseline_fingerprint_payload(){
   printf 'board_vendor=%s\n' "$(baseline_hw_value /sys/class/dmi/id/board_vendor)"
   printf 'board=%s\n' "$(baseline_hw_value /sys/class/dmi/id/board_name)"

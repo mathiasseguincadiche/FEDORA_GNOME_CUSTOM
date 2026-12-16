@@ -40,14 +40,24 @@ if [[ "$action" == --check ]]; then
   gdctl show --verbose
   exit 0
 fi
-if [[ "$action" == --snapshot || "$action" == --restore ]]; then
-  display_state "${action#--}" "$state_root/display-before-suspend.json"
-  if [[ "$action" == --restore ]]; then
-    tmp="$(mktemp "$state_root/.display-repair.XXXXXX")"
-    printf 'utc=%s\nbdf=%s\nconnector=%s\nedid_sha256=%s\naction=restore-preserved-layout\nresult=verified\n' "$(date -u +%FT%TZ)" "$bdf" "$connector" "$expected_edid" > "$tmp"
-    mv -f "$tmp" "$state_root/display-repair-last.txt"
-  fi
+snapshot="$state_root/display-before-suspend.json"
+if [[ "$action" == --snapshot ]]; then
+  # The watcher passes the pre-sleep deadline (epoch seconds): a late capture is discarded.
+  display_state snapshot "$snapshot" ${DISPLAY_SNAPSHOT_DEADLINE:+"$DISPLAY_SNAPSHOT_DEADLINE"}
   exit 0
+fi
+if [[ "$action" == --restore ]]; then
+  # The marker binds the outcome to this boot and to the pre-sleep snapshot it
+  # consumed; a failure replaces any earlier success, so it cannot be reused.
+  snapshot_epoch="$(stat -c %Y -- "$snapshot" 2>/dev/null || echo none)"
+  rc=0; display_state restore "$snapshot" || rc=$?
+  result=verified; (( rc == 0 )) || result=failed
+  tmp="$(mktemp "$state_root/.display-repair.XXXXXX")"
+  printf 'utc=%s\nepoch=%s\nboot_id=%s\nrestore_id=%s\nsnapshot_epoch=%s\nbdf=%s\nconnector=%s\nedid_sha256=%s\naction=restore-preserved-layout\nresult=%s\n' \
+    "$(date -u +%FT%TZ)" "$(date +%s)" "$(</proc/sys/kernel/random/boot_id)" "$(</proc/sys/kernel/random/uuid)" "$snapshot_epoch" \
+    "$bdf" "$connector" "$expected_edid" "$result" > "$tmp"
+  mv -f "$tmp" "$state_root/display-repair-last.txt"
+  exit "$rc"
 fi
 
 # The factory profile is an explicit manual action, limited to a single display,
