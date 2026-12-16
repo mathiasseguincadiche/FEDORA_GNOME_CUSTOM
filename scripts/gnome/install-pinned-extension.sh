@@ -49,18 +49,49 @@ sha_key="${prefix}_SHA256"
 extension_dir="${XDG_DATA_HOME:-$HOME/.local/share}/gnome-shell/extensions/${!uuid_key}"
 work="$(vrpm_make_workdir)" || { echo 'Cannot create a private work directory' >&2; exit 2; }
 trap 'rm -rf -- "$work"' EXIT
-# installed_exactly ZIP: the installed tree is byte for byte the verified archive.
+verifier="$root/scripts/gnome/verify-extension-archive.py"
+# installed_exactly ZIP: the installed tree is byte for byte the verified archive
+# (the compiled schemas are checked separately by schemas_exact).
 installed_exactly() {
-  python3 -I "$root/scripts/gnome/verify-extension-archive.py" installed "$1" "$extension_dir" \
+  python3 -I "$verifier" installed "$1" "$extension_dir" \
     "${!uuid_key}" "${!shell_key}" "${!version_key}" || return 1
   if [[ "$host_release:$prefix" == 45:DING ]]; then
     python3 -I "$root/scripts/gnome/verify-ding-source.py" verify-archive "$1" "$extension_dir" >/dev/null || return 1
   fi
 }
+# reference_schemas ZIP: compiles the qualified XML sources of ZIP, with the same
+# strict compiler GNOME uses, into the private work directory. Sets reference to the
+# compiled file, or to nothing when the archive ships no schema. Writes only $work.
+reference=''
+reference_schemas() {
+  python3 -I "$verifier" extract-schemas "$1" "$work/schema-sources" || return 1
+  compgen -G "$work/schema-sources/*.gschema.xml" >/dev/null || return 0
+  mkdir -m 0700 -- "$work/schema-reference" &&
+    glib-compile-schemas --strict --targetdir="$work/schema-reference" "$work/schema-sources" || return 1
+  reference="$work/schema-reference/gschemas.compiled"
+}
+# schemas_exact: the installed compiled schemas are present and identical to the
+# reference compilation (read-only).
+schemas_exact() {
+  [[ -z "$reference" ]] && return 0
+  local compiled="$extension_dir/schemas/gschemas.compiled"
+  [[ -f "$compiled" && ! -L "$compiled" ]] && cmp -s -- "$reference" "$compiled"
+}
+# install_schemas: atomically puts the reference compilation in place.
+install_schemas() {
+  [[ -z "$reference" ]] && return 0
+  local compiled="$extension_dir/schemas/gschemas.compiled"
+  [[ -d "$extension_dir/schemas" && ! -L "$extension_dir/schemas" ]] || return 1
+  [[ ! -L "$compiled" ]] || rm -f -- "$compiled" || return 1
+  cp -- "$reference" "$compiled.new" && mv -f -T -- "$compiled.new" "$compiled" && schemas_exact
+}
 if [[ "$action" == verify-installed ]]; then
   [[ $# == 0 ]] || exit 2
+  command -v glib-compile-schemas >/dev/null 2>&1 || { echo 'Missing required command: glib-compile-schemas' >&2; exit 1; }
   zip="$(gec_stage "$root" "$prefix" "$work")" || exit $?
+  reference_schemas "$zip" || { echo 'Cannot compile the qualified schema sources' >&2; exit 1; }
   installed_exactly "$zip" || { echo "Installed ${!uuid_key} is not the qualified archive v${!version_key}" >&2; exit 1; }
+  schemas_exact || { echo "Installed ${!uuid_key}: compiled GSettings schemas are missing or differ from the qualified sources" >&2; exit 1; }
   printf 'Installed extension is the qualified archive: %s v%s\n' "${!uuid_key}" "${!version_key}"
   exit 0
 fi
@@ -76,6 +107,7 @@ done
 # Only a verified private copy of the cached archive is installed: a change of the
 # cache after this point cannot reach the installation.
 zip="$(gec_stage "$root" "$prefix" "$work")" || exit $?
+reference_schemas "$zip" || { echo 'Cannot compile the qualified schema sources; nothing was changed' >&2; exit 1; }
 marker="$work/source"
 {
   printf 'source_url=%s\nshell_version=%s\nsha256=%s\n' "$url" "$shell_version" "${!sha_key}"
@@ -89,34 +121,66 @@ write_marker() {
   cp -- "$marker" "$extension_dir/.fedora-gnome-custom-source.new" &&
     mv -f -T -- "$extension_dir/.fedora-gnome-custom-source.new" "$extension_dir/.fedora-gnome-custom-source"
 }
+# Recovery copies live outside the extensions directory (GNOME Shell scans it) and
+# outside $work (removed on exit): a copy is deleted only once the new extension is
+# verified or the restored one is proven identical to it.
+backup_root="${XDG_DATA_HOME:-$HOME/.local/share}/fedora-gnome-custom/extension-backups"
+for left in "$backup_root/${!uuid_key}".*; do
+  if [[ -e "$left" ]]; then echo "Warning: an earlier recovery copy of ${!uuid_key} remains in $left (check it, then delete it)" >&2; fi
+done
 if [[ -d "$extension_dir" && ! -L "$extension_dir" ]] && installed_exactly "$zip" 2>/dev/null; then
+  if ! schemas_exact; then
+    # The extension files are exact: only the compiled schemas are rebuilt.
+    install_schemas || { echo "Cannot repair the compiled GSettings schemas of $uuid" >&2; exit 1; }
+    printf 'Repaired the compiled GSettings schemas of %s v%s\n' "$uuid" "${!version_key}"
+  fi
   if ! cmp -s -- "$marker" "$extension_dir/.fedora-gnome-custom-source"; then write_marker; fi
   printf 'Reviewed extension already installed exactly: %s v%s\n' "$uuid" "${!version_key}"
   exit 0
 fi
 # Keep the current extension until the new one is installed and verified.
-had_previous=false
+backup=''
 if [[ -e "$extension_dir" || -L "$extension_dir" ]]; then
-  cp -a -- "$extension_dir" "$work/previous" || { echo 'Cannot back up the installed extension; nothing was changed' >&2; exit 1; }
-  had_previous=true
+  if ! (umask 077; mkdir -p -- "$backup_root") || ! backup="$(mktemp -d -p "$backup_root" "${!uuid_key}.XXXXXXXX")" ||
+      ! cp -a -- "$extension_dir" "$backup/previous"; then
+    [[ -z "$backup" ]] || rm -rf -- "$backup"
+    echo 'Cannot back up the installed extension; nothing was changed' >&2; exit 1
+  fi
 fi
 install_and_verify() {
-  local schema_dir="$extension_dir/schemas"
   gnome-extensions install --force "$zip" || return 1
   installed_exactly "$zip" || return 1
   if [[ -n "${!schema_key:-}" ]]; then
-    [[ -r "$schema_dir/${!schema_key}.gschema.xml" ]] || return 1
+    [[ -r "$extension_dir/schemas/${!schema_key}.gschema.xml" ]] || return 1
   fi
-  glib-compile-schemas --strict "$schema_dir" || return 1
+  install_schemas || return 1
   write_marker
 }
-if ! install_and_verify; then
-  rm -rf -- "$extension_dir"
-  if [[ "$had_previous" == true ]]; then
-    cp -a -- "$work/previous" "$extension_dir" && echo "Installation of $uuid failed; the previous extension was restored" >&2
+# recover REASON: puts back exactly the previous state, proves it, and says so.
+recover() {
+  trap '' INT TERM HUP
+  rm -rf -- "$extension_dir" 2>/dev/null || true
+  if [[ -z "$backup" ]]; then
+    if [[ -e "$extension_dir" || -L "$extension_dir" ]]; then
+      echo "Installation of $uuid $1; the partial installation could not be removed from $extension_dir" >&2
+    else
+      echo "Installation of $uuid $1; nothing is left installed" >&2
+    fi
+  elif cp -a -- "$backup/previous" "$extension_dir" 2>/dev/null &&
+      python3 -I "$verifier" same-tree "$backup/previous" "$extension_dir" 2>/dev/null; then
+    rm -rf -- "$backup" || true
+    echo "Installation of $uuid $1; the previous extension was restored and verified" >&2
   else
-    echo "Installation of $uuid failed; nothing is left installed" >&2
+    echo "Installation of $uuid $1; restoring the previous extension FAILED." >&2
+    echo "The previous extension is kept in $backup/previous: replace $extension_dir with it (cp -a), then run the installer again." >&2
   fi
+}
+on_signal() { recover 'was interrupted'; exit 130; }
+trap on_signal INT TERM HUP
+if ! install_and_verify; then
+  recover failed
   exit 1
 fi
+trap - INT TERM HUP
+[[ -z "$backup" ]] || rm -rf -- "$backup"
 printf 'Installed reviewed extension: %s v%s\n' "$uuid" "${!version_key}"

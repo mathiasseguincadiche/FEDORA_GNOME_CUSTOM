@@ -115,8 +115,10 @@ no_partial() { [[ -z "$(find "$cache" -name '.partial.*' 2>/dev/null)" ]]; }
 chown -R "$user:$user" "$repo"
 # The download trace must be writable by the user, or "never downloads" proves nothing.
 install -d -o "$user" -g "$user" -m 0700 "$tmp/trace"
-# A previous run of this test may have left its installation in the test user's home.
-python3 -I -c 'import shutil,sys; shutil.rmtree(sys.argv[1], ignore_errors=True)' "$ext_dir"
+# A previous run of this test may have left its installation or recovery copies.
+backups="$home/.local/share/fedora-gnome-custom/extension-backups"
+python3 -I -c 'import shutil,sys; [shutil.rmtree(p, ignore_errors=True) for p in sys.argv[1:]]' "$ext_dir" "$backups"
+no_backup() { [[ -z "$(find "$backups" -mindepth 1 -maxdepth 1 2>/dev/null)" ]]; }
 
 # 1. Empty cache: check and installation refuse, name the fetch command, never download.
 rc=0; as_user bash "$pinned" --cache-check TILING_ASSISTANT > "$tmp/out" 2>&1 || rc=$?
@@ -199,6 +201,40 @@ as_user touch "$ext_dir/extra.js"
 if as_user bash "$pinned" --verify-installed TILING_ASSISTANT 2>/dev/null; then fail 'extra file accepted'; fi
 as_user bash "$pinned" TILING_ASSISTANT >/dev/null 2>&1
 [[ ! -e "$ext_dir/extra.js" ]] || fail 'reinstallation kept an extra file'
+# Special files and unexpected directories are not part of an exact installation either.
+as_user mkfifo "$ext_dir/pipe"
+if as_user bash "$pinned" --verify-installed TILING_ASSISTANT 2>/dev/null; then fail 'FIFO accepted'; fi
+as_user bash "$pinned" TILING_ASSISTANT >/dev/null 2>&1
+[[ ! -e "$ext_dir/pipe" ]] || fail 'reinstallation kept a FIFO'
+as_user mkdir "$ext_dir/stray"
+if as_user bash "$pinned" --verify-installed TILING_ASSISTANT 2>/dev/null; then fail 'unexpected directory accepted'; fi
+as_user bash "$pinned" TILING_ASSISTANT >/dev/null 2>&1
+[[ ! -e "$ext_dir/stray" ]] || fail 'reinstallation kept an unexpected directory'
+no_backup || fail 'a successful reinstallation left a recovery copy'
+
+# 8b. Compiled GSettings schemas: checked against a strict compilation of the qualified
+#     XML sources (read-only); absent or corrupted ones are rebuilt in place, without
+#     reinstalling the extension; a valid one is left untouched.
+compiled="$ext_dir/schemas/gschemas.compiled"
+as_user bash "$pinned" --verify-installed TILING_ASSISTANT >/dev/null || fail 'valid compiled schemas refused'
+source_times() { find "$ext_dir" -type f ! -path "$compiled" -printf '%p %T@ %i\n' | sort; }
+for damage in absent corrupted; do
+  if [[ "$damage" == absent ]]; then rm -f "$compiled"; else printf 'GVariant junk' > "$compiled"; chown "$user:$user" "$compiled"; fi
+  before="$(source_times)"
+  rc=0; as_user bash "$pinned" --verify-installed TILING_ASSISTANT > "$tmp/out" 2>&1 || rc=$?
+  { [[ "$rc" == 1 ]] && grep -Fq 'compiled GSettings schemas are missing or differ' "$tmp/out"; } || fail "$damage compiled schemas accepted: $(cat "$tmp/out")"
+  if [[ "$damage" == absent ]]; then [[ ! -e "$compiled" ]] || fail 'the check wrote the compiled schemas'; else grep -Fq 'GVariant junk' "$compiled" || fail 'the check rewrote the compiled schemas'; fi
+  as_user bash "$pinned" TILING_ASSISTANT > "$tmp/out" 2>&1 || fail "$damage schemas not repaired: $(cat "$tmp/out")"
+  grep -Fq "Repaired the compiled GSettings schemas of $uuid v56" "$tmp/out" || fail "$damage: no repair message"
+  grep -Fq 'already installed exactly' "$tmp/out" || fail "$damage: the extension was reinstalled"
+  [[ "$(source_times)" == "$before" ]] || fail "$damage: repair touched the extension files"
+  as_user bash "$pinned" --verify-installed TILING_ASSISTANT >/dev/null || fail "$damage: repaired schemas not proven"
+  GSETTINGS_SCHEMA_DIR="$ext_dir/schemas" gsettings list-keys "$schema" >/dev/null || fail "$damage: repaired schemas unreadable by GSettings"
+done
+before="$(find "$ext_dir" -printf '%p %T@\n' | sort)"
+as_user bash "$pinned" TILING_ASSISTANT > "$tmp/out" 2>&1
+if grep -Fq 'Repaired' "$tmp/out"; then fail 'valid compiled schemas rebuilt'; fi
+[[ "$(find "$ext_dir" -printf '%p %T@\n' | sort)" == "$before" ]] || fail 'nominal rerun changed the tree'
 
 # 9. Substitution after staging cannot reach the installation: the cache file is
 #    replaced while gnome-extensions runs; the private verified copy is installed.
@@ -226,9 +262,51 @@ exit 1
 SH
 chmod 0755 "$tmp/bin/gnome-extensions"
 if as_user bash "$pinned" TILING_ASSISTANT > "$tmp/out" 2>&1; then fail 'failed installation reported success'; fi
-grep -Fq 'previous extension was restored' "$tmp/out" || fail "no restore: $(cat "$tmp/out")"
+grep -Fq 'previous extension was restored and verified' "$tmp/out" || fail "no restore: $(cat "$tmp/out")"
 grep -Fq '// previous local state' "$ext_dir/extension.js" || fail 'previous extension not restored'
+no_backup || fail 'a verified restoration left its recovery copy'
 rm -f "$tmp/bin/gnome-extensions"
+
+# 10b. The restoration itself fails: the recovery copy is kept and named, and no
+#      success is claimed.
+parent="$(dirname "$ext_dir")"
+cat > "$tmp/bin/gnome-extensions" <<SH
+#!/usr/bin/env bash
+rm -rf -- "$ext_dir"; chmod 0555 "$parent"
+exit 1
+SH
+chmod 0755 "$tmp/bin/gnome-extensions"
+if as_user bash "$pinned" TILING_ASSISTANT > "$tmp/out" 2>&1; then fail 'failed installation reported success'; fi
+chmod 0755 "$parent"
+grep -Fq 'restoring the previous extension FAILED' "$tmp/out" || fail "restore failure not reported: $(cat "$tmp/out")"
+if grep -Fq 'restored and verified' "$tmp/out"; then fail 'an unverified restoration was reported as successful'; fi
+kept="$(find "$backups" -mindepth 1 -maxdepth 1)"
+{ [[ -n "$kept" ]] && grep -Fq "kept in $kept/previous" "$tmp/out"; } || fail "recovery copy not kept or not named: $(cat "$tmp/out")"
+grep -Fq '// previous local state' "$kept/previous/extension.js" || fail 'the recovery copy is not the previous extension'
+rm -f "$tmp/bin/gnome-extensions"
+as_user cp -a "$kept/previous" "$ext_dir"
+as_user bash "$pinned" TILING_ASSISTANT > "$tmp/out" 2>&1 || fail "installation after a kept recovery copy failed: $(cat "$tmp/out")"
+grep -Fq "an earlier recovery copy of $uuid remains in $kept" "$tmp/out" || fail 'the remaining recovery copy is not reported'
+python3 -I -c 'import shutil,sys; shutil.rmtree(sys.argv[1])' "$kept"
+
+# 10c. Interrupted during the replacement (SIGTERM while gnome-extensions runs): the
+#      previous extension is restored and verified before the installer exits.
+echo '// state before interruption' >> "$ext_dir/extension.js"
+cat > "$tmp/bin/gnome-extensions" <<SH
+#!/usr/bin/env bash
+rm -rf -- "$ext_dir"; mkdir -p "$ext_dir"; echo partial > "$ext_dir/metadata.json"
+kill -TERM "\$PPID"
+exit 0
+SH
+chmod 0755 "$tmp/bin/gnome-extensions"
+rc=0; as_user bash "$pinned" TILING_ASSISTANT > "$tmp/out" 2>&1 || rc=$?
+[[ "$rc" == 130 ]] || fail "interruption not reported (rc=$rc): $(cat "$tmp/out")"
+grep -Fq 'was interrupted; the previous extension was restored and verified' "$tmp/out" || fail "interrupted replacement not recovered: $(cat "$tmp/out")"
+grep -Fq '// state before interruption' "$ext_dir/extension.js" || fail 'previous extension lost on interruption'
+no_backup || fail 'a verified recovery after interruption left its copy'
+rm -f "$tmp/bin/gnome-extensions"
+as_user bash "$pinned" TILING_ASSISTANT >/dev/null 2>&1 || fail 'installation after recovery failed'
+as_user bash "$pinned" --verify-installed TILING_ASSISTANT >/dev/null || fail 'installation after recovery not exact'
 
 # 11. No step ever downloaded; the fetch from the lock URL is the only download path.
 [[ ! -e "$tmp/trace/curl.log" ]] || fail "a check or an installation downloaded: $(cat "$tmp/trace/curl.log")"
@@ -237,4 +315,4 @@ as_user bash "$pinned" --fetch > "$tmp/fetch.log" 2>&1 || true
 grep -Fq -- "$TILING_ASSISTANT_SOURCE_URL" "$tmp/trace/curl.log" || fail "fetch did not use the exact lock URL: $(cat "$tmp/fetch.log")"
 grep -Fq -- "--proto =https" "$tmp/trace/curl.log" || fail 'fetch is not strict HTTPS'
 no_partial || fail 'a failed download left a partial file'
-echo 'gnome extension cache F45 behavior: PASS (dangerous archives, trust anchor, private cache, user-only real install, exact proof, substitution, restore, no hidden download)'
+echo 'gnome extension cache F45 behavior: PASS (dangerous archives, trust anchor, private cache, user-only real install, exact proof, compiled schemas, substitution, verified restore, kept recovery copy, interruption, no hidden download)'

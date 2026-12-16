@@ -64,10 +64,14 @@ cat > "$tmp/bin/id" <<'SH'
 if [[ "$*" == -u ]]; then if [[ -n "${FGC_TEST_AS_ROOT:-}" ]]; then echo 0; else echo 1000; fi; exit 0; fi
 exec /usr/bin/id "$@"
 SH
+# Deterministic stand-in for the compiler (the real one runs in the Fedora 45 test).
 cat > "$tmp/bin/glib-compile-schemas" <<'SH'
 #!/usr/bin/env bash
 set -Eeuo pipefail
-[[ -d "${!#}" ]]
+target="${!#}"
+for arg in "$@"; do [[ "$arg" == --targetdir=* ]] && target="${arg#--targetdir=}"; done
+[[ -d "${!#}" && -d "$target" ]]
+cat "${!#}"/*.gschema.xml | sha256sum > "$target/gschemas.compiled"
 SH
 chmod +x "$tmp/bin/"*
 export PATH="$tmp/bin:$PATH" FGC_TEST_CURL_TRACE="$tmp/curl-called"
