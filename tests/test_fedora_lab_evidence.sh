@@ -128,6 +128,20 @@ preflight = (root / ".github/workflows/fedora-package-preflight.yml").read_text(
 step = preflight.split("Install the qualified GNOME extension RPMs from the cache (production path)", 1)[1].split("      - name:", 1)[0]
 assert "gnome-shell-extension-dash-to-dock gnome-shell-extension-appindicator; do" in step
 assert "install gnome-shell-extension" not in preflight and "blur-my-shell" not in step
+# Lot 4B: with a promoted profile the four archives also take the production path
+# in the lab: offline source -> verified fetch -> real installation from the cache,
+# as the desktop user, with no extension preinstalled. The QEMU-only candidate
+# installer stays for a pending profile.
+archive_step = guest.split('archive_installer="$REPO/scripts/gnome/install-pinned-extension.sh"', 1)[1].split("    # Use the persistent user bus", 1)[0]
+archive_production = archive_step.split('if [[ "${profile_status:-}" == ready ]]; then', 1)[1].split('      else', 1)[0]
+assert 'as_user env FGC_EXTENSION_ARTIFACT_CACHE=/opt/fgc-lab/extensions bash "$archive_installer" --fetch' in archive_production
+assert 'install -d -o "$LAB_USER" -g "$LAB_USER" -m 0700 "$REPO/state/artifacts/gnome-extensions"' in archive_production
+assert 'would bypass the cache path' in archive_production
+assert 'Installed reviewed extension: ${!uuid_key}' in archive_production
+assert 'Reviewed extension already installed exactly: ${!uuid_key}' in archive_production
+assert 'bash "$archive_installer" --verify-installed "$prefix"' in archive_production
+assert 'fedora45-ci-install-extension.sh' not in archive_production
+assert 'fedora45-ci-install-extension.sh' in archive_step.split('      else', 1)[1]
 assert "installed 2 qualified GNOME extension RPM(s)" in step
 assert "every qualified GNOME extension RPM is already installed exactly" in step
 rpm_installer=(root / "scripts/gnome/install-fedora45-rpm-extensions.sh").read_text()

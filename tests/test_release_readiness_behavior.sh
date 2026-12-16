@@ -123,5 +123,47 @@ for record,data in ((ding_record(good),b"tampered"),(ding_record(ding_archive(Fa
     else: raise AssertionError("invalid DING review input accepted")
 blocked=m.ding_review_report(lambda url: b"tampered")
 assert all(x["verdict"]=="BLOCKED" for x in blocked["candidates"]) and blocked["production"]=="UNCHANGED"
+# Lot 4B provenance (development time): EGO review id, approved status and GNOME 51
+# listing of the exact version; exact Tiling Assistant release asset; metadata version.
+vpins={"RESOURCE_MONITOR_UUID":"Vitals@CoreCoding.com","RESOURCE_MONITOR_VERSION":"86","RESOURCE_MONITOR_REVIEW_ID":"76696",
+       "RESOURCE_MONITOR_SOURCE_URL":"https://extensions.gnome.org/review/download/76696.shell-extension.zip"}
+def api(status=3, majors=(50,51), version=86, extension="Vitals@CoreCoding.com"):
+    seen=[]
+    def t(url):
+        seen.append(url)
+        return json.dumps({"extension":extension,"version":version,"status":status,
+                           "shell_versions":[{"major":x,"minor":-1,"point":-1} for x in majors]}).encode()
+    t.seen=seen
+    return t
+t=api(); assert "approved v86" in m.provenance_check("RESOURCE_MONITOR",vpins,51,t)
+assert t.seen==["https://extensions.gnome.org/api/v1/extensions/Vitals@CoreCoding.com/versions/86/"], t.seen
+for bad,expected in ((api(status=1),"not approved"),(api(majors=(50,)),"GNOME 51"),(api(version=85),"does not describe"),
+                     (api(extension="other@x"),"does not describe")):
+    try: m.provenance_check("RESOURCE_MONITOR",vpins,51,bad)
+    except ValueError as error: assert expected in str(error), error
+    else: raise AssertionError("provenance accepted: "+expected)
+wrong=dict(vpins); wrong["RESOURCE_MONITOR_REVIEW_ID"]="1"
+try: m.provenance_check("RESOURCE_MONITOR",wrong,51,api())
+except ValueError as error: assert "REVIEW_ID" in str(error)
+else: raise AssertionError("review id mismatch accepted")
+tpins={"TILING_ASSISTANT_UUID":"tiling-assistant@leleat-on-github","TILING_ASSISTANT_VERSION":"56",
+       "TILING_ASSISTANT_SOURCE_URL":"https://github.com/ubuntu/Tiling-Assistant/releases/download/v56/tiling-assistant%40leleat-on-github.shell-extension.zip"}
+def no_network(url): raise AssertionError("GitHub provenance must stay offline")
+assert "tag v56" in m.provenance_check("TILING_ASSISTANT",tpins,51,no_network)
+for url in ("https://github.com/ubuntu/Tiling-Assistant/releases/download/v55/tiling-assistant%40leleat-on-github.shell-extension.zip",
+            "https://github.com/leleat/Tiling-Assistant/releases/download/v56/tiling-assistant%40leleat-on-github.shell-extension.zip",
+            "https://example.org/v56.zip"):
+    try: m.provenance_check("TILING_ASSISTANT",dict(tpins,TILING_ASSISTANT_SOURCE_URL=url),51,no_network)
+    except ValueError: pass
+    else: raise AssertionError("unexpected release asset accepted: "+url)
+vz=io.BytesIO()
+with zipfile.ZipFile(vz,"w") as z:
+    z.writestr("metadata.json",json.dumps({"uuid":"Vitals@CoreCoding.com","shell-version":["51"],"version":85}))
+    z.writestr("schemas/x.gschema.xml","<schemalist/>")
+vz=vz.getvalue()
+mpins=dict(vpins,RESOURCE_MONITOR_SHA256=hashlib.sha256(vz).hexdigest())
+try: m.pinned_check("RESOURCE_MONITOR",mpins,51,lambda url: vz)
+except ValueError as error: assert "metadata version" in str(error)
+else: raise AssertionError("archive of another version accepted")
 print("release readiness behavior: PASS")
 PY

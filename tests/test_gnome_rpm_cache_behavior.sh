@@ -66,8 +66,25 @@ grep -F "GRC_REPOS=(--disablerepo='*' --enablerepo=fedora --enablerepo=updates)"
 # --cache-check is read-only: grc_check calls no network or package tool.
 check_body="$(sed -n '/^grc_check() (/,/^)/p' "$lib")"
 if grep -E 'dnf5|curl|vrpm_download|mv |cp ' <<<"$check_body" >/dev/null; then fail 'grc_check downloads or writes'; fi
-for mode in --fetch --cache-check; do
-  grep -F -- "install-fedora45-rpm-extensions.sh\" $mode" "$ROOT/control.sh" >/dev/null || fail "control.sh does not route $mode"
+# One preparation path: control.sh artifacts fetch|check runs the RPM step, then the
+# archive step (lot 4B), and returns the first failure. Stub installers record calls.
+ctl="$tmp/ctl"; mkdir -p "$ctl/scripts/gnome"
+cp "$ROOT/control.sh" "$ctl/"; cp -r "$ROOT/lib" "$ROOT/config" "$ctl/"; cp -r "$ROOT/scripts/config" "$ctl/scripts/"
+for name in install-fedora45-rpm-extensions install-pinned-extension; do
+  # shellcheck disable=SC2016  # the stub expands $* itself
+  printf '#!/usr/bin/env bash\necho "%s $*" >> "%s/calls"\nexit "${FGC_STUB_RC_%s:-0}"\n' \
+    "$name" "$tmp" "${name//-/_}" > "$ctl/scripts/gnome/$name.sh"
+done
+for action in fetch check; do
+  mode=--fetch; [[ "$action" == fetch ]] || mode=--cache-check
+  : > "$tmp/calls"; bash "$ctl/control.sh" artifacts "$action" >/dev/null 2>&1 || fail "artifacts $action failed with succeeding steps"
+  [[ "$(cat "$tmp/calls")" == "install-fedora45-rpm-extensions $mode"$'\n'"install-pinned-extension $mode" ]] ||
+    fail "control.sh artifacts $action routes: $(cat "$tmp/calls")"
+  for failing in install_fedora45_rpm_extensions install_pinned_extension; do
+    : > "$tmp/calls"; rc=0
+    env "FGC_STUB_RC_$failing=11" bash "$ctl/control.sh" artifacts "$action" >/dev/null 2>&1 || rc=$?
+    [[ "$rc" == 11 && "$(wc -l < "$tmp/calls")" == 2 ]] || fail "artifacts $action: failing $failing gave rc=$rc after $(wc -l < "$tmp/calls") steps"
+  done
 done
 rc=0; bash "$ROOT/control.sh" artifacts bogus >/dev/null 2>&1 || rc=$?
 (( rc != 0 )) || fail 'unknown artifacts action accepted'

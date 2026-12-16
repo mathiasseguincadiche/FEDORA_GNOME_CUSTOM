@@ -7,6 +7,12 @@ on:
       - 'config/gnome.conf'
       - 'config/gnome-extensions.lock'
       - 'scripts/gnome/install-pinned-extension.sh'
+      - 'scripts/gnome/verify-extension-archive.py'
+      - 'scripts/gnome/verify-ding-source.py'
+      - 'lib/gnome_extension_cache.sh'
+      - 'lib/verified_rpm.sh'
+      - 'profiles/fedora45/gnome-extensions.lock'
+      - '.github/scripts/gnome51-settings-pretest.sh'
       - 'scripts/gnome/validate-extension-metadata.py'
       - 'modules/gnome/24b_resource_monitor.sh'
       - 'scripts/gnome/install-resource-monitor.sh'
@@ -18,6 +24,12 @@ on:
       - 'config/gnome.conf'
       - 'config/gnome-extensions.lock'
       - 'scripts/gnome/install-pinned-extension.sh'
+      - 'scripts/gnome/verify-extension-archive.py'
+      - 'scripts/gnome/verify-ding-source.py'
+      - 'lib/gnome_extension_cache.sh'
+      - 'lib/verified_rpm.sh'
+      - 'profiles/fedora45/gnome-extensions.lock'
+      - '.github/scripts/gnome51-settings-pretest.sh'
       - 'scripts/gnome/validate-extension-metadata.py'
       - 'modules/gnome/24b_resource_monitor.sh'
       - 'scripts/gnome/install-resource-monitor.sh'
@@ -52,6 +64,6 @@ jobs:
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
       - name: Install GNOME 51 telemetry test dependencies
-        run: dnf -y --refresh install gnome-shell curl unzip glib2 python3 dbus-daemon xdg-user-dirs
+        run: dnf -y --refresh install gnome-shell curl glib2 python3 dbus-daemon xdg-user-dirs
       - name: Validate reviewed GNOME 51 Vitals settings
         run: bash .github/scripts/gnome51-settings-pretest.sh

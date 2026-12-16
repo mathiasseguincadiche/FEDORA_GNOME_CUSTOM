@@ -53,13 +53,18 @@ fi
 # dry-run, which only verifies the cache, read-only and without network.
 if [[ "${1:-}" == artifacts ]]; then
   case "${2:-}" in
-    fetch)
+    # One preparation path for every qualified GNOME artifact: the two extension
+    # RPMs, then the four extension archives. Both run; the first failure is returned.
+    fetch|check)
       [[ $# == 2 ]] || exit "$EXIT_USAGE"
-      exec bash "$REPO_ROOT/scripts/gnome/install-fedora45-rpm-extensions.sh" --fetch
-      ;;
-    check)
-      [[ $# == 2 ]] || exit "$EXIT_USAGE"
-      exec bash "$REPO_ROOT/scripts/gnome/install-fedora45-rpm-extensions.sh" --cache-check
+      artifacts_flag=--fetch
+      if [[ "$2" == check ]]; then artifacts_flag=--cache-check; fi
+      artifacts_rc=0
+      bash "$REPO_ROOT/scripts/gnome/install-fedora45-rpm-extensions.sh" "$artifacts_flag" || artifacts_rc=$?
+      archives_rc=0
+      bash "$REPO_ROOT/scripts/gnome/install-pinned-extension.sh" "$artifacts_flag" || archives_rc=$?
+      (( artifacts_rc )) || artifacts_rc="$archives_rc"
+      exit "$artifacts_rc"
       ;;
     *)
       echo 'Usage: ./control.sh artifacts fetch|check' >&2

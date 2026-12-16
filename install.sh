@@ -69,10 +69,14 @@ if ! [[ "$apply_identity" == "$current_identity" ]] || ! apply_gate_require_clea
 fi
 # Second kernel selection, after the confirmation and before any mutation.
 apply_gate_confirm_kernel_target || exit "$EXIT_SECURITY_BLOCK"
-# Second extension RPM cache check, same reason: a cached copy may have been
-# removed or altered while the confirmation waited. Read-only, no network.
+# Second extension RPM and archive cache checks, same reason: a cached copy may
+# have been removed or altered while the confirmation waited. Read-only, no network.
 apply_gate_require_extension_rpms || {
   ui_error 'A qualified GNOME extension RPM is missing from the local cache or fails verification after the confirmation; nothing was changed. Run ./control.sh artifacts fetch, then the dry-run again.'
+  exit "$EXIT_SECURITY_BLOCK"
+}
+apply_gate_require_extension_archives || {
+  ui_error 'A qualified GNOME extension archive is missing from the local cache or fails verification after the confirmation; nothing was changed. Run ./control.sh artifacts fetch, then the dry-run again.'
   exit "$EXIT_SECURITY_BLOCK"
 }
 FGC_APPLY_CONFIG_SHA256="$(effective_config_sha256)" || exit "$EXIT_SECURITY_BLOCK"

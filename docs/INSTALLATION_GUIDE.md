@@ -309,13 +309,15 @@ Le dry-run exécute precheck, plan, apply et postcheck avec toutes les mutations
 
 Il sélectionne aussi, en lecture seule, le dernier noyau Vanilla Stable complet disponible dans le COPR, jamais au-dessus de la stable de kernel.org. Si le COPR a une version de retard, cette version disponible est retenue et le message l'indique. Le dry-run n'échoue sur `system.kernel` que si kernel.org ou le COPR sont injoignables ou si aucun ensemble complet n'est vérifiable ; rien n'est modifié : relancer plus tard.
 
-De la même façon, il vérifie, sans réseau, que les versions exactes de Dash to Dock et AppIndicator choisies par le projet sont dans le cache local et intactes. Avant le premier dry-run, les télécharger une fois :
+De la même façon, il vérifie, sans réseau, que les versions exactes de Dash to Dock et AppIndicator, et les archives exactes de Gtk4 DING, Show Desktop Button, Vitals et Tiling Assistant, choisies par le projet, sont dans le cache local et intactes. Avant le premier dry-run, les télécharger une fois, **avec le compte de bureau** (pas `sudo`) :
 
 ```bash
 ./control.sh artifacts fetch
 ```
 
 La commande prend ces versions dans les dépôts Fedora, ou sur Koji si Fedora les a déjà remplacées, vérifie leur signature Fedora 45 et leurs empreintes, puis les range dans `state/artifacts/gnome-rpms/`. Si le dry-run échoue sur `gnome.extensions` parce qu'un fichier manque ou ne correspond plus, relancer cette commande ; si elle échoue aussi, la version n'est plus disponible nulle part et le verrou `profiles/fedora45/gnome-rpms.json` doit être requalifié dans le dépôt ([chaîne d'approvisionnement](SUPPLY_CHAIN.md#cache-des-rpm-dextensions-gnome)). Rien n'est modifié dans ces deux cas.
+
+La même commande télécharge les quatre archives depuis l'adresse exacte du verrou (GNOME Extensions ou la release GitHub), vérifie leur SHA-256, leur structure et leurs métadonnées, puis les range dans `state/artifacts/gnome-extensions/`. Si le dry-run ou la Gate APPLY signalent une archive absente ou altérée, relancer `./control.sh artifacts fetch` puis le dry-run ; si le téléchargement échoue parce que l'archive a été retirée ou modifiée en amont, le verrou `profiles/fedora45/gnome-extensions.lock` doit être requalifié ([chaîne d'approvisionnement](SUPPLY_CHAIN.md#cache-des-archives-dextensions-gnome)). L'APPLY ne télécharge jamais ces archives.
 
 **Réussite :** le dry-run se termine sans module en échec. Toute modification ultérieure du commit, de `config/local.conf` ou du matériel impose de le relancer, puis de refaire la sauvegarde.
 

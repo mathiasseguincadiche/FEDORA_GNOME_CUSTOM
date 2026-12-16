@@ -69,6 +69,10 @@ resource_monitor_gpu_usage_path() { return 1; }
 resource_monitor_gpu_temperature_path() { return 1; }
 SH
 cp "$ROOT/diagnostics/resource-monitor-doctor" "$tmp/repo/diagnostics/"
+# The reviewed Vitals archive proof is stubbed here; test_extension_lock_behavior.sh
+# covers the real verifier.
+mkdir -p "$tmp/repo/scripts/gnome"
+printf '#!/usr/bin/env bash\necho "$@" >> "%s/archive.args"\nexit 0\n' "$tmp" > "$tmp/repo/scripts/gnome/install-pinned-extension.sh"
 
 run_module() {
   (

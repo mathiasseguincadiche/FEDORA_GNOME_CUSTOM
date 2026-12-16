@@ -9,5 +9,5 @@
   "packages_lock_sha256": "54f0d5a7a52a0ce6f6d1bd20a13916939f2cede15b55cde1971127e3ff652426",
   "gnome_rpms_lock_sha256": "11beaa8ad0fb095a4e1992e815138e7e33f9e24750f33575161446fbb647743d",
   "promotion_source_commit": "6f8d19dc767cea9618aa586bcbcf3ee1ded9eb9f",
-  "ding_verifier_sha256": "66c9c456efae605902c5da4720a6c6ec41783a795370f85068bd6aa21dec7a68"
+  "ding_verifier_sha256": "6180bcd0ba125a88a70261e90fd4a76587045417141fae910fe60cd0f4263d52"
 }

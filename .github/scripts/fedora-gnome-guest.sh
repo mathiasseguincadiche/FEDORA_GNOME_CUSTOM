@@ -286,11 +286,34 @@ CONF
     printf '[Service]\nTimeoutStopSec=30s\n' \
       > "$LAB_HOME/.config/systemd/user/org.gnome.Shell@user.service.d/90-fgc-lab-shutdown.conf"
     chown -R "$LAB_USER:$LAB_USER" "$LAB_HOME/.config"
-    # Use the reviewed production artifact installer, without loosening gates.
     if [[ "$LAB_EXTENSION_MODE" == curated ]]; then
-    for prefix in DING SHOW_DESKTOP_PLUS RESOURCE_MONITOR TILING_ASSISTANT; do
-      as_user bash "$REPO/.github/scripts/fedora45-ci-install-extension.sh" "$prefix"
-    done
+      archive_installer="$REPO/scripts/gnome/install-pinned-extension.sh"
+      if [[ "${profile_status:-}" == ready ]]; then
+        # Promoted profile: the production path, as the desktop user. The archives
+        # the host verified are only an offline source of the explicit fetch, which
+        # verifies them again into the private cache; each installation is then a
+        # real one from that cache (no extension may already be installed).
+        install -d -m 0755 "$REPO/state" "$REPO/state/artifacts"
+        install -d -o "$LAB_USER" -g "$LAB_USER" -m 0700 "$REPO/state/artifacts/gnome-extensions"
+        as_user env FGC_EXTENSION_ARTIFACT_CACHE=/opt/fgc-lab/extensions bash "$archive_installer" --fetch
+        as_user bash "$archive_installer" --cache-check
+        for prefix in DING SHOW_DESKTOP_PLUS RESOURCE_MONITOR TILING_ASSISTANT; do
+          uuid_key="${prefix}_UUID"
+          if [[ -e "$LAB_HOME/.local/share/gnome-shell/extensions/${!uuid_key}" ]]; then
+            echo "Preinstalled ${!uuid_key} would bypass the cache path" >&2; exit 1
+          fi
+          as_user bash "$archive_installer" "$prefix" 2>&1 | tee -a /var/lib/fgc-lab/extension-archive-install.log
+          grep -F "Installed reviewed extension: ${!uuid_key}" /var/lib/fgc-lab/extension-archive-install.log >/dev/null
+          as_user bash "$archive_installer" "$prefix" | grep -F "Reviewed extension already installed exactly: ${!uuid_key}" >/dev/null
+          as_user bash "$archive_installer" --verify-installed "$prefix"
+        done
+        printf 'PASS: qualified extension archives installed from the verified cache\n'
+      else
+        # Pending profile: candidate qualification only, in this disposable guest.
+        for prefix in DING SHOW_DESKTOP_PLUS RESOURCE_MONITOR TILING_ASSISTANT; do
+          as_user bash "$REPO/.github/scripts/fedora45-ci-install-extension.sh" "$prefix"
+        done
+      fi
     fi
     # Use the persistent user bus: multiple private dconf daemons can race.
     as_user systemctl --user daemon-reload

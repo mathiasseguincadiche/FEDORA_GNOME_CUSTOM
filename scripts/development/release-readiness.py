@@ -120,6 +120,11 @@ def pinned_check(prefix, pins, shell, transport=fetch):
     digest = inspect_zip(data, pins[prefix + "_UUID"], shell)
     if digest != pins[prefix + "_SHA256"]:
         raise ValueError("pinned archive digest changed: " + digest)
+    version = pins.get(prefix + "_VERSION")
+    if version is not None:
+        with zipfile.ZipFile(io.BytesIO(data)) as archive:
+            if str(json.loads(archive.read("metadata.json")).get("version")) != version:
+                raise ValueError("pinned archive metadata version is not v" + version)
     schema = pins.get(prefix + "_SCHEMA", "")
     if schema:
         # scripts/gnome/install-pinned-extension.sh refuses an archive without this exact file.
@@ -127,6 +132,39 @@ def pinned_check(prefix, pins, shell, transport=fetch):
             if "schemas/" + schema + ".gschema.xml" not in archive.namelist():
                 raise ValueError("installer expects schemas/" + schema + ".gschema.xml in the archive")
     return "pinned archive downloaded; UUID/GNOME " + str(shell) + " metadata and SHA256 verified"
+
+
+EGO_REVIEW_URL = re.compile(r"https://extensions\.gnome\.org/review/download/([0-9]+)\.shell-extension\.zip")
+
+
+def provenance_check(prefix, pins, shell, transport=fetch):
+    """Prove the source side of a pin (development time only; never at installation).
+
+    EGO: the URL names exactly the lock REVIEW_ID, and the EGO API reports this exact
+    version as approved (status 3) for this UUID and GNOME major. GitHub (Tiling
+    Assistant): the URL is exactly the upstream release asset of tag v<VERSION>. This
+    is trust in the source, not a signature: neither EGO nor this release signs the ZIP;
+    the lock SHA-256 stays the only cryptographic anchor.
+    """
+    url, uuid, version = pins[prefix + "_SOURCE_URL"], pins[prefix + "_UUID"], pins[prefix + "_VERSION"]
+    match = EGO_REVIEW_URL.fullmatch(url)
+    if match:
+        if match.group(1) != pins.get(prefix + "_REVIEW_ID", ""):
+            raise ValueError("source URL review id is not the lock REVIEW_ID")
+        answer = json.loads(transport("https://extensions.gnome.org/api/v1/extensions/"
+                                      + urllib.parse.quote(uuid, safe="@") + "/versions/" + version + "/"))
+        if answer.get("extension") != uuid or str(answer.get("version")) != version:
+            raise ValueError("EGO API does not describe " + uuid + " v" + version)
+        if answer.get("status") != 3:
+            raise ValueError("EGO version v" + version + " is not approved (status " + str(answer.get("status")) + ")")
+        if int(shell) not in [entry.get("major") for entry in answer.get("shell_versions", [])]:
+            raise ValueError("EGO does not list v" + version + " for GNOME " + str(shell))
+        return "EGO review " + match.group(1) + " is approved v" + version + " for GNOME " + str(shell)
+    expected = ("https://github.com/ubuntu/Tiling-Assistant/releases/download/v" + version + "/"
+                + urllib.parse.quote(uuid, safe="") + ".shell-extension.zip")
+    if prefix == "TILING_ASSISTANT" and url == expected:
+        return "GitHub release asset of tag v" + version + " (no upstream signature)"
+    raise ValueError("source URL is neither the EGO review nor the expected release asset")
 
 
 def latest_status(prefix, pins, shell, transport=fetch):
@@ -262,7 +300,7 @@ def main():
 
     def extension(prefix):
         if profile_lock.exists():
-            return pinned_check(prefix, lock, args.shell)
+            return pinned_check(prefix, lock, args.shell) + "; " + provenance_check(prefix, lock, args.shell)
         uuid = lock[prefix + "_UUID"]
         result = (tiling_candidate if prefix == "TILING_ASSISTANT" else ego_candidate)(uuid, args.shell)
         candidate.update({prefix + "_" + key: value for key, value in result.items()})

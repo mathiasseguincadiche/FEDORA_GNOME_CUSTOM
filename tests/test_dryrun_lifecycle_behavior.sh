@@ -17,10 +17,24 @@ cache="$(cd "$(dirname "$0")/../.." && pwd)/state/artifacts/gnome-rpms"
 echo check >> "$cache/../calls"
 printf '%s  %s\n' "$(cat "$cache/../expected")" "$cache/fixture.rpm" | sha256sum --check --quiet >/dev/null 2>&1
 CHECK
+# Same stand-in for the archive cache (lib/gnome_extension_cache.sh, exercised for
+# real in test_gnome_extension_cache_f45_behavior.sh), through the real
+# apply_gate_require_extension_archives. It must be asked for Tiling Assistant,
+# required by default.
+cat > "$fixture/scripts/gnome/install-pinned-extension.sh" <<'CHECK'
+#!/usr/bin/env bash
+set -Eeuo pipefail
+[[ "${1:-}" == --cache-check && " $* " == *' TILING_ASSISTANT '* ]] || exit 2
+cache="$(cd "$(dirname "$0")/../.." && pwd)/state/artifacts/gnome-extensions"
+echo archive-check >> "$cache/../calls"
+printf '%s  %s\n' "$(cat "$cache/../expected-zip")" "$cache/fixture.zip" | sha256sum --check --quiet >/dev/null 2>&1
+CHECK
 cache="$fixture/state/artifacts/gnome-rpms"
 reset_cache() {
-  mkdir -p "$cache"; printf 'qualified rpm\n' > "$cache/fixture.rpm"
-  sha256sum "$cache/fixture.rpm" | cut -d' ' -f1 > "$cache/../expected"; : > "$cache/../calls"
+  mkdir -p "$cache" "$cache/../gnome-extensions"; printf 'qualified rpm\n' > "$cache/fixture.rpm"
+  printf 'qualified archive\n' > "$cache/../gnome-extensions/fixture.zip"
+  sha256sum "$cache/fixture.rpm" | cut -d' ' -f1 > "$cache/../expected"
+  sha256sum "$cache/../gnome-extensions/fixture.zip" | cut -d' ' -f1 > "$cache/../expected-zip"; : > "$cache/../calls"
 }
 reset_cache
 cp "$ROOT/install.sh" "$fixture/"
@@ -72,11 +86,14 @@ apply_gate_open() {
   apply_gate_require_dryrun || return 1
   # First cache check: the real gate function, before the confirmation.
   apply_gate_require_extension_rpms || return 50
+  apply_gate_require_extension_archives || return 50
   case "${T_SCENARIO:-}" in
     confirm-drift) printf '9\n' > "$STATE_ROOT/config" ;;
     # The confirmation waits; meanwhile a cached RPM disappears or is altered.
     rpm-vanished) rm -f "$STATE_ROOT/artifacts/gnome-rpms/fixture.rpm" ;;
     rpm-corrupted) printf 'tampered\n' >> "$STATE_ROOT/artifacts/gnome-rpms/fixture.rpm" ;;
+    archive-vanished) rm -f "$STATE_ROOT/artifacts/gnome-extensions/fixture.zip" ;;
+    archive-corrupted) printf 'tampered\n' >> "$STATE_ROOT/artifacts/gnome-extensions/fixture.zip" ;;
   esac
 }
 # The second kernel selection itself is verified in test_apply_gate_behavior.sh;
@@ -106,20 +123,24 @@ printf '2\n' > "$fixture/state/config"
 valid
 if T_SCENARIO=kernel-changed run --apply; then echo "Changed kernel target authorized APPLY" >&2; exit 1; fi
 [[ -s "$proof" ]] || { echo 'Changed kernel target consumed the dry-run proof' >&2; exit 1; }
-for scenario in rpm-vanished rpm-corrupted; do
+for scenario in rpm-vanished rpm-corrupted archive-vanished archive-corrupted; do
   printf '2\n' > "$fixture/state/config"; reset_cache
   valid; rm -f "$fixture/state/modules-started"
   if out="$(T_SCENARIO="$scenario" run --apply 2>&1)"; then echo "APPLY accepted after $scenario during the confirmation" >&2; exit 1; fi
-  grep -Fq 'missing from the local cache or fails verification after the confirmation' <<<"$out" || { echo "$scenario: wrong refusal: $out" >&2; exit 1; }
-  [[ "$(grep -c check "$cache/../calls")" == 2 ]] || { echo "$scenario: the cache was not checked before and after the confirmation" >&2; exit 1; }
+  kind=RPM; [[ "$scenario" == rpm-* ]] || kind=archive
+  grep -Fq "extension $kind is missing from the local cache or fails verification after the confirmation" <<<"$out" || { echo "$scenario: wrong refusal: $out" >&2; exit 1; }
+  # Before the confirmation: both caches; after it: the RPM check, then (if it
+  # passed) the archive check.
+  want=4; [[ "$scenario" != rpm-* ]] || want=3
+  [[ "$(wc -l < "$cache/../calls")" == "$want" ]] || { echo "$scenario: the caches were not checked before and after the confirmation: $(tr '\n' ' ' < "$cache/../calls")" >&2; exit 1; }
   [[ ! -e "$fixture/state/modules-started" ]] || { echo "$scenario: a module started" >&2; exit 1; }
   [[ -s "$proof" ]] || { echo "$scenario: the refused APPLY consumed the dry-run proof" >&2; exit 1; }
 done
 printf '2\n' > "$fixture/state/config"; reset_cache
 valid; rm -f "$fixture/state/modules-started"
 run --apply
-[[ "$(grep -c check "$cache/../calls")" == 2 && -e "$fixture/state/modules-started" ]]
+[[ "$(grep -cx check "$cache/../calls")" == 2 && "$(grep -cx archive-check "$cache/../calls")" == 2 && -e "$fixture/state/modules-started" ]]
 [[ ! -e "$proof" ]]
 if run --apply; then echo 'Consumed proof authorized another APPLY' >&2; exit 1; fi
 valid
-echo 'Dry-run lifecycle: PASS (failure, interruption, identity drift, extension RPM vanished or altered during the confirmation, report failure, collect-all and consumed proof)'
+echo 'Dry-run lifecycle: PASS (failure, interruption, identity drift, extension RPM or archive vanished or altered during the confirmation, report failure, collect-all and consumed proof)'
