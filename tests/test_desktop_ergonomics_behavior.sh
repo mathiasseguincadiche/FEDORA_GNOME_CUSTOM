@@ -19,8 +19,14 @@ unset XDG_CONFIG_HOME XDG_CURRENT_DESKTOP XDG_SESSION_TYPE
 
 # The reviewed-artifact installer is exercised elsewhere; here it lays down
 # what it would install and records the lock values it was given.
+# --cache-check and --verify-installed (exercised for real on Fedora 45 in
+# test_gnome_extension_cache_f45_behavior.sh) record their arguments.
 cat > "$fixture/scripts/gnome/install-pinned-extension.sh" <<'SH'
 #!/usr/bin/env bash
+case "$1" in
+  --cache-check) printf '%s\n' "$*" >> "$T_TMP/archive-cache-args"; exit "${T_ARCHIVE_RC:-0}" ;;
+  --verify-installed) printf '%s\n' "$*" >> "$T_TMP/archive-verify-args"; exit "${T_VERIFY_RC:-0}" ;;
+esac
 printf 'install %s\n' "$*" >> "$T_LOG"
 dir="$XDG_DATA_HOME/gnome-shell/extensions/$3"
 mkdir -p "$dir/schemas"
@@ -91,6 +97,12 @@ pin_refused() { # pin_refused WHY VAR=value... : the precheck must refuse
   [[ "$rc" == "$EXIT_PRECHECK_FAILED" ]] || fail "extension precheck accepted $why (rc=$rc)"
 }
 pin_refused 'a missing or invalid cached build' T_CACHE_RC=11
+# The DING and Show Desktop archives: read-only cache check in the dry-run too.
+[[ "$(sort -u "$tmp/archive-cache-args")" == $'--cache-check DING\n--cache-check SHOW_DESKTOP_PLUS' ]] ||
+  fail "archive precheck is not the read-only cache check of DING and Show Desktop: $(paste -sd'|' "$tmp/archive-cache-args")"
+pin_refused 'a missing or invalid cached archive' T_ARCHIVE_RC=11
+(export T_ARCHIVE_RC=11; log_error() { printf '%s\n' "$*"; }; gnome_extensions_precheck) > "$tmp/pin-out" 2>&1 || true
+grep -F 'Run ./control.sh artifacts fetch' "$tmp/pin-out" >/dev/null || fail "archive refusal does not name the fetch command: $(cat "$tmp/pin-out")"
 pin_refused 'Blur my Shell without a qualified build' ENABLE_BLUR_MY_SHELL=true
 rm -f "$tmp/rpm-cache-args"
 (export ENABLE_GNOME_EXTENSIONS=false T_CACHE_RC=11; gnome_extensions_precheck) || fail 'disabled extensions still checked the RPM pins'
@@ -122,7 +134,12 @@ rm -f "$T_LOG"; DRY_RUN=false gnome_extensions_apply || fail 'extension re-apply
 grep -q 'gnome-extensions enable' "$T_LOG" && fail 'active extension enabled again'
 
 # Postcheck: the applied desktop passes, every drift is refused.
+: > "$tmp/archive-verify-args"
 DRY_RUN=false gnome_extensions_postcheck || fail 'applied desktop failed the postcheck'
+[[ "$(paste -sd'|' "$tmp/archive-verify-args")" == '--verify-installed DING|--verify-installed SHOW_DESKTOP_PLUS' ]] ||
+  fail "postcheck does not verify the installed archives: $(paste -sd'|' "$tmp/archive-verify-args")"
+rc=0; (T_VERIFY_RC=1 DRY_RUN=false gnome_extensions_postcheck) || rc=$?
+[[ "$rc" == "$EXIT_POSTCHECK_FAILED" ]] || fail "postcheck accepted an installed extension that is not the qualified archive (rc=$rc)"
 post_refused() { # post_refused WHY : the postcheck must fail on the current state
   local rc=0; DRY_RUN=false gnome_extensions_postcheck || rc=$?
   [[ "$rc" == "$EXIT_POSTCHECK_FAILED" ]] || fail "extension postcheck accepted $1 (rc=$rc)"

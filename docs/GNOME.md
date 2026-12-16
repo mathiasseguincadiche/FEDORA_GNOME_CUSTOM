@@ -33,7 +33,7 @@ Chaque extension remplit une fonction précise. Les identités et archives exact
 | CPU, mémoire, réseau | Vitals / `Vitals@CoreCoding.com` | version 86, review 76696 |
 | Tuilage | Tiling Assistant / `tiling-assistant@leleat-on-github` | release GitHub v56 |
 
-URL, version, UUID, compatibilité GNOME 51 et SHA-256 des quatre archives téléchargées sont dans `config/gnome-extensions.lock`, qui doit rester identique à `profiles/fedora45/gnome-extensions.lock`. Chaque installateur refuse une archive dont l'un de ces éléments diffère, compile les schémas et garde la provenance dans `.fedora-gnome-custom-source`.
+URL, version, UUID, compatibilité GNOME 51 et SHA-256 des quatre archives sont dans `config/gnome-extensions.lock`, qui doit rester identique à `profiles/fedora45/gnome-extensions.lock`. Elles sont téléchargées une fois par `./control.sh artifacts fetch` dans un cache local vérifié, jamais pendant l'APPLY ([cache des archives](SUPPLY_CHAIN.md#cache-des-archives-dextensions-gnome)). Le dry-run et la Gate APPLY vérifient ce cache ; l'installateur, lancé par le compte de bureau, n'installe qu'une copie privée revérifiée (SHA-256, structure ZIP sûre, UUID, version, GNOME 51, schéma), recompile les schémas et restaure l'extension précédente en cas d'échec. Le postcontrôle compare l'arborescence installée à l'archive, octet pour octet : le marqueur `.fedora-gnome-custom-source` décrit la provenance mais ne sert pas de preuve.
 
 Gtk4 DING, Show Desktop Button et Vitals sont les extensions retenues pour les icônes du bureau, l'affichage du bureau et la télémétrie sous GNOME 51. Les préfixes de configuration `DING_*`, `SHOW_DESKTOP_PLUS_*` et `RESOURCE_MONITOR_*` désignent ces trois rôles. Seuls les réglages des extensions verrouillées sont pris en charge.
 
@@ -156,7 +156,7 @@ Le dossier du bureau (`Bureau`), l'affichage de la Corbeille et le raccourci `Su
 
 Chaque ligne `KO` nomme le réglage qui a dérivé et la valeur attendue.
 
-La CI vérifie les archives, métadonnées, schémas et réglages, puis l'activation des six extensions dans une VM GNOME 51 (boot, redémarrage, restauration). Une CI verte ne prouve rien sur le matériel : la Gate 3 vérifie visuellement le bureau, les températures Ryzen, la B580, l'écran et la veille sur le système installé ([preuves GNOME](QUALIFICATION.md)).
+La CI télécharge les archives dans le cache, les installe par l'installateur de production pour un utilisateur non root et prouve l'installation exacte, vérifie schémas et réglages, puis l'activation des six extensions dans une VM GNOME 51 (boot, redémarrage, restauration). Une CI verte ne prouve rien sur le matériel : la Gate 3 vérifie visuellement le bureau, les températures Ryzen, la B580, l'écran et la veille sur le système installé ([preuves GNOME](QUALIFICATION.md)).
 
 ## Hors profil
 

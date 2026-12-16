@@ -132,26 +132,42 @@ jobs:
             test "$(python3 -c 'import json; print(json.load(open("profiles/fedora45/profile.json"))["status"])')" = pending
             echo 'Pending: exact compatible stable RPMs must be available before production promotion.'
           fi
-      - name: Verify reviewed extension artifacts from the canonical lock
+      - name: GNOME extension archive cache (dangerous archives, private cache, real user installation, restore)
         shell: bash
         run: |
           set -Eeuo pipefail
-          dnf -y install curl unzip glib2 python3
+          dnf -y install glib2 python3 util-linux
+          bash tests/test_gnome_extension_cache_f45_behavior.sh
+      # Production path for the four qualified archives (lot 4B), as a non-root
+      # desktop user on a private copy of the repository: explicit fetch from the
+      # exact lock URLs into the verified cache, offline check, then a real
+      # installation of each extension from the cache (none preinstalled), an
+      # idempotent rerun and the post-installation proof. The installer itself
+      # never downloads; only the bounded fetch is retried against mirror hiccups.
+      - name: Fetch and install the qualified GNOME extension archives from the cache (production path)
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          dnf -y install glib2 python3 util-linux
+          useradd --create-home fgcci
+          install -d -o fgcci -g fgcci -m 0700 /home/fgcci/repo
+          tar --exclude=./state --exclude=./.git -cf - . | runuser -u fgcci -- tar -C /home/fgcci/repo -xf -
+          as_ci() { runuser -u fgcci -- env HOME=/home/fgcci "$@"; }
+          installer=/home/fgcci/repo/scripts/gnome/install-pinned-extension.sh
+          if as_ci bash "$installer" --cache-check; then echo '::error::empty cache accepted'; exit 1; fi
+          for attempt in 1 2 3; do
+            if as_ci bash "$installer" --fetch; then break; fi
+            if [[ "$attempt" == 3 ]]; then echo '::error::qualified extension archives could not be fetched'; exit 1; fi
+            sleep 20
+          done
+          as_ci bash "$installer" --cache-check
+          stat -c '%a %U %n' /home/fgcci/repo/state/artifacts/gnome-extensions /home/fgcci/repo/state/artifacts/gnome-extensions/*
           source config/gnome-extensions.lock
           for prefix in DING SHOW_DESKTOP_PLUS RESOURCE_MONITOR TILING_ASSISTANT; do
-            url_key="${prefix}_SOURCE_URL"; sha_key="${prefix}_SHA256"
-            uuid_key="${prefix}_UUID"; shell_key="${prefix}_SHELL_VERSION"
-            dir="$(mktemp -d)"
-            echo "Checking reviewed extension ${prefix} from ${!url_key}"
-            if ! curl --fail --location --proto '=https' --proto-redir '=https' --tlsv1.2 \
-                --retry 4 --retry-delay 5 --retry-max-time 300 --connect-timeout 20 --max-time 90 \
-                "${!url_key}" --output "$dir/extension.zip"; then
-              echo "::error::Extension ${prefix} download failed after bounded retries: ${!url_key}" >&2
-              exit 1
-            fi
-            printf '%s  %s\n' "${!sha_key}" "$dir/extension.zip" | sha256sum --check --status
-            unzip -p "$dir/extension.zip" metadata.json > "$dir/metadata.json"
-            python3 scripts/gnome/validate-extension-metadata.py "$dir/metadata.json" "${!uuid_key}" "${!shell_key}"
-            unzip -q "$dir/extension.zip" -d "$dir/extension"
-            glib-compile-schemas "$dir/extension/schemas"
+            uuid_key="${prefix}_UUID"
+            test ! -e "/home/fgcci/.local/share/gnome-shell/extensions/${!uuid_key}"
+            as_ci bash "$installer" "$prefix" | tee extension-archive-install.log
+            grep -F "Installed reviewed extension: ${!uuid_key}" extension-archive-install.log
+            as_ci bash "$installer" "$prefix" | grep -F "Reviewed extension already installed exactly: ${!uuid_key}"
+            as_ci bash "$installer" --verify-installed "$prefix"
           done

@@ -19,7 +19,7 @@ def verify(directory):
         raise ValueError("Gtk4-DING upstream manager missing or modified")
 
 
-def verify_archive(archive, directory):
+def verify_zip(archive):
     archive = Path(archive)
     if hashlib.sha256(archive.read_bytes()).hexdigest() != ARCHIVE_SHA256:
         raise ValueError("Unreviewed Gtk4-DING archive")
@@ -28,6 +28,10 @@ def verify_archive(archive, directory):
             raise ValueError("Ambiguous Gtk4-DING manager")
         if hashlib.sha256(source.read("dingManager.js")).hexdigest() != MANAGER_SHA256:
             raise ValueError("Gtk4-DING archive manager differs from reviewed source")
+
+
+def verify_archive(archive, directory):
+    verify_zip(archive)
     verify(directory)
 
 
@@ -37,8 +41,11 @@ if __name__ == "__main__":
             verify_archive(sys.argv[2], sys.argv[3])
         elif len(sys.argv) == 3 and sys.argv[1] == "verify":
             verify(sys.argv[2])
+        elif len(sys.argv) == 3 and sys.argv[1] == "verify-zip":
+            verify_zip(sys.argv[2])
         else:
-            raise ValueError("Usage: verify-ding-source.py verify-archive ARCHIVE DIRECTORY | verify DIRECTORY")
+            raise ValueError("Usage: verify-ding-source.py verify-archive ARCHIVE DIRECTORY | verify DIRECTORY"
+                             " | verify-zip ARCHIVE")
         print("PASS: reviewed upstream Gtk4-DING v148 sha256=" + MANAGER_SHA256)
     except (ValueError, KeyError, OSError, zipfile.BadZipFile) as error:
         raise SystemExit(str(error))

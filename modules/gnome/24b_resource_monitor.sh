@@ -120,6 +120,7 @@ gnome_telemetry_precheck() {
   is_true "${ENABLE_RESOURCE_MONITOR:-false}" || return 0
   [[ "${RESOURCE_MONITOR_REFRESH_SECONDS:-}" == "2" ]] || return "$EXIT_PRECHECK_FAILED"
   command_exists python3 || return "$EXIT_PRECHECK_FAILED"
+  gnome_extension_archive_cached Vitals RESOURCE_MONITOR || return "$EXIT_PRECHECK_FAILED"
 }
 
 gnome_telemetry_plan() {
@@ -158,6 +159,7 @@ gnome_telemetry_postcheck() {
   [[ -r "$extension_dir/metadata.json" ]] || return "$EXIT_POSTCHECK_FAILED"
   grep -Fxq "source_url=${RESOURCE_MONITOR_SOURCE_URL:-}" "$extension_dir/.fedora-gnome-custom-source" || return "$EXIT_POSTCHECK_FAILED"
   grep -Fxq "review_id=${RESOURCE_MONITOR_REVIEW_ID:-}" "$extension_dir/.fedora-gnome-custom-source" || return "$EXIT_POSTCHECK_FAILED"
+  gnome_extension_archive_installed RESOURCE_MONITOR || return "$EXIT_POSTCHECK_FAILED"
   gnome_extension_active_or_pending "$uuid" || return "$EXIT_POSTCHECK_FAILED"
   resource_monitor_vitals_check || return "$EXIT_POSTCHECK_FAILED"
 

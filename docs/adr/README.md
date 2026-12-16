@@ -30,6 +30,7 @@ Les ADR documentent les décisions qui structurent la Golden Workstation. Ils ex
 - [0026 — Le signataire d'un paquet éditeur est lié à son dépôt ; la clé épinglée est importée en dernier](0026-vendor-signer-binding-and-late-key-import.md)
 - [0027 — Le noyau installé est le dernier Vanilla Stable complet disponible, plafonné par kernel.org](0027-newest-available-vanilla-stable.md)
 - [0028 — Les RPM qualifiés des extensions GNOME s'installent depuis un cache local vérifié](0028-gnome-extension-rpm-cache.md)
+- [0029 — Les archives qualifiées des extensions GNOME s'installent depuis un cache local vérifié](0029-gnome-extension-archive-cache.md)
 
 ## Écrire une nouvelle ADR
 

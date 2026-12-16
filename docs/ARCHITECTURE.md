@@ -77,7 +77,7 @@ Ces choix sont volontaires. Une maintenance ne les « corrige » pas sans nouvel
 | `diagnostics/` | les doctors : lire le système, jamais transformer un échec en succès | `./control.sh doctor all` |
 | `installer/` | vérification du média, Kickstart sur un disque explicite | `installer/verify-fedora-media.sh` |
 | `tests/`, `.github/workflows/` | contrats, tests de comportement, laboratoires CI | `tests/test_docs_integrity.py` |
-| `state/`, `logs/` (locaux) | preuves, états et journaux d'exécution ; cache des RPM d'extensions qualifiés (`state/artifacts/gnome-rpms/`, [ADR 0028](adr/0028-gnome-extension-rpm-cache.md)) | preuve liée au commit courant ; chaque RPM du cache est revérifié avant usage |
+| `state/`, `logs/` (locaux) | preuves, états et journaux d'exécution ; cache des RPM d'extensions qualifiés (`state/artifacts/gnome-rpms/`, [ADR 0028](adr/0028-gnome-extension-rpm-cache.md)) et des archives d'extensions qualifiées (`state/artifacts/gnome-extensions/`, compte de bureau, [ADR 0029](adr/0029-gnome-extension-archive-cache.md)) | preuve liée au commit courant ; chaque RPM et chaque archive du cache est revérifié avant usage |
 
 `install.sh` exécute les modules dans l'ordre de `manifests/module-plan.conf` ; il n'existe aucun raccourci « tout forcer ».
 

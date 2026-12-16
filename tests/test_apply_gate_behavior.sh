@@ -25,6 +25,8 @@ repo_commit() { printf '%s\n' "${T_COMMIT:-1111111111111111111111111111111111111
 effective_config_sha256() { printf '%s\n' "${T_CONFIG:-aaaa}"; }
 module_plan_sha256() { printf 'bbbb\n'; }
 baseline_fingerprint() { printf '%s\n' "${T_HARDWARE-hw-1}"; }
+# The extension archive cache is verified by section 8b; no module needs one here.
+GNOME_POLISH_ENABLED=false
 source "$ROOT/lib/apply_gate.sh"
 # Only this prerequisite is simulated to exercise the other gate stages.
 # Actual target/profile/os-release selection is tested in test_fedora_release_behavior.sh.
@@ -36,6 +38,7 @@ apply_gate_require_baseline() { [[ "${T_BASELINE:-true}" == true ]]; }
 apply_gate_require_backup() { [[ "${T_BACKUP:-true}" == true ]]; }
 apply_gate_require_kernel_target() { [[ "${T_KERNEL:-true}" == true ]]; }
 apply_gate_require_extension_rpms() { [[ "${T_EXT_RPMS:-true}" == true ]]; }
+apply_gate_require_extension_archives() { [[ "${T_EXT_ARCHIVES:-true}" == true ]]; }
 REAL_APPLY_FEATURE_ENABLED="${T_FEATURE:-true}"
 REAL_MACHINE_APPROVED="${T_APPROVED:-true}"
 APPLY_CONFIRMATION="${T_PHRASE-APPLY FEDORA 45 WORKSTATION}"
@@ -71,6 +74,8 @@ expect_block 'Gate 2 imported Live USB proof missing' T_LIVE_PROOF=false
 if grep -Fq 'Type exactly' <<<"$out"; then fail 'missing Gate 2 reached confirmation'; fi
 expect_block 'hardware baseline certification missing' T_BASELINE=false
 expect_block 'pre-APPLY Borg archive is missing' T_BACKUP=false
+expect_block 'GNOME extension archives' T_EXT_ARCHIVES=false
+if grep -Fq 'Type exactly' <<<"$out"; then fail 'missing extension archive reached confirmation'; fi
 expect_block 'no complete stable kernel can be verified' T_KERNEL=false
 expect_block 'APPLY would stop at the GNOME extensions step' T_EXT_RPMS=false
 
@@ -134,6 +139,27 @@ if ENABLE_GNOME_EXTENSIONS=true T_CACHE_RC=11 pins; then fail 'gate accepted a m
 : > "$tmp/cache.log"
 ENABLE_GNOME_EXTENSIONS=false T_CACHE_RC=11 pins || fail 'disabled extensions still checked at the gate'
 [[ ! -s "$tmp/cache.log" ]] || fail 'cache check ran with the GNOME extensions disabled'
+
+# 8b. The extension archives: the archives of the enabled modules only (with the
+# modules' defaults), read-only cache check, refusal on failure.
+cat > "$gate_fx/scripts/gnome/install-pinned-extension.sh" <<'SH'
+#!/usr/bin/env bash
+printf '%s\n' "$*" >> "$T_CACHE_LOG"
+exit "${T_CACHE_RC:-0}"
+SH
+archives() { (REPO_ROOT="$gate_fx"; T_CACHE_LOG="$tmp/archives.log"; export T_CACHE_LOG T_CACHE_RC
+  is_true() { [[ "${1,,}" == true ]]; }; source "$ROOT/lib/apply_gate.sh"; apply_gate_require_extension_archives) 2>/dev/null; }
+: > "$tmp/archives.log"
+ENABLE_GNOME_EXTENSIONS=true ENABLE_DESKTOP_ICONS_NG=true ENABLE_SHOW_DESKTOP_PLUS=true ENABLE_RESOURCE_MONITOR=true \
+  T_CACHE_RC=0 archives || fail 'verified archive cache refused by the gate'
+[[ "$(cat "$tmp/archives.log")" == '--cache-check DING SHOW_DESKTOP_PLUS RESOURCE_MONITOR TILING_ASSISTANT' ]] ||
+  fail "gate does not check the four enabled archives read-only: $(cat "$tmp/archives.log")"
+if ENABLE_RESOURCE_MONITOR=true T_CACHE_RC=11 archives; then fail 'gate accepted a missing or invalid cached archive'; fi
+: > "$tmp/archives.log"
+ENABLE_GNOME_EXTENSIONS=false ENABLE_DESKTOP_ICONS_NG=true ENABLE_TILING_ASSISTANT=false T_CACHE_RC=0 archives || fail 'archive gate with Vitals only'
+[[ -z "$(cat "$tmp/archives.log")" ]] || fail "disabled extensions still checked: $(cat "$tmp/archives.log")"
+GNOME_POLISH_ENABLED=false ENABLE_RESOURCE_MONITOR=true T_CACHE_RC=0 archives
+[[ "$(cat "$tmp/archives.log")" == '--cache-check RESOURCE_MONITOR' ]] || fail "polish disabled: $(cat "$tmp/archives.log")"
 
 # 9. The kernel target: selected before the confirmation, selected again after
 # it, and only an identical selection is handed to the modules.

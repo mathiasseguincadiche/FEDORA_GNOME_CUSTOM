@@ -127,6 +127,27 @@ apply_gate_require_extension_rpms() {
   bash "$REPO_ROOT/scripts/gnome/install-fedora45-rpm-extensions.sh" --cache-check >/dev/null
 }
 
+# The archives the enabled modules will install, with the modules' own defaults:
+# gnome.extensions (Gtk4 DING, Show Desktop Button), gnome.telemetry (Vitals),
+# gnome.polish (Tiling Assistant).
+apply_gate_extension_archives_required() {
+  if is_true "${ENABLE_GNOME_EXTENSIONS:-false}"; then
+    if is_true "${ENABLE_DESKTOP_ICONS_NG:-false}"; then printf 'DING\n'; fi
+    if is_true "${ENABLE_SHOW_DESKTOP_PLUS:-false}"; then printf 'SHOW_DESKTOP_PLUS\n'; fi
+  fi
+  if is_true "${ENABLE_RESOURCE_MONITOR:-false}"; then printf 'RESOURCE_MONITOR\n'; fi
+  if is_true "${GNOME_POLISH_ENABLED:-true}" && is_true "${ENABLE_TILING_ASSISTANT:-true}"; then printf 'TILING_ASSISTANT\n'; fi
+}
+
+# Same read-only, offline proof for the extension archives (lib/gnome_extension_cache.sh):
+# each required archive is in the local cache and verified. No download.
+apply_gate_require_extension_archives() {
+  local -a required
+  mapfile -t required < <(apply_gate_extension_archives_required)
+  (( ${#required[@]} )) || return 0
+  bash "$REPO_ROOT/scripts/gnome/install-pinned-extension.sh" --cache-check "${required[@]}" >/dev/null
+}
+
 apply_gate_open() {
   apply_gate_require_runtime || {
     ui_error "REAL APPLY is forbidden outside bare-metal or from a Live USB session; install Fedora and reboot first; detected runtime=$(runtime_environment)"
@@ -146,6 +167,7 @@ apply_gate_open() {
   apply_gate_require_backup || { ui_error 'pre-APPLY Borg archive is missing, stale, no longer readable, or does not match current commit/config/hardware'; return "$EXIT_SECURITY_BLOCK"; }
   apply_gate_require_kernel_target || { ui_error 'no complete stable kernel can be verified in the authorized repositories (or kernel.org is unreachable); APPLY would stop at the kernel step after earlier changes. Retry later; nothing was changed'; return "$EXIT_SECURITY_BLOCK"; }
   apply_gate_require_extension_rpms || { ui_error 'the qualified Fedora RPM builds of Dash to Dock or AppIndicator are not all in the local cache, or a cached copy fails verification (profiles/fedora45/gnome-rpms.json); APPLY would stop at the GNOME extensions step after earlier changes. Run ./control.sh artifacts fetch, then the dry-run again; nothing was changed'; return "$EXIT_SECURITY_BLOCK"; }
+  apply_gate_require_extension_archives || { ui_error 'the qualified GNOME extension archives (Gtk4 DING, Show Desktop Button, Vitals, Tiling Assistant; profiles/fedora45/gnome-extensions.lock) are not all in the local cache, or a cached copy fails verification; APPLY would stop at a GNOME step after earlier changes. Run ./control.sh artifacts fetch, then the dry-run again; nothing was changed'; return "$EXIT_SECURITY_BLOCK"; }
   local answer
   [[ -n "${APPLY_CONFIRMATION:-}" ]] || { ui_error 'APPLY_CONFIRMATION is empty; an empty answer cannot approve a real APPLY'; return "$EXIT_SECURITY_BLOCK"; }
   printf 'Type exactly "%s": ' "$APPLY_CONFIRMATION"

@@ -41,6 +41,7 @@ gnome_extensions_precheck() {
   fi
 
   if is_true "${ENABLE_DESKTOP_ICONS_NG:-false}"; then
+    gnome_extension_archive_cached 'Gtk4 Desktop Icons NG' DING || return "$EXIT_PRECHECK_FAILED"
     [[ "${DING_DESKTOP_DIR_NAME:-}" == "Bureau" ]] || return "$EXIT_PRECHECK_FAILED"
     [[ "${DING_SHOW_TRASH:-}" == "true" ]] || return "$EXIT_PRECHECK_FAILED"
     [[ "${DING_SHOW_HOME:-}" == "false" ]] || return "$EXIT_PRECHECK_FAILED"
@@ -49,6 +50,7 @@ gnome_extensions_precheck() {
   fi
 
   if is_true "${ENABLE_SHOW_DESKTOP_PLUS:-false}"; then
+    gnome_extension_archive_cached 'Show Desktop Button' SHOW_DESKTOP_PLUS || return "$EXIT_PRECHECK_FAILED"
     [[ "${SHOW_DESKTOP_PLUS_BUTTON_POSITION:-}" == "left-end" ]] || return "$EXIT_PRECHECK_FAILED"
     [[ "${SHOW_DESKTOP_PLUS_ENABLE_HOTKEY:-}" == "true" ]] || return "$EXIT_PRECHECK_FAILED"
     [[ "${SHOW_DESKTOP_PLUS_HOTKEY:-}" == "<Super>d" ]] || return "$EXIT_PRECHECK_FAILED"
@@ -223,6 +225,7 @@ gnome_extensions_postcheck() {
     local ding_dir="${XDG_DATA_HOME:-$HOME/.local/share}/gnome-shell/extensions/$ding_uuid"
     [[ -r "$ding_dir/metadata.json" ]] || return "$EXIT_POSTCHECK_FAILED"
     grep -Fxq "source_url=${DING_SOURCE_URL:-}" "$ding_dir/.fedora-gnome-custom-source" || return "$EXIT_POSTCHECK_FAILED"
+    gnome_extension_archive_installed DING || return "$EXIT_POSTCHECK_FAILED"
     gnome_extension_active_or_pending "$ding_uuid" || return "$EXIT_POSTCHECK_FAILED"
     [[ "$(xdg-user-dir DESKTOP)" == "$HOME/${DING_DESKTOP_DIR_NAME:-Bureau}" ]] || return "$EXIT_POSTCHECK_FAILED"
     [[ "$(gsettings --schemadir "$ding_schema_dir" get "$ding_schema" show-trash)" == "true" ]] || return "$EXIT_POSTCHECK_FAILED"
@@ -233,6 +236,7 @@ gnome_extensions_postcheck() {
 
   if is_true "${ENABLE_SHOW_DESKTOP_PLUS:-false}"; then
     [[ -r "${XDG_DATA_HOME:-$HOME/.local/share}/gnome-shell/extensions/$show_desktop_uuid/metadata.json" ]] || return "$EXIT_POSTCHECK_FAILED"
+    gnome_extension_archive_installed SHOW_DESKTOP_PLUS || return "$EXIT_POSTCHECK_FAILED"
     gnome_extension_active_or_pending "$show_desktop_uuid" || return "$EXIT_POSTCHECK_FAILED"
     gnome_show_desktop_button_settings_check || return "$EXIT_POSTCHECK_FAILED"
   fi

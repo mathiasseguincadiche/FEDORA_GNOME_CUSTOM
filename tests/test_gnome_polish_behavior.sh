@@ -48,6 +48,9 @@ cp "$ROOT/scripts/gnome/gtk3-theme-follow.sh" "$tmp/repo/scripts/gnome/"
 cp "$ROOT/systemd/user/fedora-gnome-gtk3-theme-follow.service" "$tmp/repo/systemd/user/"
 cp "$ROOT/manifests/packages-gnome-polish.txt" "$tmp/repo/manifests/"
 printf '#!/usr/bin/env bash\necho "$@" > "%s/tiling-install.args"\n' "$tmp" > "$tmp/repo/scripts/gnome/install-tiling-assistant.sh"
+# The reviewed archive cache check and the post-install proof are stubbed:
+# their real behaviour is covered by test_extension_lock_behavior.sh.
+printf '#!/usr/bin/env bash\necho "$@" >> "%s/archive.args"\nexit "${T_ARCHIVE_RC:-0}"\n' "$tmp" > "$tmp/repo/scripts/gnome/install-pinned-extension.sh"
 
 run_module() {
   (
@@ -71,6 +74,11 @@ run_module precheck
 run_module apply DRY_RUN=true
 [[ ! -e "$tmp/set.log" && ! -e "$tmp/sudo.log" && ! -e "$tmp/tiling-install.args" ]] || fail 'dry-run mutated the system'
 
+grep -Fxq -- '--cache-check TILING_ASSISTANT' "$tmp/archive.args" || fail 'precheck did not check the Tiling Assistant archive cache'
+rc=0; T_ARCHIVE_RC=11 run_module precheck || rc=$?
+[[ "$rc" -eq 20 ]] || fail "missing Tiling Assistant archive accepted (rc=$rc)"
+grep -Fq 'Run ./control.sh artifacts fetch' "$tmp/errors.log" || fail 'archive refusal does not name the fetch command'
+
 # 2. Invalid configuration is refused before any change.
 rc=0; run_module precheck POLISH_ACCENT_COLOR=rainbow || rc=$?
 [[ "$rc" -eq 60 ]] || fail "invalid accent accepted (rc=$rc)"
@@ -91,6 +99,9 @@ grep -Fq 'tiling-assistant@leleat-on-github' "$tmp/tiling-install.args" || fail 
 [[ -x "$tmp/home/.local/libexec/fedora-gnome-gtk3-theme-follow" ]] || fail 'light/dark watcher not installed'
 [[ -e "$tmp/enabled" ]] || fail 'Tiling Assistant not enabled'
 run_module postcheck DRY_RUN=false || fail 'postcheck rejected a converged desktop'
+grep -Fxq -- '--verify-installed TILING_ASSISTANT' "$tmp/archive.args" || fail 'postcheck did not prove the installed Tiling Assistant tree'
+rc=0; T_ARCHIVE_RC=1 run_module postcheck DRY_RUN=false || rc=$?
+[[ "$rc" -eq 40 ]] || fail "postcheck accepted a Tiling Assistant tree that differs from the archive (rc=$rc)"
 
 # GNOME 51 ACTIVE is already converged: APPLY must not re-enable the extension.
 enable_count="$(wc -l < "$tmp/extension-enable.log")"

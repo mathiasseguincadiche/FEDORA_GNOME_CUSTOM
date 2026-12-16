@@ -26,7 +26,7 @@ Le noyau vient du COPR `@kernel-vanilla/stable` (`config/kernel.conf`). Le proje
 
 ## Extensions GNOME
 
-Dash to Dock et AppIndicator viennent des dépôts Fedora, aux versions exactes de `profiles/fedora45/gnome-rpms.json` et depuis un cache local vérifié (section suivante, [ADR 0028](adr/0028-gnome-extension-rpm-cache.md)). Les quatre autres sont téléchargées et verrouillées par version et SHA-256 dans `config/gnome-extensions.lock`, identique à `profiles/fedora45/gnome-extensions.lock` :
+Dash to Dock et AppIndicator viennent des dépôts Fedora, aux versions exactes de `profiles/fedora45/gnome-rpms.json` et depuis un cache local vérifié (section suivante, [ADR 0028](adr/0028-gnome-extension-rpm-cache.md)). Les quatre autres sont des archives ZIP verrouillées par version et SHA-256 dans `config/gnome-extensions.lock`, identique à `profiles/fedora45/gnome-extensions.lock`, et installées depuis un cache local vérifié ([section dédiée](#cache-des-archives-dextensions-gnome), [ADR 0029](adr/0029-gnome-extension-archive-cache.md)) :
 
 | Extension | Source | SHA-256 |
 |---|---|---|
@@ -35,7 +35,7 @@ Dash to Dock et AppIndicator viennent des dépôts Fedora, aux versions exactes 
 | Vitals v86 | GNOME Extensions, review 76696 | `0c7df95d7ad2ab509d9bd892622e8df501f9f719cc079af28b29c936d1d8b97a` |
 | Tiling Assistant v56 | release GitHub officielle | `961da0c6b8e5960770e68a06d71205765870435dbe8fe0ccc1ec50d4cc78265a` |
 
-Une archive dont le contenu change derrière la même URL est refusée **avant** `gnome-extensions install`. Gtk4 DING v148 ne reçoit aucun correctif local : l'archive et son gestionnaire amont sont vérifiés par le script dont l'empreinte est inscrite dans le profil ([laboratoire](FEDORA_GNOME_CI_LAB.md#correctif-darrêt-de-gtk4-ding)).
+Une archive dont le contenu change derrière la même URL est refusée dès `./control.sh artifacts fetch`, donc bien avant `gnome-extensions install`. Gtk4 DING v148 ne reçoit aucun correctif local : l'archive et son gestionnaire amont sont vérifiés par le script dont l'empreinte est inscrite dans le profil ([laboratoire](FEDORA_GNOME_CI_LAB.md#correctif-darrêt-de-gtk4-ding)).
 
 ## Cache des RPM d'extensions GNOME
 
@@ -60,6 +60,41 @@ Refus, tous avant modification (code 12, ou 11 pour une vérification) : paquet 
 **Requalifier une version.** Une nouvelle version passe par une PR qui modifie le verrou : NEVRA, condensats et URL relevés sur le fichier signé officiel (`rpm -qp --qf '%{SHA256HEADER} %{PAYLOADSHA256}'`, `sha256sum`, `rpmkeys -Kv`), laboratoire GNOME 51 en VM (`--lab-testing`), nouveau `gnome_rpms_lock_sha256` dans le profil, puis `./control.sh artifacts fetch` sur le poste. Aucune version n'est acceptée automatiquement.
 
 **Blur my Shell.** Il n'a pas de version qualifiée dans le verrou : `ENABLE_BLUR_MY_SHELL=true` est refusé par le validateur de configuration et par le précontrôle, au lieu d'installer une version non revue. L'activer demande d'abord une requalification.
+
+## Cache des archives d'extensions GNOME
+
+Les quatre archives du tableau précédent suivent les mêmes conventions que le cache des RPM ([ADR 0029](adr/0029-gnome-extension-archive-cache.md)). Rien n'est accepté parce que présent dans le cache : chaque lecture refait la vérification.
+
+**Ce qui est prouvé, et ce qui ne l'est pas.** Ni GNOME Extensions ni la release GitHub de Tiling Assistant ne signent ces ZIP. La seule preuve cryptographique est le SHA-256 du verrou, relevé à la qualification : il fixe les octets. Le reste est de la défense en profondeur ou de la confiance dans la source :
+
+| Contrôle | Nature | Quand |
+|---|---|---|
+| SHA-256 égal au verrou | preuve cryptographique des octets | fetch, check, dry-run, Gate APPLY (avant et après la confirmation), installation |
+| Structure ZIP sûre : pas de chemin absolu, de `..`, de `\`, de doublon, de lien, d'entrée chiffrée, de fichier qui est aussi un dossier ; CRC valides ; au plus 4 096 entrées, 32 Mio par fichier, 64 Mio au total | défense en profondeur | idem |
+| `metadata.json` : UUID, `version` égale à la version du verrou, GNOME Shell 51 déclaré ; schéma GSettings déclaré, présent et défini dans son XML | cohérence du contenu | idem |
+| Gtk4 DING : gestionnaire `dingManager.js` amont octet pour octet (script dont l'empreinte est dans le profil) | protection DING conservée | idem, et après installation |
+| URL de revue égale au `REVIEW_ID` ; API GNOME Extensions : cette version exacte est approuvée (statut 3) pour GNOME 51 ; Tiling Assistant : asset exact du tag `v<VERSION>` du dépôt `ubuntu/Tiling-Assistant` | confiance dans la source, au moment de la qualification | `release-readiness.py` (outil de développement, CI hebdomadaire), jamais à l'installation |
+
+Faits relevés le 16 décembre 2026 : les quatre archives officielles ont exactement le SHA-256 du verrou ; l'API GNOME Extensions déclare Gtk4 DING v148, Show Desktop Button v63 et Vitals v86 approuvées pour GNOME 51 ; les URL de revue redirigent vers `cdn.extensions.gnome.org` (fichier `<uuid>.v<version>.shell-extension.zip`), en HTTPS de bout en bout.
+
+**Emplacement.** `state/artifacts/gnome-extensions/<sha256>.zip` dans le dépôt (ignoré par Git, jamais élagué par la rétention), dossier `0700`, fichiers `0600`, au **compte de bureau** : les extensions s'installent pour cet utilisateur, jamais pour root. Un fichier qui n'est pas au compte, pas privé, un lien ou un fichier corrompu est refusé.
+
+**Remplissage, explicite.** `./control.sh artifacts fetch` (la même commande que pour les RPM) télécharge l'URL exacte du verrou, une seule tentative, HTTPS strict de bout en bout (redirections comprises, TLS 1.2 minimum, `.curlrc` ignoré), taille bornée. L'archive n'est stockée qu'après vérification complète, par un fichier temporaire du cache puis un renommage atomique : aucun fichier partiel ne porte le nom final. Une copie valide est conservée ; une copie invalide est remplacée. `FGC_EXTENSION_ARTIFACT_CACHE`, s'il désigne un dossier absolu, sert de **source hors ligne** pour ce remplissage (`<PRÉFIXE>.zip`, vérifié exactement de la même façon) ; il n'est jamais lu à l'installation.
+
+**Contrôle, en lecture seule.** `./control.sh artifacts check`, le précontrôle des modules `gnome.extensions`, `gnome.telemetry` et `gnome.polish` (donc le dry-run) et la Gate APPLY, avant la confirmation puis de nouveau juste après, refont la vérification sans réseau ni écriture, pour les seules extensions activées par la configuration. Une archive absente ou altérée arrête tout avant le premier module, conserve la preuve du dry-run et indique `./control.sh artifacts fetch`. Contrairement aux RPM, une extension déjà installée ne dispense pas du cache : l'installation exacte se prouve contre l'archive.
+
+**Installation, à l'APPLY.** `scripts/gnome/install-pinned-extension.sh`, lancé par le compte de bureau (refus en root), copie l'archive du cache dans un dossier privé, revérifie cette copie, et n'installe qu'elle : un remplacement du cache après ce point ne peut pas l'atteindre. Si l'arborescence installée est déjà exactement l'archive, rien n'est réinstallé. Sinon l'extension existante est sauvegardée, `gnome-extensions install --force` installe la copie (cette commande décompresse d'abord dans un dossier temporaire et laisse l'extension existante intacte si l'archive est illisible ; `--force` remplace l'arborescence entière), puis l'arborescence installée est comparée octet pour octet à l'archive. Seuls `schemas/gschemas.compiled`, produit par `gnome-extensions`, et le marqueur `.fedora-gnome-custom-source` peuvent s'y ajouter ; les schémas sont recompilés en mode strict. En cas d'échec, l'extension précédente est restaurée, ou rien ne reste installé s'il n'y en avait pas.
+
+**Le marqueur n'est pas une preuve.** `.fedora-gnome-custom-source` décrit l'origine, mais le postcontrôle (`--verify-installed`) compare toujours l'arborescence à l'archive vérifiée du cache : un fichier modifié ou ajouté est détecté même si le marqueur est intact.
+
+**Maintenance.**
+
+- *Archive retirée en amont* : le cache continue de servir ; un poste sans cache ne peut plus faire de dry-run ni d'APPLY pour cette extension tant qu'elle n'est pas requalifiée (ou désactivée dans la configuration).
+- *Cache perdu* (dépôt recloné, dossier `state/` effacé) : `./control.sh artifacts fetch`, tant que l'URL sert les mêmes octets.
+- *Nouvelle version publiée* : rien ne change sur le poste. `release-readiness.py --latest` la signale ; la requalification passe par une PR (nouveau verrou, nouveau `extensions_lock_sha256` du profil, laboratoire GNOME 51 en VM), puis `./control.sh artifacts fetch`. Aucune version n'est acceptée automatiquement.
+- *Extension installée différente* (modifiée à la main ou par un autre outil) : le postcontrôle du module le signale ; un nouvel APPLY réinstalle exactement l'archive qualifiée.
+
+**Limites.** La confiance dans GNOME Extensions et GitHub porte sur la qualification initiale, pas sur une signature. Le cache ne qualifie rien : il conserve la version du verrou. Il n'entre pas dans les preuves Live et ne change pas le contrat Live (le média et ses preuves sont inchangés) ; l'installation hors ligne d'une machine neuve demande toujours un cache rempli au préalable.
 
 ## Installation d'un RPM téléchargé directement
 

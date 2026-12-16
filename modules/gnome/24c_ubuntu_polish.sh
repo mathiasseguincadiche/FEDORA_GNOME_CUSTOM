@@ -61,6 +61,9 @@ gnome_polish_precheck() {
     log_error GNOME "Idle delay must be 0..3600 seconds, got $idle"
     return "$EXIT_CONFIG_FAILED"
   fi
+  if is_true "${ENABLE_TILING_ASSISTANT:-true}"; then
+    gnome_extension_archive_cached 'Tiling Assistant' TILING_ASSISTANT || return "$EXIT_PRECHECK_FAILED"
+  fi
 }
 
 gnome_polish_plan() {
@@ -138,6 +141,7 @@ gnome_polish_postcheck() {
   fi
   if is_true "${ENABLE_TILING_ASSISTANT:-true}"; then
     gnome_extension_active_or_pending "${TILING_ASSISTANT_UUID:-}" || { log_error GNOME 'Tiling Assistant is neither active nor enabled for the next login'; failed=1; }
+    gnome_extension_archive_installed TILING_ASSISTANT || { log_error GNOME 'Tiling Assistant is not exactly the qualified archive'; failed=1; }
   fi
   (( failed == 0 )) || return "$EXIT_POSTCHECK_FAILED"
 }

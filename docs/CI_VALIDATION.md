@@ -108,7 +108,8 @@ Fichier : `.github/workflows/fedora-package-preflight.yml`. Dans un conteneur Fe
 
 - résout tous les manifests ;
 - vérifie les dépôts éditeurs (VS Code, Brave), les identifiants Flathub et les remplacements multimédia ;
-- télécharge et contrôle les quatre archives d'extensions du verrou (UUID, compatibilité GNOME Shell 51, SHA-256) ;
+- rejoue le cache des archives d'extensions (`tests/test_gnome_extension_cache_f45_behavior.sh`, `gnome-extensions` réel, utilisateur non root) avec des archives de test : chemins absolus, `..`, doublons, liens, entrées chiffrées, CRC, tailles, mauvais UUID, version, GNOME ou schéma, SHA-256 différent du verrou, cache non privé, lien ou corrompu, installation en root, fichier modifié ou ajouté malgré le marqueur, substitution du cache pendant l'installation, échec avec restauration, aucun téléchargement hors du remplissage ; ces archives prouvent les refus, pas l'authenticité des archives officielles ;
+- remplit le cache des quatre archives officielles du verrou (`--fetch`, `--cache-check`), puis installe chacune par l'installateur de production, pour un utilisateur non root et sans extension préinstallée : l'étape échoue si l'installation n'est pas réelle, si un second passage n'est pas sans effet ou si l'arborescence installée n'est pas exactement l'archive (`--verify-installed`) ;
 - remplit le cache des RPM d'extensions qualifiés (`--fetch`, `--cache-check`), puis les installe par le chemin de production sur une base à jour où seul `gnome-shell` est préinstallé : l'étape échoue si une extension était déjà installée, si les deux paquets ne sont pas réellement installés depuis le cache, ou si un second passage n'est pas sans effet.
 
 Il tourne aussi chaque dimanche, pour détecter une rupture externe sans attendre un commit.
@@ -120,7 +121,7 @@ Il tourne aussi chaque dimanche, pour détecter une rupture externe sans attendr
 Fichier : `.github/workflows/fedora-host-pretest.yml`. Installe réellement le contrat de l'hôte dans un conteneur Fedora 45, puis valide, avec un utilisateur normal :
 
 - le centre de contrôle, Bash et le dock ;
-- les réglages GNOME 51, dont Vitals, et l'installation de DING et Show Desktop Button depuis leurs archives revues ;
+- les réglages GNOME 51, dont Vitals, après installation des quatre archives par l'installateur de production depuis le cache vérifié ;
 - RPM Fusion, les dépôts éditeurs signés et Flathub ;
 - l'artefact LD240 épinglé, sans matériel ;
 - les liaisons de capture du portail.

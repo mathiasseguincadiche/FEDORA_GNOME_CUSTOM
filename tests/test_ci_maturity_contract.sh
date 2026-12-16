@@ -51,18 +51,23 @@ if grep -Eq -- '--no-gpg-verify|--disable-gpg-verify|--no-verify' "$ROOT/scripts
   echo 'Flathub bootstrap must never bypass signatures' >&2; exit 1;
 fi
 
-# An upstream GNOME extensions HTTP 504 is retried a bounded number of times;
-# checksum/metadata verification and a hard failure remain mandatory.
+# Lot 4B: the reviewed archives take the production path in CI. Only the explicit
+# fetch (strict HTTPS, bounded, verified before it is stored) is retried a bounded
+# number of times; installation never downloads; verification stays mandatory.
 preflight="$ROOT/.github/workflows/fedora-package-preflight.yml"
+# shellcheck disable=SC2016  # literal workflow text, not expansions
 for contract in \
-  "echo \"Checking reviewed extension \${prefix} from \${!url_key}\"" \
-  'if ! curl --fail --location' \
-  '--retry 4 --retry-delay 5 --retry-max-time 300 --connect-timeout 20 --max-time 90' \
-  "echo \"::error::Extension \${prefix} download failed after bounded retries: \${!url_key}\"" \
-  'sha256sum --check --status' \
-  'scripts/gnome/validate-extension-metadata.py'; do
-  grep -Fq -- "$contract" "$preflight" || { echo "unsafe reviewed-extension CI download: missing $contract" >&2; exit 1; }
+  'for attempt in 1 2 3; do' \
+  'if as_ci bash "$installer" --fetch; then break; fi' \
+  "echo '::error::qualified extension archives could not be fetched'; exit 1" \
+  'as_ci bash "$installer" --cache-check' \
+  'as_ci bash "$installer" --verify-installed "$prefix"' \
+  'bash tests/test_gnome_extension_cache_f45_behavior.sh'; do
+  grep -Fq -- "$contract" "$preflight" || { echo "reviewed-extension CI path: missing $contract" >&2; exit 1; }
 done
+if grep -Eq 'curl .*SOURCE_URL|unzip -q .*extension' "$preflight" "$ROOT/.github/scripts/gnome51-settings-pretest.sh"; then
+  echo 'reviewed-extension CI must not download or unpack archives outside the production installer' >&2; exit 1
+fi
 
 # This reusable kernel preflight accepts both Fedora 45 and 45. It must use
 # Fedora's official registry for either input; the old dynamic ECR reference

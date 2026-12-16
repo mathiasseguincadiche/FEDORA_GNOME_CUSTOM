@@ -238,6 +238,21 @@ gnome_extension_active_or_pending() {
   log_warn GNOME "$uuid is installed and enabled for the next login; log out and back in, then run ./diagnostics/gnome-doctor"
 }
 
+# gnome_extension_archive_cached LABEL PREFIX: the qualified archive is in the local
+# cache and verified, read-only and offline (lib/gnome_extension_cache.sh). Shared by
+# gnome.extensions, gnome.telemetry and gnome.polish; the installer itself never downloads.
+gnome_extension_archive_cached() {
+  bash "$REPO_ROOT/scripts/gnome/install-pinned-extension.sh" --cache-check "$2" && return 0
+  log_error GNOME "The qualified $1 archive (profiles/fedora45/gnome-extensions.lock) is not in the local cache, or the cached copy fails verification. Run ./control.sh artifacts fetch, then the dry-run again."
+  return "$EXIT_PRECHECK_FAILED"
+}
+
+# gnome_extension_archive_installed PREFIX: the installed extension is exactly the
+# qualified archive (every file), not only a matching source marker.
+gnome_extension_archive_installed() {
+  bash "$REPO_ROOT/scripts/gnome/install-pinned-extension.sh" --verify-installed "$1" >/dev/null
+}
+
 gnome_extension_enable_checked() {
   local label="$1" uuid="$2"
   command_exists gnome-extensions || { log_error GNOME 'gnome-extensions command unavailable'; return "$EXIT_APPLY_FAILED"; }
