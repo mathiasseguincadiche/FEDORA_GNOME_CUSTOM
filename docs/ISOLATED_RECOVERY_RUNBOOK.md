@@ -1,7 +1,7 @@
 # Reprise isolée avant qualification Golden
 
-> Mise à jour : 2026-11-06 · Responsable : @mathiasseguincadiche
-> Dernière vérification : 2026-11-06 — niveaux de reprise, périmètre Borg, sauvegarde VM séparée et conditions d'APPLY recoupés avec `config/hardware.conf`, `lib/persistent_data_identity.py` et les moteurs ; opérations physiques non rejouées — matériel : non vérifié
+> Mise à jour : 2026-12-16 · Responsable : @mathiasseguincadiche
+> Dernière vérification : 2026-12-16 — lot 5 : renvoi du niveau C vers la procédure de panne de `/data` ; vérification précédente : 2026-11-06 — niveaux de reprise, périmètre Borg, sauvegarde VM séparée et conditions d'APPLY recoupés avec `config/hardware.conf`, `lib/persistent_data_identity.py` et les moteurs ; opérations physiques non rejouées — matériel : non vérifié
 
 Objectif : démontrer que les données, Fedora et les VM peuvent être récupérés, puis démarrés, sans écrire sur les disques d'origine. Les essais GitHub sont décrits dans [le laboratoire CI](FEDORA_GNOME_CI_LAB.md) ; cette procédure couvre la vraie configuration et les archives de production.
 
@@ -74,7 +74,7 @@ Vérifier le média Workstation selon [le guide](INSTALLATION_GUIDE.md). Install
 
 **Niveau B :** tester le démarrage et l'accès aux fichiers **sans** annoncer la convergence Golden ni tenter de contourner les gardes matériels. Une VM peut servir aux essais de fichiers et de démarrage, mais l'APPLY de production y est bloqué.
 
-**Niveau C uniquement :** sur un second matériel physique **réellement conforme**, suivre la [préparation du disque `/data`](DATA_DISK_PREPARATION.md) (sans formater un disque contenant déjà des données), la baseline, le dry-run, la sauvegarde pré-APPLY et l'APPLY du guide. Redémarrer, vérifier noyau, GNOME/Wayland, Nautilus/Ptyxis, données et services, puis refaire les essais Gate 3. Conserver les preuves de chaque jalon ; un blocage matériel arrête le parcours.
+**Niveau C uniquement :** sur un second matériel physique **réellement conforme**, suivre la [préparation du disque `/data`](DATA_DISK_PREPARATION.md) (sans formater un disque contenant déjà des données ; en cas de panne, sa [section 4](DATA_DISK_PREPARATION.md#4-pannes-du-disque-data)), la baseline, le dry-run, la sauvegarde pré-APPLY et l'APPLY du guide. Redémarrer, vérifier noyau, GNOME/Wayland, Nautilus/Ptyxis, données et services, puis refaire les essais Gate 3. Conserver les preuves de chaque jalon ; un blocage matériel arrête le parcours.
 
 **Acceptation B :** démarrage isolé et données accessibles, sans certificat Golden. **Acceptation C :** en plus du démarrage, preuves de baseline, dry-run, sauvegarde, APPLY et Gate 3 **sur ce second matériel conforme**. Documenter les applications/services réellement réinstallés et toute partie non récupérée.
 

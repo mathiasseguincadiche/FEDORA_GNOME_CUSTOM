@@ -1,7 +1,7 @@
 # Linux amont officiel stable
 
-> Mise à jour : 2026-12-15 · Responsable : @mathiasseguincadiche
-> Dernière vérification : 2026-12-15 — sélection relue contre le flux kernel.org (7.3.9) et le COPR réel ; installation exacte, N/N-1, secours Fedora et purge exécutés avec DNF5 réel sous Fedora 45 (dépôts de test) ; installation, sélection GRUB et retour à N-1 relus contre `config/kernel.conf` et `lib/kernel_lifecycle.sh` — matériel : non vérifié
+> Mise à jour : 2026-12-16 · Responsable : @mathiasseguincadiche
+> Dernière vérification : 2026-12-16 — sélection relue contre le flux kernel.org (7.3.9) et le COPR réel ; installation exacte, N/N-1, secours Fedora et purge exécutés avec DNF5 réel sous Fedora 45 (dépôts de test) ; installation, sélection GRUB et retour à N-1 relus contre `config/kernel.conf` et `lib/kernel_lifecycle.sh` ; lot 5 : résumé du cycle relu contre `lib/kernel_lifecycle.sh` (paquets obligatoires et facultatifs, manifeste de la cible) — matériel : non vérifié
 
 Le projet retire le noyau personnalisé et suit uniquement Linux publié par kernel.org, sans patch de distribution. Le canal de paquets est `@kernel-vanilla/stable` ; sa dépendance `@kernel-vanilla/fedora` contient également des noyaux amont sans patch. Ce nom ne désigne pas le noyau Fedora modifié. Les canaux mainline, stable-rc et next sont exclus.
 
@@ -21,6 +21,24 @@ Si le COPR a une version de retard (kernel.org X.Y.10, COPR X.Y.9), X.Y.9 est in
 Le projet ne **rétrograde jamais** automatiquement : si la cible n'est pas plus récente que le N installé, rien n'est réinstallé et les paquets du noyau sont exclus de la transaction.
 
 `./control.sh kernel status` affiche la version stable courante et celle qui est installée ; `./diagnostics/kernel-doctor` signale un retard du COPR ou une version plus récente disponible. `KERNEL_MIN_VERSION` (`config/kernel.conf`) est un plancher de sécurité, pas une version figée : il refuse une branche abandonnée par kernel.org et il est relevé à la main quand une branche arrive en fin de vie (7.3.8 depuis le 8 décembre 2026, la branche 7.2 n'étant plus maintenue). Le rapport hebdomadaire `release-readiness.py --latest` rappelle la stable du moment, la version disponible et l'écart éventuel.
+
+### Le cycle en résumé
+
+| Question | Réponse du projet | Où le vérifier |
+| --- | --- | --- |
+| Quelle version ? | la plus récente version Vanilla Stable **complète** disponible dans les dépôts autorisés, jamais au-dessus de la `latest_stable` de kernel.org, jamais une RC, un snapshot ou un noyau personnalisé, au moins `KERNEL_MIN_VERSION` | `./control.sh kernel status`, `./control.sh kernel probe-latest` |
+| Quels paquets ? | cinq paquets **obligatoires** de même version-release : `kernel`, `kernel-core`, `kernel-modules`, `kernel-modules-core`, `kernel-modules-extra` | message de sélection, `kernel-doctor` |
+| Et les autres ? | `perf` et `python3-perf` sont **facultatifs** : ajoutés seulement s'ils existent avec exactement la même release, jamais exigés | `lib/kernel_lifecycle.sh` (`kernel_channel_optional_packages`) |
+| Qu'est-ce que le manifeste de la cible ? | la liste exacte des NEVRA retenus : un par paquet obligatoire, plus les facultatifs de la même release. Tout NEVRA absent, ambigu ou d'une autre release rend l'ensemble incomplet | message « this APPLY installs exactly … » |
+| Que se passe-t-il avant l'installation ? | sélection en lecture seule au dry-run, à la Gate APPLY avant puis après la confirmation, et à chaque mise à jour ; Secure Boot doit être désactivé | [cible validée et APPLY](#cible-validée-et-apply) |
+| Et pendant une mise à jour hors ligne ? | la transaction préparée par DNF5 est relue avant le redémarrage : elle doit contenir chaque paquet de la cible, sinon elle est refaite **sans** le noyau | [dépôts indisponibles](#dépôts-indisponibles) |
+| Ensemble incomplet ? | le dernier ensemble complet est retenu et les paquets manquants sont nommés | message de sélection |
+| Noyau indisponible ? | mise à jour système : **seul le noyau est reporté** (`kernel_deferred=true`), les autres mises à jour, sécurité comprise, s'appliquent ; APPLY et `install-latest` : arrêt sans rien modifier | `./control.sh update status` |
+| Version plus ancienne que N ? | jamais de rétrogradation automatique : les paquets du noyau sont exclus de la transaction | `kernel-doctor` |
+| Ce qui est conservé | N (défaut GRUB), N-1 et un noyau Fedora signé de secours, jamais par défaut ; `installonly_limit=4` | [N et N-1](#n-et-n-1), `kernel-doctor` |
+| Diagnostiquer, revenir en arrière | `./control.sh kernel status`, `./diagnostics/kernel-doctor` ; retour à N-1 par `./control.sh kernel rollback` ; secours Fedora par `./control.sh kernel fallback` ; sortie complète du suivi amont par `./control.sh kernel rollback-fedora` | [centre de contrôle](CONTROL_CENTER.md), [dépannage](TROUBLESHOOTING.md#noyau) |
+
+Ces règles décrivent la politique existante ([ADR 0015](adr/0015-official-upstream-linux.md), [0020](adr/0020-fedora-kernel-boot-fallback.md), [0027](adr/0027-newest-available-vanilla-stable.md)) ; elles n'en ajoutent aucune.
 
 ### Cible validée et APPLY
 

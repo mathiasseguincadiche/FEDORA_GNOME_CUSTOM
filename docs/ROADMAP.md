@@ -1,7 +1,7 @@
 # Feuille de route
 
-> Mise à jour : 2026-12-08 · Responsable : @mathiasseguincadiche
-> Dernière vérification : 2026-12-08 — release `v0.25.1-rc.1` publiée sur `9e2bf2f` ; corrections de l'audit de finalisation en cours (service de secrets oo7, sauvegardes, garde KVM, Flathub, ordre de la mise à jour) — matériel : non vérifié
+> Mise à jour : 2026-12-16 · Responsable : @mathiasseguincadiche
+> Dernière vérification : 2026-12-16 — lots 1 à 4C intégrés (PR #265 à #270) ; lot 5 documentaire en cours ; gel du code prévu avant le contrôle Live — matériel : non vérifié
 
 Cette page dit où en est le projet et ce qui vient ensuite. Elle ne promet pas de date : chaque étape commence quand la précédente est prouvée. L'état détaillé, preuve par preuve, est dans le [README](../README.md#état-réel).
 
@@ -19,14 +19,15 @@ Cette page dit où en est le projet et ce qui vient ensuite. Elle ne promet pas 
 | Préversion 0.25.0 publiée | Réalisé | release `v0.25.0-rc.1` du 2026-11-25, publiée par `release.yml` après la CI verte du commit exact |
 | Audits pré-installation fail-closed | Intégré | PR [#242](https://github.com/mathiasseguincadiche/FEDORA_GNOME_CUSTOM/pull/242) à [#248](https://github.com/mathiasseguincadiche/FEDORA_GNOME_CUSTOM/pull/248) (pilotes GPU, noyau de secours, sources de paquets, RPM GNOME 51, Kickstart, pool KVM, rétention Borg) ; tests CI réussis, aucune nouvelle fonctionnalité |
 | Préversion 0.25.1 publiée | Réalisé | release `v0.25.1-rc.1` du 2026-12-07 (commit `9e2bf2f`), publiée par `release.yml` après la CI verte du commit exact |
-| Corrections d'audit de finalisation | En cours | empreinte baseline indépendante du noyau, extensions GNOME activées à la connexion suivante, disponibilité du RPM noyau vérifiée dès le dry-run |
+| Corrections d'audit de finalisation (lots 1 à 4C) | Intégré | PR [#265](https://github.com/mathiasseguincadiche/FEDORA_GNOME_CUSTOM/pull/265) à [#270](https://github.com/mathiasseguincadiche/FEDORA_GNOME_CUSTOM/pull/270) : contrat Live, chaîne RPM vérifiée, noyau Vanilla Stable disponible, caches des extensions GNOME (RPM et archives), identité d'écran et reprise après veille ; tests CI réussis, aucune preuve physique |
+| Finalisation documentaire (lot 5) | En cours | parcours d'installation, Kickstart, privilèges libvirt, pannes de `/data`, ADR ; aucun changement de code |
 | Contrôle du PC depuis le Live USB | Prévu | [contrôle Live](FEDORA45_LIVE_PREFLIGHT.md) |
 | Installation, APPLY et Gate 3 sur le PC | Prévu | [guide d'installation](INSTALLATION_GUIDE.md), [qualification](QUALIFICATION.md) |
 | Version 1.0 | Prévu | Gate 3 réussie puis période d'usage réel stable |
 
 ## Prochaines étapes, dans l'ordre
 
-1. **Fusionner les corrections d'audit de finalisation**, puis vérifier la CI du commit exact de `main` qui en résulte : ce SHA servira à la Live, à l'installation et à l'APPLY.
+1. **Clore le plan de finalisation** : fusionner le lot 5 après contre-expertise et validation, vérifier la CI du commit exact de `main` qui en résulte, puis **geler le code** : ce SHA servira à la Live, à l'installation et à l'APPLY. Seul un défaut bloquant prouvé justifie une correction après le gel, suivie d'une nouvelle CI.
 2. **Contrôler le PC depuis le Live USB**, à ce commit : matériel, pilotes, les deux T705, sans aucune écriture sur les SSD internes. Exporter le rapport `PREINSTALL_ONLY` et sa somme SHA-256.
 3. **Examiner les résultats et décider** : revue du rapport Gate 2, correction des échecs et des incertitudes importantes, puis **GO humain explicite** avant tout effacement du SSD système.
 4. **Installer et qualifier** après accord : installation Fedora 45, import du compte rendu Live, baseline, dry-run, sauvegarde pré-APPLY, APPLY, redémarrage, Gate 3.

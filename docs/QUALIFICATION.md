@@ -1,7 +1,7 @@
 # Qualifier la workstation
 
-> Mise à jour : 2026-12-08 · Responsable : @mathiasseguincadiche
-> Dernière vérification : 2026-12-08 — empreinte matérielle de la baseline relue contre `lib/baseline.sh` (classe mémoire indépendante du noyau), sans essai physique — matériel : non vérifié
+> Mise à jour : 2026-12-16 · Responsable : @mathiasseguincadiche
+> Dernière vérification : 2026-12-16 — lot 5 : niveaux de preuve, prérequis de `certify` et capture Golden relus contre `diagnostics/final-certification` et `scripts/validation/gate3-baremetal.sh`, sans essai physique — matériel : non vérifié
 
 **Une machine n'est pas certifiée parce que son code passe les tests.** Une CI verte concerne un commit ; la Gate 2 observe le PC avant installation ; la Gate 3 vérifie le système effectivement installé, dans son environnement réel.
 
@@ -20,12 +20,17 @@ Le parcours comporte **onze étapes opérationnelles** : CI au commit exact, con
 
 **Schémas :** [version mobile (lecture à 300 px)](assets/diagrams/chaine-qualification-mobile.svg) · [version large](assets/diagrams/chaine-qualification.svg). Sources éditables : [mobile `.drawio`](assets/diagrams/chaine-qualification-mobile.drawio) · [large `.drawio`](assets/diagrams/chaine-qualification.drawio).
 
-| Résultat | Ce qu'il démontre | Ce qu'il ne démontre pas |
-|---|---|---|
-| CI verte au commit exact | les contrôles logiciels couverts | le matériel, un vrai démarrage du PC |
-| Live `PREINSTALL_ONLY` | les observations avant installation sur ce PC | les services installés, les extensions, les sauvegardes, KVM |
-| Baseline certifiée | un matériel assez sain pour autoriser l'APPLY | la veille, le bureau, les applications |
-| Gate 3 `PASS` courant | le contrat Golden sur la machine installée | l'état futur : une évolution peut le rendre `STALE` |
+| Niveau | Où | Ce qu'il démontre | Ce qu'il ne démontre pas |
+|---|---|---|---|
+| Validation en CI | runners GitHub, au commit exact | les contrôles logiciels couverts : tests de comportement, contrats, ShellCheck, CodeQL | le matériel, un vrai démarrage du PC |
+| Validation en conteneur | conteneur Fedora 45 ou chroot de la CI | le comportement réel d'outils Fedora (DNF5, RPM, Borg, Mutter sans écran physique) avec des doubles du matériel | le matériel, le démarrage, la session GNOME réelle |
+| Validation en VM | laboratoires QEMU jetables ([laboratoire](FEDORA_GNOME_CI_LAB.md)) | démarrage, GDM Wayland, extensions, reboot, Borg, Rocky, avec des périphériques virtuels | la B580, les T705, l'écran OLED, la veille réelle, l'APPLY de production |
+| Observation Live `PREINSTALL_ONLY` | PC cible, session Try Fedora | les observations avant installation sur ce PC | les services installés, les extensions, les sauvegardes, KVM |
+| Qualification physique : baseline | PC cible, Fedora installée | un matériel assez sain pour autoriser l'APPLY | la veille, le bureau, les applications |
+| Qualification physique : preuves Gate 3 | PC cible, système configuré | chaque essai réel enregistré (GPU, réseau, audio, écran, veille, KVM…) | à elles seules, la certification |
+| Certification complète : Gate 3 `PASS` courant | PC cible, `validate gate3 certify` | le contrat Golden sur la machine installée | l'état futur : une évolution peut le rendre `STALE` |
+
+Aucune réussite des trois premiers niveaux ne vaut qualification physique, et aucune preuve isolée ne vaut certification complète.
 
 Une preuve `STALE` se rejoue après le changement concerné ; le dry-run précédent est révoqué lors d'un nouvel essai et consommé au démarrage de l'APPLY. Après un APPLY interrompu, suivre la [revue d'incident](TROUBLESHOOTING.md#apply-commencé-puis-interrompu) avant de refaire les contrôles autorisés ; ne jamais recréer ni éditer un marqueur à la main. Un commit qui modifie le contrat Live (tout fichier versionné hors documentation et tests), un plan de modules ou un paramètre Live différent invalide la preuve Live ; un changement de configuration, de noyau ou de pilote invalide les preuves installées concernées.
 
@@ -161,7 +166,7 @@ Après les diagnostics de l'hôte, créer Rocky selon le [démarrage KVM](KVM_QU
 
 ### Veille, puis matrice UX
 
-Cinq cycles physiques distincts de veille/réveil, enregistrés un par un. **Pour chaque cycle :** mettre le PC en veille depuis le menu GNOME, attendre la suspension réelle, le réveiller, puis vérifier que la session et les périphériques répondent avant d'enregistrer la preuve avec la commande ci-dessous. **Lancer l'enregistrement rapidement après la reprise** : le code refuse un marqueur d'affichage vieux de plus de **5 minutes** ou un journal de reprise vieux de plus de **10 minutes**. La commande **n'endort pas le PC** et cinq appels successifs sans cinq veilles réelles ne constituent pas une qualification. Après les cycles, refaire la capture webcam, l'audio et le partage d'écran.
+Cinq cycles physiques distincts de veille/réveil, enregistrés un par un. **Pour chaque cycle :** mettre le PC en veille depuis le menu GNOME, attendre la suspension réelle, le réveiller, puis vérifier que la session et les périphériques répondent avant d'enregistrer la preuve avec la commande ci-dessous. **Lancer l'enregistrement rapidement après la reprise** : le code refuse un marqueur d'affichage vieux de plus de **5 minutes** ou un journal de reprise vieux de plus de **10 minutes**. La commande **n'endort pas le PC** et cinq appels successifs sans cinq veilles réelles ne constituent pas une qualification. Depuis le lot 4C, un cycle n'est accepté que si le service de surveillance de l'écran a capturé la disposition **pendant ce cycle**, juste avant la veille (journal `reason=suspend rc=0` dans `display-repair-watch.log`), puis l'a restaurée et relue avec succès après la reprise, sur l'écran certifié et dans le démarrage en cours. Une réparation manuelle (`./repair.sh display`), une restauration en échec ou un instantané conservé d'un cycle antérieur ne comptent pas ; un même identifiant de restauration ne compte qu'une fois ([ADR 0030](adr/0030-certified-display-identity-and-verified-recovery.md)). Après les cycles, refaire la capture webcam, l'audio et le partage d'écran.
 
 ```bash
 ./control.sh validate gate3 record-suspend    # après chaque cycle
@@ -181,7 +186,7 @@ Un PASS exige, en plus des doctors : la baseline valide (avec CPU, Bluetooth et 
 
 ## 5. Golden Release
 
-Après la certification, `scripts/release/capture-golden-release.sh` écrit sous `state/releases/` :
+`./control.sh validate gate3 certify` lance lui-même `scripts/release/capture-golden-release.sh`, juste avant d'écrire le certificat : aucune commande séparée n'est nécessaire, et un échec de la capture refuse la certification. La capture écrit sous `state/releases/` :
 
 ```text
 golden-release.json    rpm-nevra.tsv          flatpak-commits.tsv

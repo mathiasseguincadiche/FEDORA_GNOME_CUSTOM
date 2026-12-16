@@ -71,3 +71,13 @@ Compromis :
 - la recertification post-update reste nécessaire lorsqu'une nouvelle pile invalide les preuves Golden.
 
 Cette ADR remplace ADR 0003 pour la politique active du projet.
+
+## Note de traçabilité (lot 5, décembre 2026)
+
+Note ajoutée sans modifier la décision ci-dessus, pour signaler ce qui a changé depuis. Cette ADR reste la base du cycle N / N-1, mais trois décisions ultérieures la précisent :
+
+- **[ADR 0020](0020-fedora-kernel-boot-fallback.md)** rétablit un noyau Fedora signé comme secours GRUB non défaut. Les lignes « Compromis » qui disent que la machine ne conserve plus de noyau Fedora, et l'avantage « deux kernels au maximum » dans GRUB, ne décrivent donc plus l'état actuel : GRUB présente N, N-1 et le secours Fedora, et `installonly_limit` vaut 4 (les invariants ci-dessus le disent déjà).
+- **[ADR 0015](0015-official-upstream-linux.md)** limite le canal à Linux amont officiel, et **[ADR 0027](0027-newest-available-vanilla-stable.md)** remplace « latest stable » par le dernier ensemble stable complet disponible, plafonné par kernel.org.
+- Le plancher `KERNEL_MIN_VERSION` cité ici (7.2.2) a été relevé à 7.3.8 dans `config/kernel.conf`, comme cette ADR le prévoyait.
+
+Référence opérateur à jour : [Linux amont](../UPSTREAM_LINUX.md).

@@ -1,7 +1,7 @@
 # Dépannage
 
-> Mise à jour : 2026-11-09 · Responsable : @mathiasseguincadiche
-> Dernière vérification : 2026-11-09 — restauration d'urgence et distinction diagnostic/préparation APPLY revues contre les scripts — matériel : non vérifié
+> Mise à jour : 2026-12-16 · Responsable : @mathiasseguincadiche
+> Dernière vérification : 2026-12-16 — lot 5 : renvois vers la procédure de panne de `/data` et exigence d'écran de la baseline relus contre `lib/baseline.sh` ; vérification précédente : 2026-11-09 — restauration d'urgence et distinction diagnostic/préparation APPLY revues contre les scripts — matériel : non vérifié
 
 Ce guide part d'un **symptôme**. Méthode : observer, diagnostiquer, corriger le minimum, puis revalider. Commencer par l'état réel :
 
@@ -24,7 +24,7 @@ Quand le PC ne démarre plus ou que des données semblent perdues, le but imméd
 |---|---|---|
 | Le PC ne démarre plus après un nouveau noyau | 1. Au démarrage, maintenir **Maj** ou appuyer sur **Échap** pour afficher GRUB. 2. Choisir le noyau amont précédent (N-1), sinon l'entrée Fedora sans `vanilla`. 3. Une fois connecté, conserver les journaux du démarrage raté : `./scripts/collect-boot-failure.sh`. 4. `./control.sh kernel rollback`, ou `./control.sh kernel fallback` si N-1 ne démarre pas non plus *(modifie le système)*. | `./control.sh kernel status` montre le noyau choisi par défaut ; suite dans [Noyau](#noyau) |
 | Le système démarre, mais la session GNOME ne s'ouvre pas | 1. Ouvrir une console texte (**Ctrl+Alt+F3**) et se connecter. 2. `journalctl -b -p err --no-pager` pour lire les erreurs du démarrage en cours. 3. `./control.sh doctor all` pour trouver le premier défaut. | session GNOME ouverte, `doctor all` sans nouveau `KO` ; suite dans [GPU, écran et veille](#gpu-écran-et-veille) |
-| `/data` a disparu | Ne rien formater ni recréer. `findmnt -n -T /data -o SOURCE,FSTYPE` et `lsblk -f`, puis remonter le disque existant. | `./control.sh doctor data` sans `KO` ; suite dans [Données `/data` et Gaming](#données-data-et-gaming) |
+| `/data` a disparu | Ne rien formater ni recréer. `findmnt -n -T /data -o SOURCE,FSTYPE` et `lsblk -f`, puis remonter le disque existant. | `./control.sh doctor data` sans `KO` ; suite dans la [procédure de panne de `/data`](DATA_DISK_PREPARATION.md#4-pannes-du-disque-data) |
 | Des fichiers ont été effacés ou écrasés | Cesser d'écrire dans le dossier concerné. Lister les archives avec `scripts/backup/restore.sh list`, choisir celle qui contient les fichiers recherchés, puis exécuter `scripts/backup/restore.sh verify`. **Si la vérification échoue, arrêter.** Sinon, restaurer l'archive choisie dans le staging, inspecter et recopier à la main. | Fichiers relus dans le staging ; suite dans [sauvegardes](BACKUP_RESTORE.md#restaurer) |
 
 **Pourquoi conserver les journaux d'abord ?** Un redémarrage ou une correction efface la trace qui explique la panne ; sans elle, le défaut reviendra au prochain noyau. Le piège classique est de tenir le problème pour réglé parce que le poste redémarre : une panne qui disparaît après un redémarrage ne prouve rien.
@@ -163,7 +163,7 @@ Ne jamais ajouter `xe.force_probe` ou `i915.force_probe`.
 
 **Polices ou affichage dégradés après veille.** Ne pas toucher Fontconfig en premier. `./diagnostics/display-doctor`, puis `./repair.sh display` *(modifie le système)*, qui réapplique 2560×1440/~240 Hz, échelle 1.0, SDR et RGB complet, et seulement sur l'EDID certifié connecté à la B580.
 
-**EDID attendu absent ou plusieurs écrans.** `./diagnostics/display-doctor`, `cat ~/.local/state/fedora-gnome-custom/display-profile.env`, puis `python3 -I scripts/gnome/display-state.py connectors 8086 e20b` : chaque connecteur connecté de la B580 dont l'EDID est valide, avec son SHA-256 ; un EDID vide, tronqué ou à somme de contrôle fausse est signalé sur la sortie d'erreur. Un écran remplacé n'est jamais accepté automatiquement : voir **Remplacement de l'écran certifié** ci-dessous. La capture initiale exige un seul écran 2560×1440 sur la B580 : débrancher les écrans secondaires pendant la certification. Ensuite, un second écran ne change plus l'empreinte.
+**EDID attendu absent ou plusieurs écrans.** `./diagnostics/display-doctor`, `cat ~/.local/state/fedora-gnome-custom/display-profile.env`, puis `python3 -I scripts/gnome/display-state.py connectors 8086 e20b` : chaque connecteur connecté de la B580 dont l'EDID est valide, avec son SHA-256 ; un EDID vide, tronqué ou à somme de contrôle fausse est signalé sur la sortie d'erreur. Un écran remplacé n'est jamais accepté automatiquement : voir **Remplacement de l'écran certifié** ci-dessous. La baseline exige un seul écran 2560×1440 sur la B580, du premier essai (`snapshot`) jusqu'à `certify` : débrancher les écrans secondaires de la B580 pendant toute cette phase. Ensuite, un second écran ne change plus l'empreinte.
 
 **Remplacement de l'écran certifié.** Il s'agit d'une action volontaire, en trois étapes :
 
@@ -224,6 +224,8 @@ coredumpctl list
 **Certification `STALE`.** `./diagnostics/software-matrix-doctor diff` montre ce qui a changé. Lancer les doctors concernés, puis recertifier ; ne jamais recréer les marqueurs.
 
 ## Données `/data` et Gaming
+
+Pour toute panne du disque lui-même (montage absent, `fstab`, disque indisponible, erreur EXT4, dégradation, remplacement, restauration, réinstallation), suivre la [procédure de panne de `/data`](DATA_DISK_PREPARATION.md#4-pannes-du-disque-data) : elle distingue les huit situations et dit ce qu'il est interdit de faire. Cette section ne traite que des dossiers, droits et labels.
 
 Contrat : `/data` est l'EXT4 du second T705, avec `Documents`, `Projets`, `ISO`, `Jeux` et `IA/Openclaw` en `0750`, label `user_home_t`, et `libvirt` en `virt_image_t`. `Documents` est aussi le dossier XDG Documents. Le projet ne formate ni ne partitionne jamais ce disque.
 
