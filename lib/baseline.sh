@@ -81,12 +81,64 @@ baseline_memory_inventory() {
     "${BASELINE_MEMORY_XMP_MT_S:-6000}"
 }
 
+# Only the certified screen's EDID (lot 4C): plugging or removing another screen
+# no longer invalidates the hardware evidence. An absent, invalid or ambiguous
+# certified screen is recorded as unavailable, and evidence writers refuse it.
 baseline_edid_hashes() {
-  local f
-  for f in /sys/class/drm/card*-*/edid; do
-    [[ -s "$f" ]] || continue
-    printf 'edid=%s\n' "$(sha256sum "$f" | awk '{print $1}')"
-  done | sort
+  local edid
+  if edid="$(hardware_b580_identity_edid_sha256 2>/dev/null)"; then
+    printf 'edid=%s\n' "$edid"
+  else
+    printf 'edid=unavailable\n'
+  fi
+}
+baseline_require_display_identity() {
+  hardware_b580_identity_edid_sha256 >/dev/null 2>&1 && return 0
+  log_error BASELINE 'certified display EDID absent, invalid or ambiguous on the Arc B580; no evidence written'
+  return 1
+}
+
+# Explicit replacement of the certified screen. Nothing is accepted automatically:
+# the user names the EDID SHA-256 of the single valid 2560x1440 candidate on the
+# B580. That screen is recorded as the only acceptable one, then the hardware
+# evidence, the certification and both profile copies are withdrawn: the full
+# baseline qualification must be run again, and certify binds that screen only.
+baseline_reenroll_display(){
+  runtime_is_baremetal || return "$EXIT_SECURITY_BLOCK"
+  local confirm="${1:-}" current path bdf card name edid file user_profile
+  local -a connectors=()
+  mapfile -t connectors < <(hardware_b580_connected_connectors)
+  if (( ${#connectors[@]} != 1 )); then
+    log_error BASELINE "display re-enrollment needs exactly one connected 2560x1440 screen with a valid EDID on the Arc B580; found ${#connectors[@]}; nothing changed"
+    return 1
+  fi
+  IFS=$'\t' read -r path bdf card name edid <<<"${connectors[0]}"
+  current="$(hardware_b580_expected_edid_sha256 2>/dev/null || true)"
+  if [[ "$edid" == "$current" ]]; then
+    printf 'The connected screen (%s) is already the certified display; nothing changed.\n' "${name#"$card"-}"
+    return 0
+  fi
+  if [[ "$confirm" != "$edid" ]]; then
+    printf 'Candidate screen: %s on %s, EDID SHA-256 %s\n' "${name#"$card"-}" "$bdf" "$edid"
+    printf 'Certified screen: %s\n' "${current:-none}"
+    printf 'To replace it, run: diagnostics/baseline-doctor reenroll-display %s\n' "$edid"
+    [[ -z "$confirm" ]] || log_error BASELINE 'the confirmation does not match the connected candidate; nothing changed'
+    return 1
+  fi
+  user_profile="${XDG_STATE_HOME:-$HOME/.local/state}/fedora-gnome-custom/display-profile.env"
+  # The confirmed screen is recorded first: from then on it is the only screen the
+  # identity, the evidence and certify accept (the previous one, plugged back, is not).
+  printf 'edid_sha256=%s\nconnector=%s\nbdf=%s\nprevious_edid_sha256=%s\nutc=%s\n' "$edid" "${name#"$card"-}" "$bdf" "${current:-none}" "$(date -u +%FT%TZ)" \
+    | evidence_atomic_write "$(hardware_display_reenroll_path)" 0600 || { log_error BASELINE 'cannot record the confirmed screen; nothing changed'; return 1; }
+  # Then every proof of the previous qualification: hardware evidence, certification,
+  # both profile copies. An interruption leaves an uncertified state, never a mixed one.
+  shopt -s nullglob
+  local -a withdrawn=("$(baseline_evidence_dir)"/*.ok)
+  shopt -u nullglob
+  for file in "${withdrawn[@]}" "$(baseline_certification_path)" "$(hardware_display_profile_path)" "$user_profile"; do
+    rm -f -- "$file" && [[ ! -e "$file" ]] || { log_error BASELINE "cannot withdraw $file; re-enrollment incomplete"; return 1; }
+  done
+  printf 'Previous certified display withdrawn, hardware certification revoked. Run the hardware baseline qualification again, then certify, with only the new screen connected.\n'
 }
 
 baseline_fingerprint_payload(){
@@ -113,6 +165,7 @@ baseline_fingerprint() {
 baseline_write_evidence() {
   runtime_is_baremetal || return "$EXIT_SECURITY_BLOCK"
   local name="$1" status="$2" detail="${3:-}" path
+  baseline_require_display_identity || return 1
   baseline_ensure_dirs
   path="$(baseline_evidence_dir)/$name.ok"
   {
@@ -166,7 +219,8 @@ baseline_certify(){
   rd="$(baseline_evidence_device nvme-root)"; dd="$(baseline_evidence_device nvme-data)"
   [[ -n "$rd" && -n "$dd" && "$rd" != "$dd" ]] || { log_error BASELINE 'root and /data must be backed by two distinct physical NVMe devices'; return 1; }
   baseline_automatic_health_check || return 1
-  hardware_b580_capture_display_profile || { log_error BASELINE 'unable to bind exactly one 2560x1440 display EDID to the Arc B580'; return 1; }
+  hardware_b580_capture_display_profile || { log_error BASELINE 'unable to bind exactly one valid 2560x1440 display EDID to the Arc B580'; return 1; }
+  baseline_require_display_identity || return 1
   baseline_ensure_dirs; path="$(baseline_certification_path)"
   {
     printf 'verdict=PASS\nfingerprint=%s\ncertified_utc=%s\nmemory_5600=PASS\nmemory_6000=PASS\ncpu_soak=PASS\nnvme_root=%s\nnvme_data=%s\n' "$(baseline_fingerprint)" "$(date -u +%FT%TZ)" "$rd" "$dd"

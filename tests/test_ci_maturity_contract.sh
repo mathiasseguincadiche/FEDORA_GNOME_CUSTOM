@@ -26,6 +26,13 @@ if grep -n 'hello-world' "$ROOT/.github/workflows/tests.yml"; then
   echo 'tests.yml must not pull hello-world for the probe' >&2; exit 1
 fi
 grep -Fq 'container: registry.fedoraproject.org/fedora:45' "$ROOT/.github/workflows/fedora-installer-audit.yml"
+# The push-only audit on main must prepare the same verified cache as the
+# pull-request audit (tests.yml): RPMs and archives, then an offline check.
+for workflow in tests fedora-installer-audit; do
+  for step in './control.sh artifacts fetch' './control.sh artifacts check'; do
+    grep -Fq "$step" "$ROOT/.github/workflows/$workflow.yml" || { echo "$workflow.yml misses: $step" >&2; exit 1; }
+  done
+done
 # Every Fedora 45 workflow container must avoid ECR Public's data cap as well
 # as Docker Hub's rate limit. Regressions fail before expensive VM jobs launch.
 if grep -nE '^[[:space:]]*container:[[:space:]]+(public[.]ecr[.]aws/docker/library/fedora:45|fedora:45)([[:space:]]|$)' "$ROOT"/.github/workflows/*.yml; then

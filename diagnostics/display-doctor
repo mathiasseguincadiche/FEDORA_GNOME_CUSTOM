@@ -1,47 +1,89 @@
 #!/usr/bin/env bash
 # Checks the certified display profile (2560x1440, ~240 Hz, full RGB) and DRM/xe journal
 # signals. Read-only for the system; saves gdctl and drm_info output under reports/.
+# OK = proven, WARN = degraded or not blocking, KO = non-conforming,
+# N/V = not verifiable (never counted as proof; blocks like KO).
 set -Eeuo pipefail
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 source "$REPO_ROOT/lib/bootstrap.sh"; engine_bootstrap
 quiet=false; [[ "${1:-}" == '--quiet' ]] && quiet=true
-ok=0; warn=0; ko=0
-emit(){ if ! $quiet; then ui_check "$1" "$2" "$3"; fi; case "$1" in OK)((ok+=1));; WARN)((warn+=1));; KO)((ko+=1));; esac; }
+ok=0; warn=0; ko=0; nv=0
+emit(){ if ! $quiet; then ui_check "$1" "$2" "$3"; fi; case "$1" in OK)((ok+=1));; WARN)((warn+=1));; KO)((ko+=1));; N/V)((nv+=1));; esac; }
+state_dir="${XDG_STATE_HOME:-$HOME/.local/state}/fedora-gnome-custom"
 
 if [[ "${XDG_SESSION_TYPE:-}" == wayland ]]; then emit OK Wayland active; else emit KO Wayland "session=${XDG_SESSION_TYPE:-unknown}"; fi
 
+expected_edid="$(hardware_b580_expected_edid_sha256 2>/dev/null || true)"
 connector_path="$(hardware_b580_certified_connector 2>/dev/null || true)"
-if [[ -n "$connector_path" ]]; then
+connector=''
+if [[ -z "$expected_edid" ]]; then
+  emit KO 'Certified display' 'no certified display profile (hardware baseline not captured)'
+elif [[ -n "$connector_path" ]]; then
   connector="$(basename "$connector_path" | sed -E 's/^card[0-9]+-//')"
-  emit OK 'Certified display' "$connector / EDID $(hardware_b580_expected_edid_sha256)"
+  emit OK 'Certified display' "$connector / EDID $expected_edid"
 else
-  connector=''
-  emit KO 'Certified display' 'no unique connected Arc B580 connector matches the baseline EDID'
+  emit KO 'Certified display' 'no unique connected Arc B580 connector has a valid EDID matching the baseline'
+fi
+# The repair service reads its own copy of the profile: both must name the same screen.
+if [[ -n "$expected_edid" ]]; then
+  repair_edid="$(awk -F= '$1=="edid_sha256" {print $2; exit}' "$state_dir/display-profile.env" 2>/dev/null || true)"
+  if [[ "$repair_edid" == "$expected_edid" ]]; then emit OK 'Repair profile' 'same certified EDID as the hardware baseline'
+  else emit KO 'Repair profile' "repair copy ${repair_edid:-missing} differs from the certified EDID"; fi
 fi
 
-if command_exists gdctl && [[ -n "$connector" ]]; then
-  report="$(gdctl show --verbose 2>&1 || true)"; mkdir -p "$REPORT_ROOT"; printf '%s\n' "$report" > "$REPORT_ROOT/$RUN_ID-display-gdctl.txt"
-  current_mode="$(awk -v monitor="$connector" '
-    $0 ~ ("Monitor " monitor " ") {inside=1; next}
-    inside && $0 ~ /Monitor [A-Za-z0-9-]+ / {exit}
-    inside && /Current mode/ {getline; if (match($0,/[0-9]+x[0-9]+@[0-9.]+/)) {print substr($0,RSTART,RLENGTH); exit}}
-  ' <<<"$report")"
-  target_prefix="${DISPLAY_TARGET_WIDTH:-2560}x${DISPLAY_TARGET_HEIGHT:-1440}@"
-  if [[ "$current_mode" == "$target_prefix"* ]]; then emit OK Resolution "$current_mode active on $connector"; else emit KO Resolution "active mode=${current_mode:-unavailable}; expected ${target_prefix}~${DISPLAY_TARGET_REFRESH_HZ:-240} on $connector"; fi
-  refresh="${current_mode##*@}"; target_refresh="${DISPLAY_TARGET_REFRESH_HZ:-240}"; tolerance="${DISPLAY_CERT_TOLERANCE_HZ:-1.0}"
-  if [[ "$refresh" =~ ^[0-9]+([.][0-9]+)?$ ]] && awk -v r="$refresh" -v t="$target_refresh" -v d="$tolerance" 'BEGIN{x=r-t;if(x<0)x=-x;exit !(x<=d)}'; then emit OK Refresh "${refresh} Hz active (target ${target_refresh} ± ${tolerance})"; else emit KO Refresh "active refresh=${refresh:-unavailable}; target=${target_refresh} tolerance=${tolerance}"; fi
-  if awk -v monitor="$connector" '$0 ~ ("Monitor " monitor " "){inside=1} inside && /rgb-range.*full/{found=1} END{exit !found}' <<<"$report"; then emit OK 'RGB range' full; else emit WARN 'RGB range' 'Full RGB not confirmed in selected monitor block'; fi
-else
-  [[ -n "$connector" ]] && emit KO gdctl missing
+if [[ -n "$connector" ]]; then
+  rc=0; status="$(hardware_display_state status "$connector" 2>&1)" || rc=$?
+  value(){ awk -F= -v key="$1" '$1==key {sub(/^[^=]*=/, ""); print; exit}' <<<"$status"; }
+  if (( rc != 0 )); then
+    emit N/V 'Mutter display state' "$(tail -n 1 <<<"$status")"
+  else
+    current_mode="$(value current_mode)"; refresh="$(value current_refresh)"
+    target_size="${DISPLAY_TARGET_WIDTH:-2560}x${DISPLAY_TARGET_HEIGHT:-1440}"
+    target_refresh="${DISPLAY_TARGET_REFRESH_HZ:-240}"; tolerance="${DISPLAY_CERT_TOLERANCE_HZ:-1.0}"
+    if [[ -z "$current_mode" ]]; then emit N/V Resolution "Mutter reports no single current mode on $connector"
+    elif [[ "$(value current_width)x$(value current_height)" == "$target_size" ]]; then emit OK Resolution "$current_mode active on $connector"
+    else emit KO Resolution "active mode=$current_mode; expected ${target_size}@~${target_refresh} on $connector"; fi
+    if [[ ! "$refresh" =~ ^[0-9]+([.][0-9]+)?$ ]]; then emit N/V Refresh "active refresh unavailable on $connector"
+    elif awk -v r="$refresh" -v t="$target_refresh" -v d="$tolerance" 'BEGIN{x=r-t;if(x<0)x=-x;exit !(x<=d)}'; then emit OK Refresh "${refresh} Hz active (target ${target_refresh} ± ${tolerance})"
+    else emit KO Refresh "active refresh=${refresh} Hz; target=${target_refresh} tolerance=${tolerance}"; fi
+    rgb="$(value rgb_range)"
+    case "$rgb" in
+      "${DISPLAY_TARGET_RGB_RANGE:-full}") emit OK 'RGB range' "$rgb on $connector" ;;
+      '') emit WARN 'RGB range' "not verifiable: Mutter does not report it for $connector" ;;
+      *) emit WARN 'RGB range' "$rgb on $connector; expected ${DISPLAY_TARGET_RGB_RANGE:-full}" ;;
+    esac
+  fi
+  if command_exists gdctl; then
+    mkdir -p "$REPORT_ROOT"
+    if gdctl show --verbose > "$REPORT_ROOT/$RUN_ID-display-gdctl.txt" 2>&1; then emit OK gdctl 'layout report saved'
+    else emit WARN gdctl 'gdctl show failed; layout report incomplete'; fi
+  else
+    emit KO gdctl 'missing: the certified-profile repair cannot run'
+  fi
 fi
 
-if command_exists drm_info; then drm_info > "$REPORT_ROOT/$RUN_ID-drm-info.txt" 2>&1 || true; emit OK DRM 'drm_info captured'; else emit WARN DRM 'drm_info missing'; fi
+if command_exists drm_info; then
+  mkdir -p "$REPORT_ROOT"
+  if drm_info > "$REPORT_ROOT/$RUN_ID-drm-info.txt" 2>&1; then emit OK DRM 'drm_info captured'
+  else emit WARN DRM 'drm_info failed; DRM report incomplete'; fi
+else emit WARN DRM 'drm_info missing'; fi
 if kernel_journal_require_clean '\b(xe|drm)\b.*(gpu hang|reset|wedged|fault|error)|link.*(fail|bad)|AER:|PCIe Bus Error'; then emit OK 'DRM/xe journal' clean; else
   rc=$?
   if (( rc == 1 )); then emit WARN 'DRM/xe journal' 'matching display/GPU/PCIe signals found'
-  else emit KO 'DRM/xe journal' 'journal unavailable or incomplete'; fi
+  else emit N/V 'DRM/xe journal' 'journal unavailable or incomplete'; fi
 fi
-marker="${XDG_STATE_HOME:-$HOME/.local/state}/fedora-gnome-custom/display-repair-last.txt"
-if [[ -s "$marker" ]] && grep -Fxq "edid_sha256=$(hardware_b580_expected_edid_sha256)" "$marker"; then emit OK Repair 'display repair marker matches certified EDID'; else emit WARN Repair 'no current certified-EDID display repair marker yet'; fi
-if ! $quiet; then ui_meta OK "$ok"; ui_meta WARN "$warn"; ui_meta KO "$ko"; fi
-(( ko == 0 ))
+if is_true "${DISPLAY_REPAIR_ENABLED:-true}"; then
+  if systemctl --user is-active --quiet fedora-gnome-display-watch.service 2>/dev/null; then emit OK 'Display watcher' active
+  else emit WARN 'Display watcher' 'fedora-gnome-display-watch.service is not active: no automatic recovery'; fi
+fi
+marker="$state_dir/display-repair-last.txt"
+if [[ -n "$expected_edid" && -s "$marker" ]] && grep -Fxq "edid_sha256=$expected_edid" "$marker" && grep -Fxq 'result=verified' "$marker"; then
+  emit OK Repair "last recovery $(awk -F= '$1=="action" {print $2; exit}' "$marker") verified at $(awk -F= '$1=="utc" {print $2; exit}' "$marker")"
+else emit WARN Repair 'no verified recovery of the certified display recorded yet'; fi
+last_resume="$(grep -E ' reason=resume rc=[0-9]+$' "$state_dir/display-repair-watch.log" 2>/dev/null | tail -n 1 || true)"
+if [[ -n "$last_resume" ]]; then
+  if [[ "$last_resume" == *' rc=0' ]]; then emit OK 'Last resume' "layout recovery succeeded (${last_resume%% *})"
+  else emit WARN 'Last resume' "layout recovery failed (${last_resume%% *}, ${last_resume##* }); see display-repair-watch.log"; fi
+fi
+if ! $quiet; then ui_meta OK "$ok"; ui_meta WARN "$warn"; ui_meta KO "$ko"; ui_meta N/V "$nv"; fi
+(( ko == 0 && nv == 0 ))

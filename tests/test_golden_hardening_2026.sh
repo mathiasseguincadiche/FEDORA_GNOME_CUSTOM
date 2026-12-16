@@ -34,7 +34,7 @@ grep -Fq 'Resizable BAR' "$ROOT/lib/hardware_profile.sh"
 grep -Fq 'hardware_b580_rebar_enabled' "$ROOT/lib/hardware_profile.sh"
 grep -Fq 'hardware_b580_capture_display_profile' "$ROOT/lib/baseline.sh"
 grep -Fq 'display-profile.env' "$ROOT/scripts/gnome/display-repair.sh"
-grep -Fq '0xe20b' "$ROOT/scripts/gnome/display-repair.sh"
+grep -Fq 'display_state connectors 8086 e20b' "$ROOT/scripts/gnome/display-repair.sh"
 grep -Fq 'expected_edid' "$ROOT/scripts/gnome/display-repair.sh"
 if grep -Fq 'connected_connector()' "$ROOT/scripts/gnome/display-repair.sh"; then
   echo 'display repair regressed to first-connected connector selection' >&2

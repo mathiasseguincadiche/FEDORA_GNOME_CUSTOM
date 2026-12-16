@@ -49,7 +49,7 @@ Le contrôle depuis « Try Fedora » constitue la **Gate 2**. Il produit une pre
 | Composant / usage | État | Preuve attendue |
 |---|---|---|
 | Arc B580 | NON EXÉCUTÉ | `xe`, ReBAR, PCIe x8, Vulkan/VA-API/OpenCL réels, `gpu-soak` 15 min sans erreur |
-| Écran | NON EXÉCUTÉ | EDID physique, 2560×1440/~240 Hz actif, VRR et HDR essayés, reconnexion |
+| Écran | NON EXÉCUTÉ | EDID physique valide (`display-state.py connectors 8086 e20b` : une ligne), 2560×1440/~240 Hz actif et plage RGB `full` dans `display-doctor` sans `KO` ni `N/V`, VRR et HDR essayés ; reconnexion sur le même port puis sur un autre port (même EDID retrouvé) ; `./repair.sh display` puis reboot (réglage conservé par `monitors.xml`) ; veille avec `reason=suspend rc=0` puis reprise `rc=0` dans `display-repair-watch.log` et `record-suspend` accepté ; un réglage volontaire dans Paramètres GNOME conservé après veille |
 | Ethernet / Wi-Fi | NON EXÉCUTÉ | interface identifiée, DNS/HTTPS, transfert réel et débit mesuré |
 | Bluetooth | NON EXÉCUTÉ | appairage réel, usage prolongé, reprise après veille |
 | Audio | NON EXÉCUTÉ | lecture et capture réelles, sortie et volume conservés après veille |

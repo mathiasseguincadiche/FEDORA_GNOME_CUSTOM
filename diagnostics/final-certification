@@ -31,17 +31,64 @@ record_suspend(){
   "$REPO_ROOT/diagnostics/kernel-doctor" --quiet; "$REPO_ROOT/diagnostics/graphics-doctor" --quiet --certify; "$REPO_ROOT/diagnostics/display-doctor" --quiet
   "$REPO_ROOT/diagnostics/storage-doctor" --quiet; "$REPO_ROOT/diagnostics/hardware-components-doctor" --quiet; "$REPO_ROOT/diagnostics/driver-doctor" --quiet; "$REPO_ROOT/diagnostics/usb-resume-doctor" --quiet
   "$REPO_ROOT/diagnostics/performance-doctor" --quiet --core
-  local marker="$HOME/.local/state/fedora-gnome-custom/display-repair-last.txt" post_log cycle_id now marker_ts post_ts marker_age post_age f evidence
+  local marker="$HOME/.local/state/fedora-gnome-custom/display-repair-last.txt" post_log cycle_id now marker_ts post_ts marker_age post_age f evidence problem
   post_log="$(latest_post_resume_log)" || { ui_error 'No physical post-resume sleep-hook evidence'; exit "$EXIT_POSTCHECK_FAILED"; }; cycle_id="$(basename "$post_log" | sha256sum | awk '{print $1}')"
   shopt -s nullglob; for f in "$evidence_dir"/suspend-*.ok; do if grep -Fxq "cycle_id=$cycle_id" "$f"; then shopt -u nullglob; ui_error 'This physical suspend/resume cycle is already recorded'; exit "$EXIT_POSTCHECK_FAILED"; fi; done; shopt -u nullglob
   [[ -s "$marker" ]] || { ui_error 'No display repair marker after resume'; exit "$EXIT_POSTCHECK_FAILED"; }
   now="$(date +%s)"; marker_ts="$(stat -c %Y "$marker")"; post_ts="$(stat -c %Y "$post_log")"; marker_age=$((now-marker_ts)); post_age=$((now-post_ts))
   (( post_age >= 0 && post_age <= 600 )) || { ui_error "Post-resume evidence is stale (${post_age}s)"; exit "$EXIT_POSTCHECK_FAILED"; }
   (( marker_age >= 0 && marker_age <= 300 )) || { ui_error "Display repair marker is stale (${marker_age}s)"; exit "$EXIT_POSTCHECK_FAILED"; }; (( marker_ts >= post_ts )) || { ui_error 'Display repair marker predates this physical resume cycle'; exit "$EXIT_POSTCHECK_FAILED"; }
+  if problem="$(display_restore_proof_problem "$marker" "$post_log")"; then ui_error "No verified automatic display restore for this cycle: $problem"; exit "$EXIT_POSTCHECK_FAILED"; fi
   if ! kernel_journal_require_clean '\bxe\b.*(wedged|reset failed|gpu hang)|PCIe Bus Error: severity=Uncorrected|nvme.*(I/O error|reset controller)|xhci.*(HC died|error|timeout)' --since '-10 min'; then ui_error 'Critical kernel/xe/PCIe/NVMe/xHCI signal after recent suspend'; exit "$EXIT_POSTCHECK_FAILED"; fi
   evidence="$evidence_dir/suspend-${cycle_id}.ok"
-  { printf 'fingerprint=%s\neffective_config_sha256=%s\nlive_proof_sha256=%s\ncycle_id=%s\npost_resume_log=%s\ndisplay_edid_sha256=%s\ndriver_contract=PASS\nutc=%s\nrepair_marker_age_s=%s\n' "$(final_fingerprint)" "$(effective_config_sha256)" "$(validation_file_sha256 "$(validation_imported_proof_path 2)")" "$cycle_id" "$post_log" "$(hardware_b580_expected_edid_sha256)" "$(date -u +%FT%TZ)" "$marker_age"; } | evidence_atomic_write "$evidence" 0600
+  { printf 'fingerprint=%s\neffective_config_sha256=%s\nlive_proof_sha256=%s\ncycle_id=%s\npost_resume_log=%s\ndisplay_edid_sha256=%s\ndriver_contract=PASS\nutc=%s\nrepair_marker_age_s=%s\ndisplay_restore=restore-preserved-layout\ndisplay_restore_id=%s\n' "$(final_fingerprint)" "$(effective_config_sha256)" "$(validation_file_sha256 "$(validation_imported_proof_path 2)")" "$cycle_id" "$post_log" "$(hardware_b580_expected_edid_sha256)" "$(date -u +%FT%TZ)" "$marker_age" "$(evidence_marker_value "$marker" restore_id)"; } | evidence_atomic_write "$evidence" 0600
   ui_check OK suspend-cycle "$(suspend_count) / ${FINAL_CERT_MIN_SUSPEND_CYCLES:-5}"
+}
+
+# The sleep hook logs each phase as <UTC>-<pre|post>-<action>.log. This cycle is the
+# latest pre log not after its post log; the previous cycle ends with the post log
+# before it. Prints: pre_ts previous_post_ts (0 when there is none).
+sleep_cycle_bounds(){
+  local post_log="$1" dir post_ts pre_log pre_ts=-1 prev_ts=0 f ts
+  dir="$(dirname "$post_log")"; post_ts="$(stat -c %Y "$post_log")"
+  pre_log="$(readlink -f "$dir/latest-pre.log" 2>/dev/null || true)"
+  [[ -n "$pre_log" && -s "$pre_log" ]] || return 1
+  pre_ts="$(stat -c %Y "$pre_log")"; (( pre_ts <= post_ts )) || return 1
+  shopt -s nullglob
+  for f in "$dir"/*-post-*.log; do
+    [[ "$f" -ef "$post_log" ]] && continue
+    ts="$(stat -c %Y "$f")"; (( ts <= post_ts && ts > prev_ts )) && prev_ts="$ts"
+  done
+  shopt -u nullglob
+  (( pre_ts >= prev_ts )) || return 1
+  printf '%s %s\n' "$pre_ts" "$prev_ts"
+}
+
+# The display proof of a cycle is the watcher's automatic restore for that resume:
+# verified, of the certified screen, in this boot, from a snapshot taken during this
+# cycle (after the previous resume, before this cycle's pre-sleep hook), recorded after
+# the post-resume hook, and never counted for another cycle. A manual reset-certified,
+# a failed restore or a snapshot kept from an earlier cycle does not count.
+display_restore_proof_problem(){
+  local marker="$1" post_log="$2" post_ts pre_ts prev_ts value field f
+  post_ts="$(stat -c %Y "$post_log")"
+  read -r pre_ts prev_ts < <(sleep_cycle_bounds "$post_log") || { printf 'no pre-sleep hook evidence for this physical cycle\n'; return 0; }
+  for field in action:restore-preserved-layout result:verified "edid_sha256:$(hardware_b580_expected_edid_sha256)" "boot_id:$(</proc/sys/kernel/random/boot_id)"; do
+    value="$(evidence_marker_value "$marker" "${field%%:*}" 2>/dev/null || true)"
+    [[ "$value" == "${field#*:}" ]] || { printf 'display restore %s is %s, expected %s\n' "${field%%:*}" "${value:-missing}" "${field#*:}"; return 0; }
+  done
+  value="$(evidence_marker_value "$marker" snapshot_epoch 2>/dev/null || true)"
+  [[ "$value" =~ ^[0-9]+$ ]] && (( value > prev_ts && value <= pre_ts )) || { printf 'display restore did not use a snapshot taken just before this physical suspend\n'; return 0; }
+  value="$(evidence_marker_value "$marker" epoch 2>/dev/null || true)"
+  [[ "$value" =~ ^[0-9]+$ ]] && (( value >= post_ts )) || { printf 'display restore predates this physical resume cycle\n'; return 0; }
+  value="$(evidence_marker_value "$marker" restore_id 2>/dev/null || true)"
+  [[ "$value" =~ ^[0-9a-f-]{36}$ ]] || { printf 'display restore has no identifier\n'; return 0; }
+  shopt -s nullglob
+  for f in "$evidence_dir"/suspend-*.ok; do
+    if grep -Fxq "display_restore_id=$value" "$f"; then shopt -u nullglob; printf 'display restore already counted for another cycle\n'; return 0; fi
+  done
+  shopt -u nullglob
+  return 1
 }
 
 valid_coldstart(){ local f="$evidence_dir/nautilus-coldstart.ok" elapsed; [[ -s "$f" ]] || return 1; grep -Fxq "fingerprint=$(final_fingerprint)" "$f" || return 1; elapsed="$(awk -F= '$1=="elapsed_ms" {print $2; exit}' "$f")"; [[ "$elapsed" =~ ^[0-9]+$ ]] || return 1; (( elapsed <= ${NAUTILUS_COLDSTART_HARD_LIMIT_MS:-2000} )); }

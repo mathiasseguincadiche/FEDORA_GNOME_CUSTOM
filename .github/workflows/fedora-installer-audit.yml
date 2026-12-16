@@ -47,14 +47,21 @@ jobs:
           commit="$(git -C "$GITHUB_WORKSPACE" rev-parse HEAD)" || { echo '::error title=installer audit::workspace is not a usable Git checkout'; exit 1; }
           [[ "$commit" == "$GITHUB_SHA" || -n "${GITHUB_HEAD_REF:-}" ]] || { echo "::error title=installer audit::HEAD $commit differs from $GITHUB_SHA"; exit 1; }
           echo "Git checkout OK: $commit"
-      # Same operator step as before a real dry-run (installation guide): the
-      # qualified GNOME extension RPMs are fetched and verified into the local
-      # cache; the dry-run itself then checks the cache offline.
-      - name: Fetch the qualified GNOME extension RPMs into the local cache
+      # Same operator step as before a real dry-run (installation guide), as in
+      # the installer-audit job of tests.yml: the qualified extension RPMs and
+      # archives are fetched and verified into the local cache; the dry-run
+      # itself then checks the cache offline. Only the explicit fetch is
+      # retried against a transient mirror failure.
+      - name: Fetch the qualified GNOME extension RPMs and archives into the local cache
         shell: bash
         run: |
           set -Eeuo pipefail
-          bash scripts/gnome/install-fedora45-rpm-extensions.sh --fetch
+          for attempt in 1 2 3; do
+            if ./control.sh artifacts fetch; then break; fi
+            if [[ "$attempt" == 3 ]]; then echo '::error::qualified extension artifacts could not be fetched'; exit 1; fi
+            sleep 20
+          done
+          ./control.sh artifacts check
       - name: Exercise all catalog entries without certifying this container
         shell: bash
         run: |

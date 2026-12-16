@@ -129,6 +129,8 @@ jobs:
       - if: ${{ !cancelled() }}
         run: bash tests/test_display_and_vm_state_behavior.sh
       - if: ${{ !cancelled() }}
+        run: bash tests/test_display_recovery_behavior.sh
+      - if: ${{ !cancelled() }}
         run: bash tests/test_borg_roundtrip.sh
       - if: ${{ !cancelled() }}
         run: bash tests/test_structure.sh

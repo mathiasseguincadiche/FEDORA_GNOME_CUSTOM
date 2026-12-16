@@ -9,10 +9,15 @@ mkdir -p "$state_root"
 action="${1:---check}"
 case "$action" in --check|--snapshot|--restore|--reset-certified) ;; *) echo 'Usage: display-repair [--check|--snapshot|--restore|--reset-certified]' >&2; exit 2;; esac
 [[ "$action" != --snapshot ]] || rm -f "$state_root/display-before-suspend.json"
+# A restore attempt that stops before its outcome is recorded must not leave an earlier success behind.
+[[ "$action" != --restore ]] || rm -f "$state_root/display-repair-last.txt"
 policy="$state_root/display-policy.env"
 [[ ! -r "$policy" ]] || source "$policy"
 profile="$state_root/display-profile.env"
 [[ -r "$profile" ]] || { echo "Certified display profile missing: $profile" >&2; exit 1; }
+helper="$(dirname "${BASH_SOURCE[0]}")/fedora-gnome-display-state.py"
+[[ -r "$helper" ]] || helper="$(dirname "${BASH_SOURCE[0]}")/display-state.py"
+display_state() { python3 -I "$helper" "$@"; }
 
 profile_value() {
   local key="$1"
@@ -24,102 +29,77 @@ expected_edid="$(profile_value edid_sha256)"
 [[ "${XDG_SESSION_TYPE:-}" == wayland ]] || { echo 'Display repair requires the GNOME Wayland session.' >&2; exit 1; }
 command -v gdctl >/dev/null || { echo 'gdctl is unavailable (Mutter tooling missing).' >&2; exit 1; }
 
-find_b580_bdf() {
-  local dev vendor device
-  for dev in /sys/bus/pci/devices/*; do
-    [[ -r "$dev/vendor" && -r "$dev/device" ]] || continue
-    vendor="$(tr '[:upper:]' '[:lower:]' < "$dev/vendor")"
-    device="$(tr '[:upper:]' '[:lower:]' < "$dev/device")"
-    if [[ "$vendor" == 0x8086 && "$device" == 0xe20b ]]; then
-      basename "$dev"; return 0
-    fi
-  done
-  return 1
-}
-
-bdf="$(find_b580_bdf)" || { echo 'Intel Arc B580 8086:e20b not found.' >&2; exit 1; }
-card=''
-for candidate in "/sys/bus/pci/devices/$bdf"/drm/card[0-9]*; do
-  [[ -e "$candidate" ]] || continue
-  card="$(basename "$candidate")"; break
-done
-[[ -n "$card" ]] || { echo "No DRM card found for Arc B580 at $bdf." >&2; exit 1; }
-
-matches=()
-for path in /sys/class/drm/"$card"-*; do
-  [[ -d "$path" && -r "$path/status" && -s "$path/edid" ]] || continue
-  [[ "$(<"$path/status")" == connected ]] || continue
-  hash="$(sha256sum "$path/edid" | awk '{print $1}')"
-  [[ "$hash" == "$expected_edid" ]] || continue
-  matches+=("$path")
-done
-(( ${#matches[@]} == 1 )) || { echo "Expected exactly one connected B580 connector matching certified EDID; found ${#matches[@]}." >&2; exit 1; }
-connector_path="${matches[0]}"
-connector="$(basename "$connector_path" | sed -E 's/^card[0-9]+-//')"
+# The certified screen is found by its validated EDID on the Arc B580, wherever
+# it is plugged: the DRM card number and the connector name may change.
+connectors="$(display_state connectors 8086 e20b)" || { echo 'Intel Arc B580 8086:e20b or its DRM card not found.' >&2; exit 1; }
+matches="$(awk -F'\t' -v edid="$expected_edid" '$5==edid' <<<"$connectors")"
+count="$(grep -c . <<<"$matches" || true)"
+(( count == 1 )) || { echo "Expected exactly one connected B580 connector matching certified EDID; found $count." >&2; exit 1; }
+IFS=$'\t' read -r _ bdf card connector _ <<<"$matches"
+connector="${connector#"$card"-}"
 
 if [[ "$action" == --check ]]; then
   gdctl show --verbose
   exit 0
 fi
-if [[ "$action" == --snapshot || "$action" == --restore ]]; then
-  helper="$(dirname "${BASH_SOURCE[0]}")/fedora-gnome-display-state.py"
-  [[ -r "$helper" ]] || helper="$(dirname "${BASH_SOURCE[0]}")/display-state.py"
-  python3 "$helper" "${action#--}" "$state_root/display-before-suspend.json"
-  if [[ "$action" == --restore ]]; then
-    tmp="$(mktemp "$state_root/.display-repair.XXXXXX")"
-    printf 'utc=%s\nbdf=%s\nconnector=%s\nedid_sha256=%s\naction=restore-preserved-layout\n' "$(date -u +%FT%TZ)" "$bdf" "$connector" "$expected_edid" > "$tmp"
-    mv -f "$tmp" "$state_root/display-repair-last.txt"
-  fi
+snapshot="$state_root/display-before-suspend.json"
+if [[ "$action" == --snapshot ]]; then
+  # The watcher passes the pre-sleep deadline (epoch seconds): a late capture is discarded.
+  display_state snapshot "$snapshot" ${DISPLAY_SNAPSHOT_DEADLINE:+"$DISPLAY_SNAPSHOT_DEADLINE"}
   exit 0
 fi
-# The factory profile is an explicit manual action, limited to a single display.
-connected=0
-for status in /sys/class/drm/card*-*/status; do
-  [[ -r "$status" && "$(<"$status")" == connected ]] && ((connected+=1))
-done
-(( connected == 1 )) || { echo 'Certified-profile reset refuses a multi-monitor layout.' >&2; exit 1; }
+if [[ "$action" == --restore ]]; then
+  # The marker binds the outcome to this boot and to the pre-sleep snapshot it
+  # consumed; a failure replaces any earlier success, so it cannot be reused.
+  snapshot_epoch="$(stat -c %Y -- "$snapshot" 2>/dev/null || echo none)"
+  rc=0; display_state restore "$snapshot" || rc=$?
+  result=verified; (( rc == 0 )) || result=failed
+  tmp="$(mktemp "$state_root/.display-repair.XXXXXX")"
+  printf 'utc=%s\nepoch=%s\nboot_id=%s\nrestore_id=%s\nsnapshot_epoch=%s\nbdf=%s\nconnector=%s\nedid_sha256=%s\naction=restore-preserved-layout\nresult=%s\n' \
+    "$(date -u +%FT%TZ)" "$(date +%s)" "$(</proc/sys/kernel/random/boot_id)" "$(</proc/sys/kernel/random/uuid)" "$snapshot_epoch" \
+    "$bdf" "$connector" "$expected_edid" "$result" > "$tmp"
+  mv -f "$tmp" "$state_root/display-repair-last.txt"
+  exit "$rc"
+fi
+
+# The factory profile is an explicit manual action, limited to a single display,
+# and serialized with the watcher's automatic recovery.
+exec 9>"$state_root/display-repair.lock"
+flock -w 30 9 || { echo 'Another display recovery is still running; nothing was changed.' >&2; exit 1; }
+# Mutter lists every connected monitor, on every GPU, even one left disabled.
+monitors="$(display_state status "$connector" | awk -F= '$1=="monitor_count" {print $2}')" || { echo "Mutter display state unavailable for $connector; nothing was changed." >&2; exit 3; }
+[[ "$monitors" == 1 ]] || { echo "Certified-profile reset refuses a multi-monitor layout (${monitors:-unknown} monitors); nothing was changed." >&2; exit 1; }
 
 width="${DISPLAY_TARGET_WIDTH:-2560}"
 height="${DISPLAY_TARGET_HEIGHT:-1440}"
 refresh="${DISPLAY_TARGET_REFRESH_HZ:-240}"
-mode="${width}x${height}@${refresh}"
+tolerance="${DISPLAY_CERT_TOLERANCE_HZ:-1.0}"
+scale="${DISPLAY_TARGET_SCALE:-1.0}"
+color_mode="${DISPLAY_TARGET_COLOR_MODE:-default}"
+rgb_range="${DISPLAY_TARGET_RGB_RANGE:-full}"
 
-verify_mode() {
-  gdctl set --verify --logical-monitor --primary \
-    --scale "${DISPLAY_TARGET_SCALE:-1.0}" \
-    --monitor "$connector" --mode "$1" \
-    --color-mode "${DISPLAY_TARGET_COLOR_MODE:-default}" \
-    --rgb-range "${DISPLAY_TARGET_RGB_RANGE:-full}" >/dev/null 2>&1
-}
+# Same tolerance as the certification: a farther refresh rate is never applied.
+rc=0
+plan="$(display_state plan "$connector" "$width" "$height" "$refresh" "$tolerance")" || rc=$?
+IFS=$'\t' read -r kind mode advertised <<<"$plan"
+case "$rc:$kind" in
+  0:exact|0:tolerance) ;;
+  4:degraded) echo "Degraded: the best ${width}x${height} mode on $connector is ${advertised} Hz, outside ${refresh} ± ${tolerance} Hz; nothing was changed." >&2; exit 4 ;;
+  5:unavailable) echo "Unavailable: no ${width}x${height} mode advertised by certified connector $connector; nothing was changed." >&2; exit 5 ;;
+  *) echo "Mutter display state unavailable for $connector; nothing was changed." >&2; exit 3 ;;
+esac
 
-if ! verify_mode "$mode"; then
-  modes_report="$(gdctl show --modes 2>/dev/null || true)"
-  mode="$(awk -v monitor="$connector" -v res="${width}x${height}@" -v target="$refresh" '
-    $0 ~ ("Monitor " monitor "([ :]|$)") {inside=1; next}
-    inside && $0 ~ /^[[:space:]]*Monitor [^ ]+/ {exit}
-    inside {
-      line=$0
-      while (match(line, /[0-9]+x[0-9]+@[0-9.]+/)) {
-        m=substr(line,RSTART,RLENGTH); line=substr(line,RSTART+RLENGTH)
-        if (index(m,res)==1) {
-          split(m,a,"@"); d=a[2]-target; if(d<0)d=-d
-          if(best=="" || d<bestd) {best=m; bestd=d}
-        }
-      }
-    }
-    END {print best}
-  ' <<<"$modes_report")"
-fi
-[[ -n "$mode" ]] || { echo "No ${width}x${height} mode advertised by certified connector $connector." >&2; exit 1; }
-verify_mode "$mode" || { echo "Mode $mode cannot be verified on certified connector $connector." >&2; exit 1; }
+gdctl_args=(--logical-monitor --primary --scale "$scale" --monitor "$connector" --mode "$mode" --color-mode "$color_mode" --rgb-range "$rgb_range")
+gdctl set --verify "${gdctl_args[@]}" >/dev/null 2>&1 || { echo "Mode $mode cannot be verified on certified connector $connector; nothing was changed." >&2; exit 1; }
+gdctl set --persistent "${gdctl_args[@]}" || { echo "Repair failed: Mutter refused the certified configuration on $connector." >&2; exit 1; }
 
-gdctl set --persistent --logical-monitor --primary \
-  --scale "${DISPLAY_TARGET_SCALE:-1.0}" \
-  --monitor "$connector" --mode "$mode" \
-  --color-mode "${DISPLAY_TARGET_COLOR_MODE:-default}" \
-  --rgb-range "${DISPLAY_TARGET_RGB_RANGE:-full}"
+# The accepted D-Bus call is not proof: read the resulting state back.
+rc=0
+verified="$(display_state verify "$connector" "$mode" "$scale" "$rgb_range" "$color_mode")" || rc=$?
+(( rc == 0 )) || { echo "Repair failed: the state Mutter reports on $connector differs from the certified profile; no repair marker written." >&2; exit 1; }
+rgb_result=verified
+[[ "$verified" != *rgb_range=unverified* ]] || { rgb_result=unverified; echo "Warning: Mutter does not report the RGB range of $connector; it is not proven." >&2; }
 
-mkdir -p "$state_root"
 tmp="$(mktemp "$state_root/.display-repair.XXXXXX")"
 {
   printf 'utc=%s\n' "$(date -u +%FT%TZ)"
@@ -127,8 +107,13 @@ tmp="$(mktemp "$state_root/.display-repair.XXXXXX")"
   printf 'card=%s\n' "$card"
   printf 'connector=%s\n' "$connector"
   printf 'edid_sha256=%s\n' "$expected_edid"
+  printf 'action=reset-certified\n'
   printf 'mode=%s\n' "$mode"
+  printf 'mode_class=%s\n' "$kind"
+  printf 'rgb_range=%s\n' "$rgb_result"
+  printf 'result=verified\n'
   gdctl show --verbose 2>&1 || true
 } > "$tmp"
 chmod 0600 "$tmp"
 mv -f "$tmp" "$state_root/display-repair-last.txt"
+echo "Certified profile applied and verified on $connector: $mode ($kind)."
