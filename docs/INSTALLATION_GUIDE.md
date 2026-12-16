@@ -309,7 +309,13 @@ Le dry-run exécute precheck, plan, apply et postcheck avec toutes les mutations
 
 Il sélectionne aussi, en lecture seule, le dernier noyau Vanilla Stable complet disponible dans le COPR, jamais au-dessus de la stable de kernel.org. Si le COPR a une version de retard, cette version disponible est retenue et le message l'indique. Le dry-run n'échoue sur `system.kernel` que si kernel.org ou le COPR sont injoignables ou si aucun ensemble complet n'est vérifiable ; rien n'est modifié : relancer plus tard.
 
-De la même façon, il vérifie que les versions exactes de Dash to Dock et AppIndicator choisies par le projet sont toujours disponibles dans les dépôts Fedora. Si Fedora les a remplacées par une version plus récente, le dry-run échoue sur `gnome.extensions` sans rien modifier : le verrou `profiles/fedora45/gnome-rpms.json` doit alors être mis à jour dans le dépôt avant de continuer.
+De la même façon, il vérifie, sans réseau, que les versions exactes de Dash to Dock et AppIndicator choisies par le projet sont dans le cache local et intactes. Avant le premier dry-run, les télécharger une fois :
+
+```bash
+./control.sh artifacts fetch
+```
+
+La commande prend ces versions dans les dépôts Fedora, ou sur Koji si Fedora les a déjà remplacées, vérifie leur signature Fedora 45 et leurs empreintes, puis les range dans `state/artifacts/gnome-rpms/`. Si le dry-run échoue sur `gnome.extensions` parce qu'un fichier manque ou ne correspond plus, relancer cette commande ; si elle échoue aussi, la version n'est plus disponible nulle part et le verrou `profiles/fedora45/gnome-rpms.json` doit être requalifié dans le dépôt ([chaîne d'approvisionnement](SUPPLY_CHAIN.md#cache-des-rpm-dextensions-gnome)). Rien n'est modifié dans ces deux cas.
 
 **Réussite :** le dry-run se termine sans module en échec. Toute modification ultérieure du commit, de `config/local.conf` ou du matériel impose de le relancer, puis de refaire la sauvegarde.
 
@@ -356,7 +362,7 @@ L'APPLY vérifie toutes les préconditions, puis demande de taper exactement `AP
 - une sauvegarde pré-APPLY absente ou inaccessible ;
 - Secure Boot actif ou indéterminé ;
 - aucun noyau stable complet vérifiable, ou une cible noyau qui change entre l'affichage et la confirmation (la cible est sélectionnée avant la confirmation, puis de nouveau juste après ; rien n'est modifié : relancer l'APPLY pour examiner la nouvelle cible) ;
-- une version épinglée de Dash to Dock ou d'AppIndicator retirée des dépôts Fedora depuis le dry-run (vérification en lecture seule, rien n'est modifié).
+- une version épinglée de Dash to Dock ou d'AppIndicator absente du cache local ou altérée depuis le dry-run (vérification en lecture seule, sans réseau, rien n'est modifié).
 
 Parmi les modules appliqués :
 

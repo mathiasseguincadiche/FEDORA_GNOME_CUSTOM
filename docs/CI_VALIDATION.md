@@ -81,6 +81,8 @@ Fichier : `.github/workflows/tests.yml`. Déclenché par chaque PR et chaque pus
 
 Pour `upstream-kernel / rpm`, la CI applique la même sélection que le poste ([ADR 0027](adr/0027-newest-available-vanilla-stable.md)) : le dernier ensemble stable complet du COPR, plafonné par kernel.org. Un COPR en retard d'une version n'est plus un état à part : la cible disponible est installée et l'écart est rapporté. La CI échoue si kernel.org est injoignable, si aucun ensemble complet n'est vérifiable ou si un téléchargement échoue après les tentatives. Le job `rpm-supply-chain` rejoue la sélection, l'installation exacte, N/N-1, le secours Fedora et la purge avec DNF5 réel sous Fedora 45, sur des dépôts de test (`tests/test_kernel_selection_f45_behavior.sh`).
 
+Le même job rejoue le cache des RPM d'extensions GNOME ([ADR 0028](adr/0028-gnome-extension-rpm-cache.md)) avec DNF5 réel et des paquets de test (`tests/test_gnome_rpm_cache_f45_behavior.sh`) : téléchargement de la NEVRA exacte, secours HTTPS, contrôle hors ligne, fichier corrompu, mauvaise clé, mauvaise identité, substitution après validation, cache partiel, dépendance absente, mise à jour de dépendance refusée, installation exacte et compatibilité GNOME 51. Ces paquets de test prouvent les refus, pas l'authenticité des paquets officiels. Le préflight Fedora 45 télécharge chaque semaine les vrais fichiers du verrou depuis les miroirs Fedora et les vérifie (`--fetch`, puis `--cache-check`).
+
 `logic-contracts` démarre sans attendre les laboratoires : une régression de code apparaît en quelques minutes.
 
 ### `shellcheck`

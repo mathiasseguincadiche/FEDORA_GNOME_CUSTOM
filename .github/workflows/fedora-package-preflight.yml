@@ -93,6 +93,17 @@ jobs:
             grep -Eqi 'gtk4|libgtk-4\.so\.1' <<<"$requirements" || { echo "GTK4 REQUIREMENT MISSING: $pkg"; exit 1; }
             grep -Eqi 'libadwaita|libadwaita-1\.so\.0' <<<"$requirements" || { echo "LIBADWAITA REQUIREMENT MISSING: $pkg"; exit 1; }
           done < manifests/packages-applications-gtk4.txt
+      # The qualified builds are fetched from the real Fedora 45 mirrors (signed Koji
+      # fallback otherwise), verified against the lock and the Fedora 45 key, then
+      # checked offline, before any extension RPM is installed in this container.
+      - name: Fetch and verify the qualified GNOME extension RPMs into the local cache
+        shell: bash
+        run: |
+          set -euo pipefail
+          dnf -y install dnf5-plugins
+          bash scripts/gnome/install-fedora45-rpm-extensions.sh --fetch
+          bash scripts/gnome/install-fedora45-rpm-extensions.sh --cache-check
+          ls -l state/artifacts/gnome-rpms
       - name: Inspect GNOME 51 extension roles and production gate
         run: |
           dnf -y --refresh install gnome-shell-extension-dash-to-dock gnome-shell-extension-blur-my-shell gnome-shell-extension-appindicator python3

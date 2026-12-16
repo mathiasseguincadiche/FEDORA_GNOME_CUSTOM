@@ -29,6 +29,7 @@ Les ADR documentent les décisions qui structurent la Golden Workstation. Ils ex
 - [0025 — Un RPM téléchargé directement s'installe par un seul chemin vérifié ; les clés éditeurs sont épinglées — complété par ADR 0026](0025-verified-rpm-supply-chain.md)
 - [0026 — Le signataire d'un paquet éditeur est lié à son dépôt ; la clé épinglée est importée en dernier](0026-vendor-signer-binding-and-late-key-import.md)
 - [0027 — Le noyau installé est le dernier Vanilla Stable complet disponible, plafonné par kernel.org](0027-newest-available-vanilla-stable.md)
+- [0028 — Les RPM qualifiés des extensions GNOME s'installent depuis un cache local vérifié](0028-gnome-extension-rpm-cache.md)
 
 ## Écrire une nouvelle ADR
 

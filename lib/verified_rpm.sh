@@ -261,8 +261,11 @@ PY
 # user, the others pulled as dependencies; any removal, upgrade, downgrade, reinstall,
 # replacement, weak dependency, group or unknown field is refused. Prints one line per
 # package: NEVRA<TAB>REASON<TAB>ORIGIN_REPO<TAB>PACKAGE_PATH.
+# With LOCAL_COUNT (> 0): exactly LOCAL_COUNT packages are asked by the user, each from a
+# local file the caller verified (@commandline); every dependency still comes from a
+# repository. Without it, a local file is always refused.
 vrpm_list_stored_transaction() {
-  python3 -I - "$1" <<'PY'
+  python3 -I - "$1" "${2:-0}" <<'PY'
 import json, re, sys
 def refuse(msg):
     print(f"verified-rpm: REFUSED: stored transaction: {msg}", file=sys.stderr)
@@ -280,9 +283,10 @@ rpms = data["rpms"]
 if not isinstance(rpms, list) or not rpms:
     refuse("no package in the transaction")
 fields = {"nevra", "action", "reason", "repo_id", "package_path"}
-origin_re = re.compile(r"@stored_transaction\(([A-Za-z0-9_.:-]+)\)")
+origin_re = re.compile(r"@stored_transaction\((@commandline|[A-Za-z0-9_.:-]+)\)")
 path_re = re.compile(r"\./packages/[A-Za-z0-9._+~^-]+\.rpm")
 nevra_re = re.compile(r"[A-Za-z0-9._+~^:-]+")
+local_users = int(sys.argv[2])
 users, paths, lines = 0, set(), []
 for item in rpms:
     if isinstance(item, dict) and item.get("action") != "Install":
@@ -293,16 +297,18 @@ for item in rpms:
         refuse(f"{item['nevra']} has reason {item['reason']!r}")
     users += item["reason"] == "User"
     origin = origin_re.fullmatch(item["repo_id"])
-    if not origin or origin.group(1) == "@commandline":
+    if not origin:
         refuse(f"{item['nevra']} does not come from a repository ({item['repo_id']!r})")
+    if (origin.group(1) == "@commandline") != (local_users > 0 and item["reason"] == "User"):
+        refuse(f"{item['nevra']} ({item['reason']}) has an unexpected origin {item['repo_id']!r}")
     if not path_re.fullmatch(item["package_path"]) or item["package_path"] in paths:
         refuse(f"{item['nevra']} has an unexpected package path {item['package_path']!r}")
     if not nevra_re.fullmatch(item["nevra"]):
         refuse(f"unexpected NEVRA {item['nevra']!r}")
     paths.add(item["package_path"])
     lines.append("\t".join((item["nevra"], item["reason"], origin.group(1), item["package_path"])))
-if users != 1:
-    refuse(f"expected exactly one package asked by the user, found {users}")
+if users != max(local_users, 1):
+    refuse(f"expected exactly {max(local_users, 1)} package(s) asked by the user, found {users}")
 print("\n".join(lines))
 PY
 }

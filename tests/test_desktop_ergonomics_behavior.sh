@@ -28,6 +28,13 @@ echo '{}' > "$dir/metadata.json"
 printf 'source_url=%s\n' "$2" > "$dir/.fedora-gnome-custom-source"
 SH
 printf '#!/usr/bin/env bash\nexit "${T_VITALS_RC:-0}"\n' > "$fixture/diagnostics/resource-monitor-doctor"
+# The Fedora RPM cache check is exercised for real on Fedora 45
+# (test_gnome_rpm_cache_f45_behavior.sh); here it records its arguments.
+cat > "$fixture/scripts/gnome/install-fedora45-rpm-extensions.sh" <<'SH'
+#!/usr/bin/env bash
+printf '%s\n' "$*" > "$T_TMP/rpm-cache-args"
+exit "${T_CACHE_RC:-0}"
+SH
 
 fake() { printf '#!/usr/bin/env bash\n%s\n' "$2" > "$tmp/bin/$1"; chmod +x "$tmp/bin/$1"; }
 fake gsettings '[[ "$1" == --schemadir ]] && shift 2
@@ -49,10 +56,6 @@ fake rpm 'for missing in ${T_MISSING:-}; do [[ "$2" != "$missing" ]] || exit 1; 
 fake flatpak 'printf "flatpak %s\n" "$*" >> "$T_LOG"'
 fake systemctl 'exit 0'
 fake dnf ':'
-# Read-only repoquery of the pinned extension RPMs: prints the published builds.
-fake dnf5 'printf "%s\n" "$*" > "$T_TMP/dnf5-args"
-[[ "${T_DNF5_RC:-0}" == 0 ]] || exit "$T_DNF5_RC"
-printf "%s\n" ${T_PUBLISHED-gnome-shell-extension-dash-to-dock-110-1.fc45 gnome-shell-extension-appindicator-66-1.fc45}'
 export PATH="$tmp/bin:$PATH"
 
 cd "$fixture"
@@ -79,22 +82,19 @@ done
 (ENABLE_DESKTOP_ICONS_NG=false DING_SHOW_HOME=true ENABLE_SHOW_DESKTOP_PLUS=false SHOW_DESKTOP_PLUS_HOTKEY=x; gnome_extensions_precheck) \
   || fail 'disabled DING/Show Desktop values still checked'
 
-# The dry-run proves, read-only and without updates-testing, that the reviewed
-# Dash to Dock and AppIndicator builds are still published.
-pin_query="$(cat "$tmp/dnf5-args")"
-[[ "$pin_query" == *'--enablerepo=fedora --enablerepo=updates'* && "$pin_query" == *repoquery* && "$pin_query" != *testing* && "$pin_query" != *install* ]] ||
-  fail "pinned RPM check is not a read-only stable repoquery: $pin_query"
+# The dry-run proves, read-only and without network, that the qualified
+# Dash to Dock and AppIndicator builds are installed exactly or cached and verified.
+[[ "$(cat "$tmp/rpm-cache-args")" == --cache-check ]] || fail "pinned RPM precheck is not the read-only cache check: $(cat "$tmp/rpm-cache-args")"
 pin_refused() { # pin_refused WHY VAR=value... : the precheck must refuse
   local why="$1" rc=0; shift
   (export "$@"; gnome_extensions_precheck) 2>"$tmp/pin-err" || rc=$?
   [[ "$rc" == "$EXIT_PRECHECK_FAILED" ]] || fail "extension precheck accepted $why (rc=$rc)"
 }
-pin_refused 'a removed Dash to Dock build' T_PUBLISHED='gnome-shell-extension-dash-to-dock-111-1.fc45 gnome-shell-extension-appindicator-66-1.fc45'
-grep -Fq 'no longer published in fedora/updates: gnome-shell-extension-dash-to-dock-110-1.fc45' "$tmp/pin-err" || fail 'missing pin not named'
-pin_refused 'a removed AppIndicator build' T_PUBLISHED='gnome-shell-extension-dash-to-dock-110-1.fc45'
-pin_refused 'an empty repoquery' T_PUBLISHED=
-pin_refused 'unreadable repositories' T_DNF5_RC=1
-(export ENABLE_GNOME_EXTENSIONS=false T_DNF5_RC=1; gnome_extensions_precheck) || fail 'disabled extensions still checked the RPM pins'
+pin_refused 'a missing or invalid cached build' T_CACHE_RC=11
+pin_refused 'Blur my Shell without a qualified build' ENABLE_BLUR_MY_SHELL=true
+rm -f "$tmp/rpm-cache-args"
+(export ENABLE_GNOME_EXTENSIONS=false T_CACHE_RC=11; gnome_extensions_precheck) || fail 'disabled extensions still checked the RPM pins'
+[[ ! -e "$tmp/rpm-cache-args" ]] || fail 'cache check ran with the GNOME extensions disabled'
 
 # Preflight changes nothing.
 DRY_RUN=true gnome_extensions_apply || fail 'preflight extension apply failed'

@@ -187,6 +187,17 @@ Le centre de contrôle assure les mises à jour de Fedora 45 dans la version maj
 
 Si ni N ni N-1 ne démarrent, maintenir **Maj** ou appuyer sur **Échap** au démarrage pour afficher GRUB, puis choisir l'entrée Fedora sans `vanilla` dans son nom.
 
+## Artefacts des extensions GNOME
+
+Dash to Dock et AppIndicator s'installent depuis un cache local des versions RPM qualifiées ([chaîne d'approvisionnement](SUPPLY_CHAIN.md#cache-des-rpm-dextensions-gnome)).
+
+```bash
+./control.sh artifacts fetch   # télécharge et vérifie les versions du verrou (seule commande qui télécharge)
+./control.sh artifacts check   # vérifie le cache en lecture seule, sans réseau
+```
+
+Le dry-run et la Gate APPLY font la même vérification que `artifacts check`.
+
 ## Diagnostics
 
 ```bash
