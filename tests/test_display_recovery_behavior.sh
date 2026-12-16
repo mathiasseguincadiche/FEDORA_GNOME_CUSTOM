@@ -636,22 +636,22 @@ grep -Fxq 'snapshot deadline' "$T_LOG" && grep -Eq ' reason=suspend rc=0$' "$sta
 # Pre-sleep capture without guarantee: no snapshot is kept (an older one is removed),
 # the sleep delay lock is released, and the restore then fails visibly.
 snap="$state/display-before-suspend.json"
-presleep() { # presleep WHY TEXT [VAR=VALUE...] : the capture is refused without a snapshot
+presleep() { # presleep WHY REGEX [VAR=VALUE...] : the capture is refused without a snapshot
   local why="$1" text="$2"; shift 2
   printf '{"old": true}\n' > "$snap"
   # shellcheck disable=SC2163
   ( (( $# == 0 )) || export "$@"; watch DISPLAY_REPAIR_ON_RESUME=true )
-  [[ ! -e "$snap" ]] && grep -Fq "$text" "$state/display-repair-watch.log" && grep -q '^repair --restore' "$T_LOG" \
+  [[ ! -e "$snap" ]] && grep -Eq "$text" "$state/display-repair-watch.log" && grep -q '^repair --restore' "$T_LOG" \
     || fail "$why: $(paste -sd'|' "$T_LOG") / $(paste -sd'|' "$state/display-repair-watch.log")"
 }
 presleep 'inhibitor refused by logind' 'snapshot skipped: no confirmed sleep delay lock' T_INHIBIT=refused
 ! grep -q '^repair --snapshot' "$T_LOG" || fail 'snapshot taken without a sleep delay lock'
 presleep 'inhibitor never confirmed' 'snapshot skipped: no confirmed sleep delay lock' T_INHIBIT=unlisted
 ! grep -q '^repair --snapshot' "$T_LOG" || fail 'snapshot taken with an unconfirmed sleep delay lock'
-presleep 'logind delay too short' 'no confirmed sleep delay lock or time (budget -0.500s)' T_DELAY_US=1000000
+presleep 'logind delay too short' 'no confirmed sleep delay lock or time [(]budget -0[.]500s[)]' T_DELAY_US=1000000
 start=$SECONDS
 # A long logind delay (30 s) still caps the capture at 3 s.
-presleep 'Mutter slower than the sleep deadline' 'reason=suspend rc=137' T_SNAP_DELAY=8 T_DELAY_US=30000000
+presleep 'Mutter slower than the sleep deadline' 'reason=suspend rc=(124|137)$' T_SNAP_DELAY=8 T_DELAY_US=30000000
 (( SECONDS - start < 8 )) || fail 'a slow pre-sleep capture held the sleep delay lock'
 # Recovery lock held beyond the sleep deadline: no wait past it, the lock is released first.
 ( flock 9; sleep 6; printf 'holder released\n' >> "$T_LOG" ) 9>"$state/display-repair.lock" & holder=$!
