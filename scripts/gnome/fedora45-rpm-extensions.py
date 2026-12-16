@@ -14,7 +14,7 @@ import sys
 ROOT = Path(__file__).resolve().parents[2]
 ROLES = {'gnome-shell-extension-dash-to-dock', 'gnome-shell-extension-appindicator'}
 FIELDS = {'version_release', 'uuid', 'epoch', 'arch', 'nevra', 'rpm_sha256', 'header_sha256',
-          'payload_sha256', 'signing_key_fpr', 'fallback_url'}
+          'payload_sha256', 'signing_fingerprint', 'fallback_url'}
 SHA256 = re.compile(r'[0-9a-f]{64}')
 
 
@@ -47,7 +47,7 @@ def lock(root=ROOT):
             raise ValueError('NEVRA does not match the pinned identity of ' + package)
         if not all(SHA256.fullmatch(record[key]) for key in ('rpm_sha256', 'header_sha256', 'payload_sha256')):
             raise ValueError('Invalid SHA-256 pin for ' + package)
-        if not re.fullmatch(r'[0-9A-F]{40}', record['signing_key_fpr']) or record['signing_key_fpr'] != profile_fpr:
+        if not re.fullmatch(r'[0-9A-F]{40}', record['signing_fingerprint']) or record['signing_fingerprint'] != profile_fpr:
             raise ValueError('Signing key of ' + package + ' is not the pinned Fedora 45 key')
         base = f"{package}-{record['version_release']}.{record['arch']}.rpm"
         if not re.fullmatch(r'https://[A-Za-z0-9.-]+(:[0-9]{1,5})?/[A-Za-z0-9._~/%+-]+', record['fallback_url']) \
@@ -66,7 +66,7 @@ def manifest(root=ROOT):
     for name, row in sorted(data['packages'].items()):
         version, release = row['version_release'].split('-', 1)
         print('\t'.join((name, str(row['epoch']), version, release, row['arch'], row['nevra'], row['rpm_sha256'],
-                         row['header_sha256'], row['payload_sha256'], row['signing_key_fpr'], row['fallback_url'],
+                         row['header_sha256'], row['payload_sha256'], row['signing_fingerprint'], row['fallback_url'],
                          data['signing_key_file'])))
 
 

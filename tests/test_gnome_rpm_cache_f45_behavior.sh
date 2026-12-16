@@ -146,7 +146,7 @@ def entry(path, name, version, release, uuid):
     nevra = f"{name}-{version}-{release}.noarch"
     return {"version_release": f"{version}-{release}", "uuid": uuid, "epoch": 0, "arch": "noarch", "nevra": nevra,
             "rpm_sha256": hashlib.sha256(open(path, "rb").read()).hexdigest(), "header_sha256": header,
-            "payload_sha256": payload, "signing_key_fpr": fpr, "fallback_url": f"{base}/{nevra}.rpm"}
+            "payload_sha256": payload, "signing_fingerprint": fpr, "fallback_url": f"{base}/{nevra}.rpm"}
 json.dump({"schema": 2, "signing_key_file": keyfile, "packages": {
     "gnome-shell-extension-dash-to-dock": entry(dash, "gnome-shell-extension-dash-to-dock", "110", dash_release, "dash-to-dock@micxgx.gmail.com"),
     "gnome-shell-extension-appindicator": entry(ind, "gnome-shell-extension-appindicator", "66", "1.fc45", "appindicatorsupport@rgcjonas.gmail.com")}},
@@ -292,7 +292,7 @@ lock_mutation() {  # lock_mutation PYTHON-EXPR: the helper must refuse the mutat
   cp "$tmp/lock.bak" "$fx/profiles/fedora45/gnome-rpms.json"
 }
 lock_mutation "r['nevra']='$DASH-110-2.fc45.noarch'"
-lock_mutation "r['signing_key_fpr']='$ROGUE'"
+lock_mutation "r['signing_fingerprint']='$ROGUE'"
 lock_mutation "r['fallback_url']=r['fallback_url'].replace('https://','http://')"
 lock_mutation "r['fallback_url']=r['fallback_url'].replace('110-1','110-2')"
 lock_mutation "r['rpm_sha256']='0'*63"

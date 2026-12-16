@@ -30,7 +30,7 @@ jobs:
       # falls back to a REST API tarball with no .git directory, `git rev-parse`
       # then fails and backup.daily (which pins the applied commit) fails.
       - name: Install audit dependencies
-        run: dnf -y install python3 git util-linux procps-ng pciutils systemd jq gsettings-desktop-schemas gnome-shell flatpak iproute firewalld nftables
+        run: dnf -y install python3 git util-linux procps-ng pciutils systemd jq gsettings-desktop-schemas gnome-shell flatpak iproute firewalld nftables dnf5-plugins
       - name: Configure the real Flatpak remote for provenance prechecks
         run: flatpak remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -47,6 +47,14 @@ jobs:
           commit="$(git -C "$GITHUB_WORKSPACE" rev-parse HEAD)" || { echo '::error title=installer audit::workspace is not a usable Git checkout'; exit 1; }
           [[ "$commit" == "$GITHUB_SHA" || -n "${GITHUB_HEAD_REF:-}" ]] || { echo "::error title=installer audit::HEAD $commit differs from $GITHUB_SHA"; exit 1; }
           echo "Git checkout OK: $commit"
+      # Same operator step as before a real dry-run (installation guide): the
+      # qualified GNOME extension RPMs are fetched and verified into the local
+      # cache; the dry-run itself then checks the cache offline.
+      - name: Fetch the qualified GNOME extension RPMs into the local cache
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          bash scripts/gnome/install-fedora45-rpm-extensions.sh --fetch
       - name: Exercise all catalog entries without certifying this container
         shell: bash
         run: |
