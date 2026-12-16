@@ -222,8 +222,20 @@ validate_overlay() {
       fi
     fi
     local_seen[$key]=1
+    overlay_value[$key]="$value"
   done < "$file"
 }
 
+declare -A overlay_value=()
 validate_overlay "$config_dir/local.conf"
+# Blur my Shell is optional and has no qualified build in the Fedora 45 RPM lock:
+# enabling it would install an unreviewed version (requalification first).
+blur_enabled="${overlay_value[ENABLE_BLUR_MY_SHELL]:-${canonical_value[ENABLE_BLUR_MY_SHELL]:-false}}"
+if [[ "${blur_enabled,,}" == true ]]; then
+  rpm_lock="$config_dir/../profiles/fedora45/gnome-rpms.json"
+  if [[ ! -f "$rpm_lock" ]] || ! grep -F '"gnome-shell-extension-blur-my-shell"' "$rpm_lock" >/dev/null; then
+    echo 'ENABLE_BLUR_MY_SHELL=true is refused: Blur my Shell has no qualified build in profiles/fedora45/gnome-rpms.json (requalification required: supply chain guide).' >&2
+    exit 60
+  fi
+fi
 printf 'config schema validation: PASS (%s keys)\n' "${#all_keys[@]}"

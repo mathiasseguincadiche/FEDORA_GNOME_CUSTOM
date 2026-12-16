@@ -5,7 +5,24 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 fixture="$tmp/repo"
-mkdir -p "$fixture/lib" "$fixture/state"
+mkdir -p "$fixture/lib" "$fixture/state" "$fixture/scripts/gnome"
+# Cache check stand-in: the real one (lib/gnome_rpm_cache.sh) is exercised with
+# real rpm/DNF5 in test_gnome_rpm_cache_f45_behavior.sh. Here only its digest
+# outcome matters, called through the real apply_gate_require_extension_rpms.
+cat > "$fixture/scripts/gnome/install-fedora45-rpm-extensions.sh" <<'CHECK'
+#!/usr/bin/env bash
+set -Eeuo pipefail
+[[ "${1:-}" == --cache-check ]] || exit 2
+cache="$(cd "$(dirname "$0")/../.." && pwd)/state/artifacts/gnome-rpms"
+echo check >> "$cache/../calls"
+printf '%s  %s\n' "$(cat "$cache/../expected")" "$cache/fixture.rpm" | sha256sum --check --quiet >/dev/null 2>&1
+CHECK
+cache="$fixture/state/artifacts/gnome-rpms"
+reset_cache() {
+  mkdir -p "$cache"; printf 'qualified rpm\n' > "$cache/fixture.rpm"
+  sha256sum "$cache/fixture.rpm" | cut -d' ' -f1 > "$cache/../expected"; : > "$cache/../calls"
+}
+reset_cache
 cp "$ROOT/install.sh" "$fixture/"
 cp "$ROOT/lib/apply_gate.sh" "$ROOT/lib/evidence.sh" "$fixture/lib/"
 printf 'install_lock_acquire() { :; }\n' > "$fixture/lib/install_lock.sh"
@@ -18,6 +35,7 @@ source "$REPO_ROOT/lib/apply_gate.sh"
 engine_bootstrap() {
   STATE_ROOT="$REPO_ROOT/state"; LOG_DIR="$STATE_ROOT"; RUN_ID=fixture
   EXIT_SECURITY_BLOCK=50
+  ENABLE_GNOME_EXTENSIONS=true
 }
 repo_commit() { printf '%040d\n' 1; }
 effective_config_sha256() { printf '%064d\n' "$(cat "$REPO_ROOT/state/config")"; }
@@ -35,6 +53,7 @@ apply_gate_require_live_proof() { :; }
 apply_gate_require_backup() { :; }
 config_load() { :; }
 orchestrator_run_all() {
+  echo started > "$STATE_ROOT/modules-started"
   [[ ! -e "$STATE_ROOT/dryrun-$(repo_commit).ok" ]] || return 91
   case "${T_SCENARIO:-}" in
     fail) return 37 ;;
@@ -51,7 +70,14 @@ orchestrator_report() {
 # Other APPLY gates are verified separately in their own real behavior tests.
 apply_gate_open() {
   apply_gate_require_dryrun || return 1
-  if [[ "${T_SCENARIO:-}" == confirm-drift ]]; then printf '9\n' > "$STATE_ROOT/config"; fi
+  # First cache check: the real gate function, before the confirmation.
+  apply_gate_require_extension_rpms || return 50
+  case "${T_SCENARIO:-}" in
+    confirm-drift) printf '9\n' > "$STATE_ROOT/config" ;;
+    # The confirmation waits; meanwhile a cached RPM disappears or is altered.
+    rpm-vanished) rm -f "$STATE_ROOT/artifacts/gnome-rpms/fixture.rpm" ;;
+    rpm-corrupted) printf 'tampered\n' >> "$STATE_ROOT/artifacts/gnome-rpms/fixture.rpm" ;;
+  esac
 }
 # The second kernel selection itself is verified in test_apply_gate_behavior.sh;
 # here only its place: after the confirmation, before any module.
@@ -80,10 +106,20 @@ printf '2\n' > "$fixture/state/config"
 valid
 if T_SCENARIO=kernel-changed run --apply; then echo "Changed kernel target authorized APPLY" >&2; exit 1; fi
 [[ -s "$proof" ]] || { echo 'Changed kernel target consumed the dry-run proof' >&2; exit 1; }
-printf '2\n' > "$fixture/state/config"
-valid
+for scenario in rpm-vanished rpm-corrupted; do
+  printf '2\n' > "$fixture/state/config"; reset_cache
+  valid; rm -f "$fixture/state/modules-started"
+  if out="$(T_SCENARIO="$scenario" run --apply 2>&1)"; then echo "APPLY accepted after $scenario during the confirmation" >&2; exit 1; fi
+  grep -Fq 'missing from the local cache or fails verification after the confirmation' <<<"$out" || { echo "$scenario: wrong refusal: $out" >&2; exit 1; }
+  [[ "$(grep -c check "$cache/../calls")" == 2 ]] || { echo "$scenario: the cache was not checked before and after the confirmation" >&2; exit 1; }
+  [[ ! -e "$fixture/state/modules-started" ]] || { echo "$scenario: a module started" >&2; exit 1; }
+  [[ -s "$proof" ]] || { echo "$scenario: the refused APPLY consumed the dry-run proof" >&2; exit 1; }
+done
+printf '2\n' > "$fixture/state/config"; reset_cache
+valid; rm -f "$fixture/state/modules-started"
 run --apply
+[[ "$(grep -c check "$cache/../calls")" == 2 && -e "$fixture/state/modules-started" ]]
 [[ ! -e "$proof" ]]
 if run --apply; then echo 'Consumed proof authorized another APPLY' >&2; exit 1; fi
 valid
-echo 'Dry-run lifecycle: PASS (failure, interruption, identity drift, report failure, collect-all and consumed proof)'
+echo 'Dry-run lifecycle: PASS (failure, interruption, identity drift, extension RPM vanished or altered during the confirmation, report failure, collect-all and consumed proof)'

@@ -6,10 +6,12 @@ set -Eeuo pipefail
 
 # Dash to Dock and AppIndicator are installed at the exact reviewed RPM build
 # (profiles/fedora45/gnome-rpms.json). Fedora removes an update from its
-# mirrors once a newer build is published: prove, read-only, that both builds
-# are still available, so the dry-run fails instead of APPLY at this module.
+# mirrors once a newer build is published: the qualified files are kept in a
+# local cache (./control.sh artifacts fetch). Prove, read-only and without
+# network, that each build is installed exactly or cached and verified, so the
+# dry-run fails instead of APPLY at this module.
 gnome_extensions_rpm_pins_available() {
-  bash "$REPO_ROOT/scripts/gnome/install-fedora45-rpm-extensions.sh" --stable-check
+  bash "$REPO_ROOT/scripts/gnome/install-fedora45-rpm-extensions.sh" --cache-check
 }
 
 gnome_extensions_precheck() {
@@ -17,7 +19,7 @@ gnome_extensions_precheck() {
   command_exists dnf || return "$EXIT_PRECHECK_FAILED"
 
   if ! gnome_extensions_rpm_pins_available; then
-    log_error GNOME 'The reviewed Fedora RPM builds of Dash to Dock or AppIndicator (profiles/fedora45/gnome-rpms.json) are not available in fedora/updates, or the repositories cannot be read. Review the pins before APPLY.'
+    log_error GNOME 'The qualified Fedora RPM builds of Dash to Dock or AppIndicator (profiles/fedora45/gnome-rpms.json) are not all in the local cache, or a cached copy fails verification. Run ./control.sh artifacts fetch, then the dry-run again.'
     return "$EXIT_PRECHECK_FAILED"
   fi
 
@@ -26,9 +28,11 @@ gnome_extensions_precheck() {
     [[ "${DASH_TO_DOCK_UUID:-}" == "dash-to-dock@micxgx.gmail.com" ]] || return "$EXIT_PRECHECK_FAILED"
   fi
 
+  # Blur my Shell has no qualified build in profiles/fedora45/gnome-rpms.json:
+  # enabling it would install an unreviewed version. It needs a requalification first.
   if is_true "${ENABLE_BLUR_MY_SHELL:-false}"; then
-    [[ "${BLUR_MY_SHELL_PACKAGE:-}" == "gnome-shell-extension-blur-my-shell" ]] || return "$EXIT_PRECHECK_FAILED"
-    [[ "${BLUR_MY_SHELL_UUID:-}" == "blur-my-shell@aunetx" ]] || return "$EXIT_PRECHECK_FAILED"
+    log_error GNOME 'ENABLE_BLUR_MY_SHELL=true is refused: Blur my Shell has no qualified build in profiles/fedora45/gnome-rpms.json (requalification required: supply chain guide).'
+    return "$EXIT_PRECHECK_FAILED"
   fi
 
   if is_true "${ENABLE_APPINDICATOR:-false}"; then
@@ -130,14 +134,12 @@ gnome_show_desktop_plus_schema_dir() {
 }
 
 # Enter the reviewed RPM transaction directly: installing the unversioned
-# manifest first can load an unqualified newer extension.
+# manifest first can load an unqualified newer extension. The installer
+# re-verifies the cached files at consumption and installs exactly those.
+# Blur my Shell is refused by the precheck (no qualified build): no
+# unversioned installation remains here.
 gnome_extensions_install_rpms() {
   run_mutating GNOME sudo bash "$REPO_ROOT/scripts/gnome/install-fedora45-rpm-extensions.sh" || return "$EXIT_APPLY_FAILED"
-  if is_true "${ENABLE_BLUR_MY_SHELL:-false}"; then
-    run_mutating GNOME sudo dnf -y --repo=fedora --repo=updates --setopt=gpgcheck=1 install "${BLUR_MY_SHELL_PACKAGE:-gnome-shell-extension-blur-my-shell}" || return "$EXIT_APPLY_FAILED"
-    # An optional package transaction must not change the qualified versions.
-    run_mutating GNOME python3 "$REPO_ROOT/scripts/gnome/fedora45-rpm-extensions.py" --verify || return "$EXIT_APPLY_FAILED"
-  fi
 }
 
 gnome_extensions_apply() {

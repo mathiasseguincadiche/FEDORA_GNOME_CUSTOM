@@ -48,6 +48,26 @@ if [[ "${1:-}" == update ]]; then
   esac
 fi
 
+# Local cache of the qualified Fedora RPM builds of the GNOME extensions
+# (profiles/fedora45/gnome-rpms.json): fetching is explicit and separate from the
+# dry-run, which only verifies the cache, read-only and without network.
+if [[ "${1:-}" == artifacts ]]; then
+  case "${2:-}" in
+    fetch)
+      [[ $# == 2 ]] || exit "$EXIT_USAGE"
+      exec bash "$REPO_ROOT/scripts/gnome/install-fedora45-rpm-extensions.sh" --fetch
+      ;;
+    check)
+      [[ $# == 2 ]] || exit "$EXIT_USAGE"
+      exec bash "$REPO_ROOT/scripts/gnome/install-fedora45-rpm-extensions.sh" --cache-check
+      ;;
+    *)
+      echo 'Usage: ./control.sh artifacts fetch|check' >&2
+      exit "$EXIT_USAGE"
+      ;;
+  esac
+fi
+
 # The canonical Gaming and persistent-data pillars have dedicated read-only
 # diagnostic routes without duplicating their business logic in the facade.
 if [[ "${1:-}" == doctor ]]; then

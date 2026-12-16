@@ -26,7 +26,7 @@ Le noyau vient du COPR `@kernel-vanilla/stable` (`config/kernel.conf`). Le proje
 
 ## Extensions GNOME
 
-Dash to Dock et AppIndicator viennent des dépôts Fedora, aux versions exactes de `profiles/fedora45/gnome-rpms.json`. Fedora retire une mise à jour de ses miroirs quand une version plus récente est publiée : le dry-run (module `gnome.extensions`) et la Gate APPLY vérifient donc, en lecture seule et sans `updates-testing`, que ces deux versions sont toujours disponibles. Sinon, ils s'arrêtent avant toute modification et demandent de revoir le verrou ; la CI fait la même vérification chaque semaine. Les quatre autres sont téléchargées et verrouillées par version et SHA-256 dans `config/gnome-extensions.lock`, identique à `profiles/fedora45/gnome-extensions.lock` :
+Dash to Dock et AppIndicator viennent des dépôts Fedora, aux versions exactes de `profiles/fedora45/gnome-rpms.json` et depuis un cache local vérifié (section suivante, [ADR 0028](adr/0028-gnome-extension-rpm-cache.md)). Les quatre autres sont téléchargées et verrouillées par version et SHA-256 dans `config/gnome-extensions.lock`, identique à `profiles/fedora45/gnome-extensions.lock` :
 
 | Extension | Source | SHA-256 |
 |---|---|---|
@@ -36,6 +36,30 @@ Dash to Dock et AppIndicator viennent des dépôts Fedora, aux versions exactes 
 | Tiling Assistant v56 | release GitHub officielle | `961da0c6b8e5960770e68a06d71205765870435dbe8fe0ccc1ec50d4cc78265a` |
 
 Une archive dont le contenu change derrière la même URL est refusée **avant** `gnome-extensions install`. Gtk4 DING v148 ne reçoit aucun correctif local : l'archive et son gestionnaire amont sont vérifiés par le script dont l'empreinte est inscrite dans le profil ([laboratoire](FEDORA_GNOME_CI_LAB.md#correctif-darrêt-de-gtk4-ding)).
+
+## Cache des RPM d'extensions GNOME
+
+Fedora retire une mise à jour de ses miroirs dès qu'une version plus récente est publiée. Une version qualifiée de Dash to Dock ou d'AppIndicator peut donc disparaître entre la qualification, le dry-run et l'APPLY. Le projet garde ces deux fichiers RPM exacts dans un cache local ([ADR 0028](adr/0028-gnome-extension-rpm-cache.md)).
+
+**Verrou.** `profiles/fedora45/gnome-rpms.json` (schéma 2) fixe pour chaque paquet : NEVRA, epoch, version, release, architecture, SHA-256 du fichier RPM signé, `SHA256HEADER`, `PAYLOADSHA256`, empreinte de la clé Fedora 45 (la même que `signing_fingerprint` du profil) et une URL HTTPS de secours vers la copie signée de Koji. Le fichier de clé lu est `/usr/share/pki/rpm-gpg/RPM-GPG-KEY-fedora-45-primary`, fourni par `fedora-gpg-keys`. Le verrou est lié au profil promu par son SHA-256 (`gnome_rpms_lock_sha256`).
+
+**Emplacement.** `state/artifacts/gnome-rpms/<sha256>.rpm` dans le dépôt (ignoré par Git, jamais élagué par la rétention), dossier `0700`, fichiers `0600`, au propriétaire qui a lancé le téléchargement. Le nom est le SHA-256 attendu : une autre version ne peut pas prendre la place d'une version qualifiée.
+
+**Remplissage, explicite.** `./control.sh artifacts fetch` est la seule commande qui télécharge. Pour chaque paquet, elle prend la NEVRA exacte dans `fedora` et `updates` (`dnf5 download`, jamais `updates-testing`), sinon l'URL de secours du verrou (HTTPS strict, taille bornée). Le fichier n'est stocké qu'après vérification : SHA-256 égal au verrou, signature de la clé Fedora 45 dans un trousseau isolé (aucune clé importée), identité et condensats d'en-tête et de contenu égaux au verrou. L'écriture est atomique (fichier temporaire puis renommage). Une copie déjà présente et valide est conservée ; une copie invalide est remplacée. La commande n'écrit que dans le cache et dans le cache de métadonnées de DNF.
+
+**Contrôle, en lecture seule.** `./control.sh artifacts check`, le précontrôle du module `gnome.extensions` (donc le dry-run) et la Gate APPLY, juste avant la confirmation puis de nouveau juste après (comme la cible du noyau), refont la même vérification sans réseau ni écriture. Chaque paquet doit être soit installé avec exactement les condensats du verrou, soit présent dans le cache et vérifié. Sinon, ils s'arrêtent avant toute modification et indiquent `./control.sh artifacts fetch`.
+
+**Installation, à l'APPLY.** `scripts/gnome/install-fedora45-rpm-extensions.sh` (root) copie chaque fichier du cache dans un dossier privé et vérifie de nouveau cette copie : un fichier du cache remplacé après le dry-run est refusé. DNF5 prépare **une** transaction (`--store`) avec ces fichiers et les dépendances prises dans `fedora` et `updates`. Elle est relue par le moteur du lot 2 (`vrpm_list_stored_transaction`, mode local) : seulement des installations nouvelles, les deux paquets demandés venant des fichiers vérifiés, chaque dépendance venant de `fedora` ou `updates` et signée par la clé Fedora 45 (une autre clé présente dans le trousseau système est refusée). Chaque artefact est scellé, puis la transaction est rejouée sans aucun dépôt (`dnf5 replay`) : DNF ne peut ni choisir une autre version ni télécharger autre chose. Après installation, l'inventaire RPM doit avoir gagné exactement les en-têtes vérifiés, et `fedora45-rpm-extensions.py --verify` contrôle la version, les condensats installés, l'UUID et la déclaration de GNOME 51 dans `metadata.json`.
+
+Refus, tous avant modification (code 12, ou 11 pour une vérification) : paquet absent du cache, copie corrompue ou signée par une autre clé, autre identité, dépendance introuvable, dépendance qui exigerait une mise à jour d'un paquet installé (mettre le système à jour d'abord), autre version déjà installée (aucune rétrogradation ni remplacement silencieux).
+
+**Ce que le cache garantit.** Les fichiers installés sont exactement ceux qui ont été qualifiés, prouvés par leur signature Fedora 45 et leurs condensats au moment même de l'installation ; le dry-run et l'APPLY ne dépendent plus de la présence de ces versions sur les miroirs ; une version plus récente n'est jamais choisie automatiquement.
+
+**Ce qu'il ne garantit pas.** Les dépendances viennent encore des dépôts au moment de l'APPLY : sur une Fedora Workstation à jour, elles sont déjà installées, mais une dépendance absente des miroirs arrête l'APPLY à ce module (refus propre, rien n'est modifié par cette étape). Le cache ne qualifie pas une version : il ne fait que conserver celle du verrou. Les mises à jour système ordinaires peuvent ensuite installer une version plus récente de ces extensions (chemin DNF normal) ; un nouvel APPLY refuse alors cette version non qualifiée tant que le verrou n'est pas requalifié. Le cache n'est pas inclus dans les preuves Live et ne remplace pas la qualification GNOME 51.
+
+**Requalifier une version.** Une nouvelle version passe par une PR qui modifie le verrou : NEVRA, condensats et URL relevés sur le fichier signé officiel (`rpm -qp --qf '%{SHA256HEADER} %{PAYLOADSHA256}'`, `sha256sum`, `rpmkeys -Kv`), laboratoire GNOME 51 en VM (`--lab-testing`), nouveau `gnome_rpms_lock_sha256` dans le profil, puis `./control.sh artifacts fetch` sur le poste. Aucune version n'est acceptée automatiquement.
+
+**Blur my Shell.** Il n'a pas de version qualifiée dans le verrou : `ENABLE_BLUR_MY_SHELL=true` est refusé par le validateur de configuration et par le précontrôle, au lieu d'installer une version non revue. L'activer demande d'abord une requalification.
 
 ## Installation d'un RPM téléchargé directement
 

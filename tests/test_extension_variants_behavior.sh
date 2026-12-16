@@ -103,11 +103,11 @@ use_lock() { # use_lock FILE -> exports its variables for the next run
   gnome_extensions_install_rpms
   [[ "$(cat "$tmp/rpm-calls")" == "GNOME sudo bash $ROOT/scripts/gnome/install-fedora45-rpm-extensions.sh" ]] || fail 'the pinned RPMs were not installed directly'
   : > "$tmp/rpm-calls"
+  # Blur my Shell has no qualified build: no unversioned installation is left here
+  # (the precheck and the configuration validator refuse ENABLE_BLUR_MY_SHELL=true).
   ENABLE_BLUR_MY_SHELL=true gnome_extensions_install_rpms
-  mapfile -t rpm_calls < "$tmp/rpm-calls"
-  [[ "${#rpm_calls[@]}" == 3 && "${rpm_calls[0]}" == "GNOME sudo bash $ROOT/scripts/gnome/install-fedora45-rpm-extensions.sh" &&
-    "${rpm_calls[1]}" == 'GNOME sudo dnf -y --repo=fedora --repo=updates --setopt=gpgcheck=1 install gnome-shell-extension-blur-my-shell' &&
-    "${rpm_calls[2]}" == "GNOME python3 $ROOT/scripts/gnome/fedora45-rpm-extensions.py --verify" ]] || fail 'optional Blur RPM not isolated from qualified extensions'
+  [[ "$(cat "$tmp/rpm-calls")" == "GNOME sudo bash $ROOT/scripts/gnome/install-fedora45-rpm-extensions.sh" ]] ||
+    fail 'an unqualified Blur my Shell RPM would be installed'
   : > "$tmp/rpm-calls"
   rc=0
   ENABLE_BLUR_MY_SHELL=true RPM_INSTALL_FAIL=1 gnome_extensions_install_rpms || rc=$?

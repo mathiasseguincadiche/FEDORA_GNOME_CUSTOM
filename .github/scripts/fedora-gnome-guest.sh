@@ -221,14 +221,33 @@ case "${1:-}" in
       as_user test -r "/opt/fgc-lab/extensions/$prefix.zip"
     done
     fi
+    # The curated lab installs the extension RPMs through the installer below,
+    # never unversioned here: a preinstalled build would bypass the cache path.
+    extension_rpms=(gnome-shell-extension-dash-to-dock gnome-shell-extension-appindicator)
+    [[ "$LAB_RELEASE:$LAB_EXTENSION_MODE" == 45:curated ]] && extension_rpms=(dnf5-plugins)
     bash "$REPO/.github/scripts/dnf-retry.sh" dnf -y --refresh install @gnome-desktop ptyxis nautilus gvfs sushi file-roller \
       xdg-desktop-portal-gnome mesa-dri-drivers borgbackup jq git unzip \
-      tpm2-tools firewalld python3 curl gjs gnome-shell-extension-dash-to-dock \
-      gnome-shell-extension-appindicator gnome-text-editor libreoffice poppler-utils gnome-software dconf
+      tpm2-tools firewalld python3 curl gjs "${extension_rpms[@]}" \
+      gnome-text-editor libreoffice poppler-utils gnome-software dconf
     if [[ "$LAB_RELEASE:$LAB_EXTENSION_MODE" == 45:curated ]]; then
-      # Same version lock, installer and runtime checks as production. Testing
-      # stays an explicit QEMU-only input; production installs from stable only.
-      bash "$REPO/scripts/gnome/install-fedora45-rpm-extensions.sh" --lab-testing
+      rpm_installer="$REPO/scripts/gnome/install-fedora45-rpm-extensions.sh"
+      profile_status="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["status"])' "$REPO/profiles/fedora45/profile.json")"
+      if [[ "$profile_status" == ready ]]; then
+        # Promoted profile: the production path. Fetch the qualified builds into
+        # the verified cache, then install them from it (no repository resolution
+        # of the extensions themselves); the installer must really install both.
+        bash "$rpm_installer" --fetch
+        for rpm_name in gnome-shell-extension-dash-to-dock gnome-shell-extension-appindicator; do
+          if rpm -q "$rpm_name" >/dev/null; then echo "Preinstalled $rpm_name would bypass the cache path" >&2; exit 1; fi
+        done
+        bash "$rpm_installer" 2>&1 | tee /var/lib/fgc-lab/extension-rpm-install.log
+        grep -F 'installed 2 qualified GNOME extension RPM(s)' /var/lib/fgc-lab/extension-rpm-install.log >/dev/null
+        printf 'PASS: qualified extension RPMs installed from the verified cache\n'
+      else
+        # Pending profile: candidate qualification only. Testing stays an
+        # explicit QEMU-only input; production installs from the cache only.
+        bash "$rpm_installer" --lab-testing
+      fi
     fi
     rpm -q gsettings-desktop-schemas gnome-shell mutter
     # Read the complete gsettings output under pipefail. grep -q exits early,

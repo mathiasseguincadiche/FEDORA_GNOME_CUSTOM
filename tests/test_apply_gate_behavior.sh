@@ -117,25 +117,23 @@ clean_git "$tmp/checkout" || fail 'a clean checkout failed the clean-tree check'
 printf 'y\n' >> "$tmp/checkout/tracked"
 if clean_git "$tmp/checkout"; then fail 'a modified checkout passed the clean-tree check'; fi
 
-# 8. The real extension pin check: read-only, skipped when the extensions are disabled.
-mkdir -p "$tmp/bin"
-cat > "$tmp/bin/dnf5" <<'SH'
+# 8. The real extension pin check: the read-only cache check (no download),
+# refusing on failure, skipped when the extensions are disabled.
+gate_fx="$tmp/gate-repo"
+mkdir -p "$gate_fx/scripts/gnome"
+cat > "$gate_fx/scripts/gnome/install-fedora45-rpm-extensions.sh" <<'SH'
 #!/usr/bin/env bash
-printf '%s\n' "$*" >> "$T_DNF5_LOG"
-printf '%s\n' ${T_PUBLISHED-gnome-shell-extension-dash-to-dock-110-1.fc45 gnome-shell-extension-appindicator-66-1.fc45}
+printf '%s\n' "$*" >> "$T_CACHE_LOG"
+exit "${T_CACHE_RC:-0}"
 SH
-chmod +x "$tmp/bin/dnf5"
-pins() { (REPO_ROOT="$ROOT"; PATH="$tmp/bin:$PATH"; T_DNF5_LOG="$tmp/dnf5.log"; export T_DNF5_LOG T_PUBLISHED
+pins() { (REPO_ROOT="$gate_fx"; T_CACHE_LOG="$tmp/cache.log"; export T_CACHE_LOG T_CACHE_RC
   is_true() { [[ "${1,,}" == true ]]; }; source "$ROOT/lib/apply_gate.sh"; apply_gate_require_extension_rpms) 2>/dev/null; }
-pin_profile="$(python3 "$ROOT/scripts/gnome/fedora45-rpm-extensions.py" --specs | paste -sd' ')"
-ENABLE_GNOME_EXTENSIONS=true HOST_RELEASE=45 T_PUBLISHED="$pin_profile" pins || fail 'published reviewed pins refused by the gate'
-if ENABLE_GNOME_EXTENSIONS=true HOST_RELEASE=45 T_PUBLISHED='gnome-shell-extension-appindicator-66-1.fc45' pins; then
-  fail 'gate accepted a reviewed Dash to Dock build that is no longer published'
-fi
-grep -q install "$tmp/dnf5.log" && fail 'the gate pin check installed packages'
-: > "$tmp/dnf5.log"
-ENABLE_GNOME_EXTENSIONS=false HOST_RELEASE=45 T_PUBLISHED='' pins || fail 'disabled extensions still checked at the gate'
-[[ ! -s "$tmp/dnf5.log" ]] || fail 'pin check ran with the GNOME extensions disabled'
+ENABLE_GNOME_EXTENSIONS=true T_CACHE_RC=0 pins || fail 'verified cache refused by the gate'
+[[ "$(cat "$tmp/cache.log")" == --cache-check ]] || fail "gate does not run the read-only cache check: $(cat "$tmp/cache.log")"
+if ENABLE_GNOME_EXTENSIONS=true T_CACHE_RC=11 pins; then fail 'gate accepted a missing or invalid cached build'; fi
+: > "$tmp/cache.log"
+ENABLE_GNOME_EXTENSIONS=false T_CACHE_RC=11 pins || fail 'disabled extensions still checked at the gate'
+[[ ! -s "$tmp/cache.log" ]] || fail 'cache check ran with the GNOME extensions disabled'
 
 # 9. The kernel target: selected before the confirmation, selected again after
 # it, and only an identical selection is handed to the modules.

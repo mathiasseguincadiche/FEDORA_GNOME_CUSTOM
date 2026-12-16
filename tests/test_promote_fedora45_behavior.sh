@@ -28,11 +28,12 @@ mkdir -p "$repo/scripts/development" "$repo/profiles/fedora45" "$repo/installer"
 cp "$ROOT/scripts/development/promote-fedora45.py" "$ROOT/scripts/development/fedora-profile.py" "$repo/scripts/development/"
 cp "$ROOT/profiles/fedora45/gnome-extensions.lock" "$ROOT/profiles/fedora45/packages-nautilus.txt" "$repo/profiles/fedora45/"
 cp "$ROOT/scripts/gnome/verify-ding-source.py" "$ROOT/scripts/gnome/fedora45-rpm-extensions.py" "$ROOT/scripts/gnome/install-fedora45-rpm-extensions.sh" "$repo/scripts/gnome/"
-cp "$ROOT/profiles/fedora45/gnome-rpms.json" "$repo/profiles/fedora45/"
 cp "$ROOT/config/gnome-extensions.lock" "$repo/config/"
 cp "$ROOT/manifests/packages-nautilus.txt" "$repo/manifests/"
 real='4F50A6114CD5C6976A7F1179655A4B02F577861E'
 sed "s/$real/$fingerprint/" "$ROOT/profiles/fedora45/profile.json" > "$repo/profiles/fedora45/profile.json"
+# The RPM lock pins the same Fedora 45 signing key as the profile.
+sed "s/$real/$fingerprint/g" "$ROOT/profiles/fedora45/gnome-rpms.json" > "$repo/profiles/fedora45/gnome-rpms.json"
 sed -i "s/$real/$fingerprint/g" "$repo/scripts/development/fedora-profile.py"
 git -C "$repo" init -q
 git -C "$repo" -c user.name=t -c user.email=t@example.invalid add -A

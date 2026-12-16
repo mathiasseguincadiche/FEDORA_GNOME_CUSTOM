@@ -2,3 +2,7 @@
 # for a value proven not to be a secret, and say why on the line above it.
 # 035b279: fake RPM signature key id "0123456789abcdef" in a test fixture; replaced in the next commit.
 035b2796fa1c1a5976e595f47ed753bf21933d27:tests/test_rpmfusion_release_behavior.sh:generic-api-key:79
+# a3e780d: the Fedora 45 primary key fingerprint (public, also in profile.json) under the lock
+# field name "signing_key_fpr", read as an API key; the field is renamed in the next commit.
+a3e780dc9fa18214ad4ab6aac6f527bc38206b15:profiles/fedora45/gnome-rpms.json:generic-api-key:14
+a3e780dc9fa18214ad4ab6aac6f527bc38206b15:profiles/fedora45/gnome-rpms.json:generic-api-key:26

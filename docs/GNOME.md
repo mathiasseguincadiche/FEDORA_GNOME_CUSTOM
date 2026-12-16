@@ -26,7 +26,7 @@ Chaque extension remplit une fonction précise. Les identités et archives exact
 
 | Rôle | Extension / UUID | Source épinglée |
 |---|---|---|
-| Dock | Dash to Dock / `dash-to-dock@micxgx.gmail.com` | RPM Fedora, version exacte dans `profiles/fedora45/gnome-rpms.json` |
+| Dock | Dash to Dock / `dash-to-dock@micxgx.gmail.com` | RPM Fedora, version exacte dans `profiles/fedora45/gnome-rpms.json`, installé depuis le cache vérifié (`./control.sh artifacts fetch`) |
 | Indicateurs d'applications | AppIndicator / `appindicatorsupport@rgcjonas.gmail.com` | RPM Fedora, même verrou |
 | Bureau et Corbeille | Gtk4 Desktop Icons NG / `gtk4-ding@smedius.gitlab.com` | version 148, review 78597 |
 | Afficher le bureau | Show Desktop Button / `show-desktop-button@amivaleo` | version 63, review 77273 |
@@ -161,7 +161,7 @@ La CI vérifie les archives, métadonnées, schémas et réglages, puis l'activa
 ## Hors profil
 
 - thème GNOME Shell ou Yaru imposé ;
-- Blur My Shell (installable mais désactivé), Just Perfection, Dash to Panel ;
+- Blur My Shell (aucune version qualifiée : `ENABLE_BLUR_MY_SHELL=true` est refusé), Just Perfection, Dash to Panel ;
 - toute extension non épinglée par URL, identité et SHA-256. Extension Manager reste un outil d'administration : une extension ajoutée à la main ne fait pas partie du profil certifié.
 
 Ajouter une extension demande un besoin identifié, une source revue, une compatibilité GNOME 51 vérifiée et une nouvelle qualification.

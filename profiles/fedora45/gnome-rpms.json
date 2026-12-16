@@ -1,13 +1,30 @@
 {
-  "schema": 1,
+  "schema": 2,
+  "signing_key_file": "/usr/share/pki/rpm-gpg/RPM-GPG-KEY-fedora-45-primary",
   "packages": {
     "gnome-shell-extension-dash-to-dock": {
       "version_release": "110-1.fc45",
-      "uuid": "dash-to-dock@micxgx.gmail.com"
+      "uuid": "dash-to-dock@micxgx.gmail.com",
+      "epoch": 0,
+      "arch": "noarch",
+      "nevra": "gnome-shell-extension-dash-to-dock-110-1.fc45.noarch",
+      "rpm_sha256": "c54ae63330281f2d51c0b92b9b1c637cab57eedcd28ba9bd7aab1dc875355277",
+      "header_sha256": "4574c3f31568ef904d4991673a1bd8361ea3984a4ff7d69bd6efa14bb3c451e5",
+      "payload_sha256": "5ed1a86547ef7c88f431943ee00a5910797a20a167eb0f55d0e994e243516cf6",
+      "signing_fingerprint": "4F50A6114CD5C6976A7F1179655A4B02F577861E",
+      "fallback_url": "https://kojipkgs.fedoraproject.org/packages/gnome-shell-extension-dash-to-dock/110/1.fc45/data/signed/f577861e/noarch/gnome-shell-extension-dash-to-dock-110-1.fc45.noarch.rpm"
     },
     "gnome-shell-extension-appindicator": {
       "version_release": "66-1.fc45",
-      "uuid": "appindicatorsupport@rgcjonas.gmail.com"
+      "uuid": "appindicatorsupport@rgcjonas.gmail.com",
+      "epoch": 0,
+      "arch": "noarch",
+      "nevra": "gnome-shell-extension-appindicator-66-1.fc45.noarch",
+      "rpm_sha256": "dc6b6ff0a431a7198cfa4845af4b1b61ff9c5029f7c3d63666fc9e9532be56bd",
+      "header_sha256": "9331f54d4ca8ce981fe5fef5ad45c4ffbb1aa119335594988b1132c36712c935",
+      "payload_sha256": "993ecf3be02ba5792b6cf455562861f98def1e2b040327b61c358ef55a5c2c53",
+      "signing_fingerprint": "4F50A6114CD5C6976A7F1179655A4B02F577861E",
+      "fallback_url": "https://kojipkgs.fedoraproject.org/packages/gnome-shell-extension-appindicator/66/1.fc45/data/signed/f577861e/noarch/gnome-shell-extension-appindicator-66-1.fc45.noarch.rpm"
     }
   }
 }

@@ -51,7 +51,7 @@ Le journal persistant permet de refuser un plantage ou une erreur critique du d�
 
 ## Extensions
 
-Dash to Dock et AppIndicator sont installés depuis les RPM Fedora, aux versions exactes de `profiles/fedora45/gnome-rpms.json` (110-1.fc45 et 66-1.fc45). Dans la VM seulement, `scripts/gnome/install-fedora45-rpm-extensions.sh --lab-testing` ajoute `updates-testing` à cette transaction ; ce dépôt n'est jamais activé globalement ni sur le PC. Ces versions sont dans les dépôts stables depuis la promotion du profil, le 3 novembre 2026, et le PC ne les installe que depuis ces dépôts.
+Dash to Dock et AppIndicator sont installés depuis les RPM Fedora, aux versions exactes de `profiles/fedora45/gnome-rpms.json` (110-1.fc45 et 66-1.fc45). Le profil étant promu, le laboratoire suit le chemin de production : `install-fedora45-rpm-extensions.sh --fetch` remplit le cache vérifié, puis l'installateur sans option installe ces fichiers ; il échoue si une extension était déjà installée ou si les deux paquets ne sont pas réellement installés depuis le cache. Pour un profil `pending` seulement, `--lab-testing` qualifie les candidats en ajoutant `updates-testing` à cette transaction, dans la VM uniquement ; ce dépôt n'est jamais activé globalement ni sur le PC.
 
 Gtk4 DING, Show Desktop Button, Vitals et Tiling Assistant sont installés par l'installateur de production, à partir des archives et empreintes du verrou. Le runner télécharge les archives en TLS strict, les vérifie et les transfère dans la VM ; l'installateur revérifie leur empreinte et leurs métadonnées.
 

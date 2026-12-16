@@ -232,6 +232,8 @@ jobs:
       - if: ${{ !cancelled() }}
         run: bash tests/test_vendor_keys_contract.sh
       - if: ${{ !cancelled() }}
+        run: bash tests/test_gnome_rpm_cache_behavior.sh
+      - if: ${{ !cancelled() }}
         run: bash tests/test_release_workflow_contract.sh
       - if: ${{ !cancelled() }}
         run: bash tests/test_dash_to_dock_contract.sh
@@ -407,7 +409,7 @@ jobs:
       # falls back to a REST API tarball with no .git directory, `git rev-parse`
       # then fails and backup.daily (which pins the applied commit) fails.
       - name: Install audit dependencies
-        run: dnf -y --disablerepo=fedora-cisco-openh264 install python3 git util-linux procps-ng pciutils systemd jq gsettings-desktop-schemas gnome-shell flatpak iproute firewalld nftables
+        run: dnf -y --disablerepo=fedora-cisco-openh264 install python3 git util-linux procps-ng pciutils systemd jq gsettings-desktop-schemas gnome-shell flatpak iproute firewalld nftables dnf5-plugins
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
@@ -427,6 +429,14 @@ jobs:
         run: |
           set -Eeuo pipefail
           bash scripts/ci/ensure-flathub.sh 2>&1 | tee installer-bootstrap.log
+      # Same operator step as before a real dry-run (installation guide): the
+      # qualified extension RPMs are fetched and verified into the local
+      # cache; the dry-run itself then checks the cache offline.
+      - name: Fetch the qualified GNOME extension RPMs into the local cache
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          bash scripts/gnome/install-fedora45-rpm-extensions.sh --fetch
       - name: Exercise all catalog entries without certifying this container
         shell: bash
         run: |
@@ -491,7 +501,7 @@ jobs:
   rpm-supply-chain:
     runs-on: ubuntu-latest
     container: registry.fedoraproject.org/fedora:45
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       # A stalled Fedora mirror can hold one download for many minutes: below
       # 100 KiB/s for 30 s, DNF drops that mirror and takes the next one.
@@ -513,6 +523,8 @@ jobs:
         run: bash tests/test_vendor_keys_f45_behavior.sh
       - name: Kernel Vanilla Stable selection and exact installation (real DNF5, fixture repositories)
         run: bash tests/test_kernel_selection_f45_behavior.sh
+      - name: GNOME extension RPM cache (fetch, offline check, exact installation; real DNF5, fixture repositories)
+        run: bash tests/test_gnome_rpm_cache_f45_behavior.sh
 
   upstream-kernel:
     uses: ./.github/workflows/upstream-kernel.yml

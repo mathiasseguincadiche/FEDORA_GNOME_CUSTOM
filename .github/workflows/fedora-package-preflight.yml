@@ -93,15 +93,41 @@ jobs:
             grep -Eqi 'gtk4|libgtk-4\.so\.1' <<<"$requirements" || { echo "GTK4 REQUIREMENT MISSING: $pkg"; exit 1; }
             grep -Eqi 'libadwaita|libadwaita-1\.so\.0' <<<"$requirements" || { echo "LIBADWAITA REQUIREMENT MISSING: $pkg"; exit 1; }
           done < manifests/packages-applications-gtk4.txt
-      - name: Inspect GNOME 51 extension roles and production gate
+      # The qualified builds are fetched from the real Fedora 45 mirrors (signed Koji
+      # fallback otherwise), verified against the lock and the Fedora 45 key, then
+      # checked offline, before any extension RPM is installed in this container.
+      - name: Fetch and verify the qualified GNOME extension RPMs into the local cache
+        shell: bash
         run: |
-          dnf -y --refresh install gnome-shell-extension-dash-to-dock gnome-shell-extension-blur-my-shell gnome-shell-extension-appindicator python3
-          rpm -q gnome-shell-extension-dash-to-dock gnome-shell-extension-blur-my-shell gnome-shell-extension-appindicator
+          set -euo pipefail
+          dnf -y install dnf5-plugins
+          bash scripts/gnome/install-fedora45-rpm-extensions.sh --fetch
+          bash scripts/gnome/install-fedora45-rpm-extensions.sh --cache-check
+          ls -l state/artifacts/gnome-rpms
+      # Production path: the extension RPMs are never installed from the
+      # repositories here. Only gnome-shell (already present on a Workstation)
+      # is installed first, on an up-to-date base; the installer must then
+      # really install both qualified builds from the cache, then be idempotent.
+      - name: Install the qualified GNOME extension RPMs from the cache (production path)
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          dnf -y --refresh upgrade
+          dnf -y install gnome-shell python3
           python3 scripts/validation/gnome51-extension-audit.py --report
           python3 scripts/development/fedora-profile.py candidate . 45
           if python3 scripts/development/fedora-profile.py validate . 45; then
-            bash scripts/gnome/install-fedora45-rpm-extensions.sh
+            for rpm_name in gnome-shell-extension-dash-to-dock gnome-shell-extension-appindicator; do
+              if rpm -q "$rpm_name"; then echo "::error::$rpm_name preinstalled: the cache path would not be exercised"; exit 1; fi
+            done
+            bash scripts/gnome/install-fedora45-rpm-extensions.sh 2>&1 | tee extension-rpm-install.log
+            grep -F 'installed 2 qualified GNOME extension RPM(s)' extension-rpm-install.log
+            while IFS=$'\t' read -r name _ _ _ _ nevra _; do
+              test "$(rpm -q "$name")" = "$nevra" || { echo "::error::installed $name differs from $nevra"; exit 1; }
+            done < <(python3 scripts/gnome/fedora45-rpm-extensions.py --manifest)
             python3 scripts/gnome/fedora45-rpm-extensions.py --verify
+            bash scripts/gnome/install-fedora45-rpm-extensions.sh 2>&1 | tee extension-rpm-rerun.log
+            grep -F 'every qualified GNOME extension RPM is already installed exactly' extension-rpm-rerun.log
           else
             test "$(python3 -c 'import json; print(json.load(open("profiles/fedora45/profile.json"))["status"])')" = pending
             echo 'Pending: exact compatible stable RPMs must be available before production promotion.'
