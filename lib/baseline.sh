@@ -81,12 +81,27 @@ baseline_memory_inventory() {
     "${BASELINE_MEMORY_XMP_MT_S:-6000}"
 }
 
-# Read the configured speed (not the DIMM's advertised maximum). Multiple
-# distinct values, unknown values and failed reads must not certify 6000 MT/s.
+# Read the configured speed (not the DIMM's advertised maximum) of the
+# populated memory devices only: an empty slot reports "Size: No Module
+# Installed" and "Configured Memory Speed: Unknown" on the 4-slot board with
+# 2 DIMMs. Distinct values, an Unknown or missing speed on a populated device,
+# no populated device and failed reads must not certify 6000 MT/s.
 baseline_memory_configured_speed() {
-  local dmi
+  local dmi speeds
   dmi="$(sudo dmidecode --type 17 2>/dev/null)" || return 1
-  awk -F: '/Configured Memory Speed:/ {gsub(/^[ \t]+|[ \t]+$/,"",$2); print $2}' <<<"$dmi" | sort -u | paste -sd, -
+  speeds="$(awk 'BEGIN { RS = ""; FS = "\n"; populated = 0 }
+    {
+      device = 0; empty = 0; speed = "missing"
+      for (i = 1; i <= NF; i++) {
+        line = $i; sub(/^[ \t]+/, "", line); sub(/[ \t]+$/, "", line)
+        if (line == "Memory Device") device = 1
+        else if (line ~ /^Size: (No Module Installed|Not Installed)$/) empty = 1
+        else if (line ~ /^Configured Memory Speed:/) { speed = line; sub(/^Configured Memory Speed:[ \t]*/, "", speed) }
+      }
+      if (device && !empty) { print speed; populated++ }
+    }
+    END { if (populated == 0) exit 1 }' <<<"$dmi")" || return 1
+  sort -u <<<"$speeds" | paste -sd, -
 }
 
 # Only the certified screen's EDID (lot 4C): plugging or removing another screen

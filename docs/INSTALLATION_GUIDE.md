@@ -352,7 +352,7 @@ Vérifier ensuite la vitesse configurée, sans modifier l'UEFI :
 sudo dmidecode --type 17 | grep 'Configured Memory Speed'
 ```
 
-Si la vitesse est différente de 6000 MT/s, ambiguë ou inconnue, arrêter et diagnostiquer. Sinon, terminer :
+La carte a quatre emplacements pour deux barrettes : les deux emplacements vides affichent `Unknown`, c'est normal, et le projet les ignore. Si l'une des deux barrettes présentes affiche une vitesse différente de 6000 MT/s ou inconnue, arrêter et diagnostiquer. Sinon, terminer :
 
 ```bash
 ./diagnostics/baseline-doctor run-memory-test 6000

@@ -2,6 +2,19 @@
 # Fixtures exercise refusal/cleanup paths; they never certify physical hardware.
 set -Eeuo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+# dmidecode --type 17 fixtures (printf %b): the board has 4 slots and the kit
+# 2 DIMMs, so empty slots report "Configured Memory Speed: Unknown".
+dmi_header='# dmidecode 3.6\nGetting SMBIOS data from sysfs.\nSMBIOS 3.6.0 present.\n'
+dmi_empty='\nHandle 0x0010, DMI type 17, 92 bytes\nMemory Device\n\tSize: No Module Installed\n\tSpeed: Unknown\n\tConfigured Memory Speed: Unknown\n'
+dmi_dimm() { printf '%s%s' '\nHandle 0x0011, DMI type 17, 92 bytes\nMemory Device\n\tSize: 24 GB\n\tSpeed: 5600 MT/s\n' "${1:+\tConfigured Memory Speed: $1\n}"; }
+dmi_ok="$dmi_header$dmi_empty$(dmi_dimm '6000 MT/s')$dmi_empty$(dmi_dimm '6000 MT/s')"
+dmi_refused=(
+  "$dmi_header$dmi_empty$(dmi_dimm '5600 MT/s')$dmi_empty$(dmi_dimm '5600 MT/s')"
+  "$dmi_header$dmi_empty$(dmi_dimm 'Unknown')$dmi_empty$(dmi_dimm '6000 MT/s')"
+  "$dmi_header$(dmi_dimm '')$(dmi_dimm '')"
+  "$dmi_header$dmi_empty$(dmi_dimm '6000 MT/s')$dmi_empty$(dmi_dimm '5600 MT/s')"
+  "$dmi_header$dmi_empty$dmi_empty"
+)
 source "$ROOT/lib/physical_certification.sh"
 for kind in cpu memory gpu; do
   case "$kind" in cpu) minimum=1800;; memory) minimum=3600;; gpu) minimum=900;; esac
@@ -79,12 +92,12 @@ done
     echo 'AMD Ryzen 7 7700'
   }
   hardware_platform_validate_dmi() { return 1; }
-  for fixture_memory_speed in 'Configured Memory Speed: 5600 MT/s' 'Configured Memory Speed: Unknown' 'Speed: 6000 MT/s' 'Configured Memory Speed: 6000 MT/s\nConfigured Memory Speed: 5600 MT/s'; do
+  for fixture_memory_speed in "${dmi_refused[@]}"; do
     rm -f "$tmp/health-reached"
     if baseline_automatic_health_check; then echo 'wrong speed accepted by hardware health check' >&2; exit 1; fi
     [[ ! -e "$tmp/health-reached" ]]
   done
-  fixture_memory_speed='Configured Memory Speed: 6000 MT/s\nConfigured Memory Speed: 6000 MT/s'
+  fixture_memory_speed="$dmi_ok"
   baseline_automatic_health_check || :
   [[ -e "$tmp/health-reached" ]]
 )
@@ -132,7 +145,7 @@ if baseline_certification_valid; then echo 'certified baseline accepted old RAM 
 cp "$ROOT/diagnostics/baseline-doctor" "$ROOT/diagnostics/physical-runtime-doctor" "$tmp/diagnostics/"
 printf '#!/usr/bin/env bash\nexit 0\n' >"$tmp/diagnostics/graphics-doctor"
 chmod +x "$tmp/diagnostics/graphics-doctor"
-export SOAK_TEST_ROOT="$ROOT" SOAK_TEST_TMP="$tmp"
+export SOAK_TEST_ROOT="$ROOT" SOAK_TEST_TMP="$tmp" SOAK_TEST_RAM_OK="$dmi_ok"
 cat >"$tmp/lib/bootstrap.sh" <<'STUB'
 source "$SOAK_TEST_ROOT/lib/physical_certification.sh"
 source "$SOAK_TEST_ROOT/lib/baseline.sh"
@@ -161,7 +174,7 @@ physical_cpu_temp_millic() {
 sudo() {
   [[ "$1" == dmidecode ]] || return 1
   [[ "${SOAK_TEST_DMI_FAIL:-false}" != true ]] || return 1
-  printf '%b\n' "${SOAK_TEST_RAM_SPEED-Configured Memory Speed: 6000 MT/s}"
+  printf '%b\n' "${SOAK_TEST_RAM_SPEED-$SOAK_TEST_RAM_OK}"
 }
 EXIT_SECURITY_BLOCK=50
 EXIT_CONFIG_FAILED=10
@@ -219,7 +232,7 @@ expect_failure 10 env BASELINE_CPU_SOAK_SECONDS=1 bash "$tmp/diagnostics/baselin
 expect_failure 10 env BASELINE_MEMORY_TEST_SECONDS=1 bash "$tmp/diagnostics/baseline-doctor" run-memory-test 6000
 # A different, ambiguous, unknown or unreadable configured speed must refuse
 # before starting stress-ng; advertised speed alone cannot authorize a test.
-for reported in 'Configured Memory Speed: 5600 MT/s' 'Configured Memory Speed: Unknown' 'Speed: 6000 MT/s' 'Configured Memory Speed: 6000 MT/s\nConfigured Memory Speed: 5600 MT/s'; do
+for reported in "${dmi_refused[@]}"; do
   expect_failure 20 env SOAK_TEST_RAM_SPEED="$reported" bash "$tmp/diagnostics/baseline-doctor" run-memory-test 6000
   [[ ! -e "$tmp/workload.pid" ]]
 done
