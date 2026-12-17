@@ -105,7 +105,7 @@ Le tableau ci-dessous suit l'ordre imposé par le code : chaque ligne suppose le
 
 **Trois délais comptent :**
 
-- **sept jours** au plus entre la création de la preuve Live et l'APPLY initial (`LIVE_PROOF_MAX_AGE_DAYS` peut seulement réduire ce délai). La baseline dure plusieurs heures et demande un redémarrage : planifier Live, installation, baseline et APPLY dans la même semaine, ou refaire le contrôle Live ;
+- **sept jours** au plus entre la création de la preuve Live et l'APPLY initial (`LIVE_PROOF_MAX_AGE_DAYS` peut seulement réduire ce délai). La baseline dure environ une heure et demie de charges RAM/CPU, plus les essais NVMe : planifier Live, installation, baseline et APPLY dans la même semaine, ou refaire le contrôle Live ;
 - **24 heures** par défaut entre la sauvegarde pré-APPLY et l'APPLY (`BACKUP_MAX_AGE_HOURS`) ;
 - **5 minutes** entre la reprise d'un cycle de veille et son enregistrement Gate 3 (le journal de reprise peut avoir 10 minutes au plus).
 
@@ -331,11 +331,11 @@ L'APPLY créera ou normalisera cette arborescence, **sans supprimer de contenu**
 
 - `/data` doit être monté et enrôlé (section 4) : son identité entre dans l'empreinte de chaque preuve, et un montage modifié ensuite les périme toutes ;
 - **seul l'écran OLED doit être branché sur l'Arc B580**, du `snapshot` jusqu'à `certify`. Chaque preuve est refusée, sans rien écrire, si l'écran de la B580 est absent, si son EDID est invalide ou si deux écrans candidats sont présents. Un second écran sur l'iGPU de la carte mère n'est pas concerné ([ADR 0030](adr/0030-certified-display-identity-and-verified-recovery.md)) ;
-- prévoir plusieurs heures et un redémarrage, sans oublier le [délai de sept jours](#chaque-étape-en-un-coup-dœil) de la preuve Live.
+- prévoir environ une heure et demie de charges RAM/CPU, plus les essais NVMe, sans oublier le [délai de sept jours](#chaque-étape-en-un-coup-dœil) de la preuve Live.
 
 Les commandes se lancent depuis le compte de bureau. Elles demandent `sudo` pour charger le pilote Fedora `nct6683` (capteurs de la carte mère), lire la vitesse mémoire avec `dmidecode` et installer `stress-ng`, `dmidecode` ou `fio` s'ils manquent.
 
-Enrôler d'abord les identités, puis tester la mémoire au profil 5600 MT/s :
+Enrôler d'abord les identités, puis tester la mémoire à sa fréquence d'utilisation, 6000 MT/s. Si elle est déjà configurée ainsi, ne rien changer dans l'UEFI :
 
 ```bash
 ./diagnostics/baseline-doctor enroll-wifi
@@ -344,10 +344,15 @@ Enrôler d'abord les identités, puis tester la mémoire au profil 5600 MT/s :
 # Identifier physiquement la pompe, le ventilateur CPU et le ventilateur boîtier.
 ./diagnostics/baseline-doctor enroll-cooling fanN fanM fanP
 ./diagnostics/baseline-doctor snapshot
-./diagnostics/baseline-doctor run-memory-test 5600
 ```
 
-Régler ensuite 6000 MT/s dans l'UEFI, redémarrer, puis terminer :
+Vérifier ensuite la vitesse configurée, sans modifier l'UEFI :
+
+```bash
+sudo dmidecode --type 17 | grep 'Configured Memory Speed'
+```
+
+Si la vitesse est différente de 6000 MT/s, ambiguë ou inconnue, arrêter et diagnostiquer. Sinon, terminer :
 
 ```bash
 ./diagnostics/baseline-doctor run-memory-test 6000
@@ -357,7 +362,7 @@ Régler ensuite 6000 MT/s dans l'UEFI, redémarrer, puis terminer :
 ./diagnostics/baseline-doctor certify
 ```
 
-Les essais mémoire et CPU durent environ deux heures et demie, d'après les durées par défaut de `diagnostics/baseline-doctor` : 3 600 secondes par passe mémoire (5600 puis 6000 MT/s) et 1 800 secondes de charge CPU. C'est une estimation à partir de ces durées, à laquelle s'ajoutent les essais NVMe. Le projet ne change jamais les réglages de l'UEFI ; chaque essai vérifie la vitesse réellement configurée. Les essais NVMe écrivent un fichier temporaire, jamais sur le disque brut.
+Les essais mémoire et CPU durent environ une heure et demie, d'après les durées par défaut de `diagnostics/baseline-doctor` : 3 600 secondes à 6000 MT/s et 1 800 secondes de charge CPU. S'y ajoutent les essais NVMe. La passe à 5600 MT/s est facultative, réservée au diagnostic. Aucun changement de profil ni redémarrage intermédiaire n'est imposé si la mémoire fonctionne déjà à 6000 MT/s. Le test mémoire, la certification de la baseline et la Gate APPLY vérifient la vitesse configurée ; un résultat absent, ambigu ou différent de 6000 MT/s bloque la qualification de la configuration cible. Les essais NVMe écrivent un fichier temporaire, jamais sur le disque brut.
 
 **Réussite :** `certify` réussit. Le profil d'écran certifié est alors enregistré dans `~/.local/state/fedora-gnome-custom/display-profile.env`, avec une copie système dans `state/hardware/`. Un échec matériel arrête le parcours. Une EDID absente ou invalide, ou un second écran candidat sur la B580, est refusé explicitement, sans preuve écrite ([dépannage](TROUBLESHOOTING.md#gpu-écran-et-veille)). Si l'écran certifié est remplacé plus tard, suivre le paragraphe « Remplacement de l'écran certifié » du [dépannage de l'écran](TROUBLESHOOTING.md#gpu-écran-et-veille) : il retire toutes les preuves matérielles et impose de refaire cette section.
 
