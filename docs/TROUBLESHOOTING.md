@@ -197,7 +197,7 @@ coredumpctl list
 
 **AMD P-State ou boost en KO.** `cat /sys/devices/system/cpu/cpufreq/policy0/scaling_driver /sys/devices/system/cpu/amd_pstate/status`. Attendu : `amd-pstate` ou `amd-pstate-epp`, statut `active`, `passive` ou `guided`, boost à 1. Si `acpi-cpufreq` apparaît, vérifier l'UEFI (CPPC) et la ligne de commande du noyau ; pas d'overclocking ni de réglage arbitraire.
 
-**DDR5 retombée en vitesse après un reset du BIOS.** `sudo dmidecode --type 17 | grep -E 'Configured Memory Speed|Speed:'`. Refaire les tests mémoire 5600/6000 et la certification de la baseline.
+**DDR5 retombée en vitesse après un reset du BIOS.** `sudo dmidecode --type 17 | grep -E 'Configured Memory Speed|Speed:'`. Diagnostiquer le changement ; lorsque la vitesse configurée à 6000 MT/s est de nouveau confirmée, refaire le test mémoire à 6000 MT/s et la certification de la baseline.
 
 **Wi-Fi identity lock en KO.** `lspci -Dnnk | grep -A4 -Ei 'Network controller|Wireless'`. Le verrou porte sur le PCI ID et le pilote, pas l'adresse PCI. Ne réenrôler (`./diagnostics/baseline-doctor enroll-wifi` *(modifie le système)*) qu'après avoir compris le changement.
 
