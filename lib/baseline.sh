@@ -74,11 +74,19 @@ baseline_memory_class_gib() {
 }
 
 baseline_memory_inventory() {
-  printf 'mem_class_gib=%s|expected_gib=%s|tested_mt_s=%s,%s\n' \
+  printf 'mem_class_gib=%s|expected_gib=%s|kit_spd_mt_s=%s|kit_xmp_mt_s=%s|required_mt_s=6000\n' \
     "$(baseline_memory_class_gib)" \
     "${EXPECTED_RAM_GIB:-48}" \
     "${BASELINE_MEMORY_SPD_MT_S:-5600}" \
     "${BASELINE_MEMORY_XMP_MT_S:-6000}"
+}
+
+# Read the configured speed (not the DIMM's advertised maximum). Multiple
+# distinct values, unknown values and failed reads must not certify 6000 MT/s.
+baseline_memory_configured_speed() {
+  local dmi
+  dmi="$(sudo dmidecode --type 17 2>/dev/null)" || return 1
+  awk -F: '/Configured Memory Speed:/ {gsub(/^[ \t]+|[ \t]+$/,"",$2); print $2}' <<<"$dmi" | sort -u | paste -sd, -
 }
 
 # Only the certified screen's EDID (lot 4C): plugging or removing another screen
@@ -181,7 +189,10 @@ baseline_evidence_valid(){
   grep -Fxq "fingerprint=$(baseline_fingerprint)" "$file" || return 1
   detail="$(sed -n 's/^detail=//p' "$file")"
   case "$name" in
-    memory-5600|memory-6000) physical_soak_evidence_detail_valid memory "$detail" || return 1;;
+    memory-5600|memory-6000)
+      physical_soak_evidence_detail_valid memory "$detail" || return 1
+      [[ "$(physical_soak_detail_value "$detail" speed)" == "${name#memory-}" ]] || return 1
+      ;;
     cpu-soak) physical_soak_evidence_detail_valid cpu "$detail" || return 1;;
   esac
   case "$name" in memory-5600|memory-6000|nvme-root|nvme-data|cpu-soak) grep -Eq '^detail=.*automated=true.*sha256=[0-9a-f]{64}' "$file";; esac
@@ -194,6 +205,9 @@ baseline_automatic_health_check(){
   runtime_is_baremetal || return 1
   persistent_data_validate_mount || return 1
   fedora_require_selected || return 1
+  local configured_speed
+  configured_speed="$(baseline_memory_configured_speed)" || configured_speed=unknown
+  [[ "$configured_speed" == '6000 MT/s' ]] || { log_error BASELINE "DDR5 configured speed must be 6000 MT/s (reported: ${configured_speed:-unknown})"; return 1; }
   lscpu 2>/dev/null | grep -F "${EXPECTED_CPU:-AMD Ryzen 7 7700}" >/dev/null || return 1
   hardware_platform_validate_dmi || { log_error BASELINE 'MSI MAG B850M MORTAR WIFI DMI/AMI BIOS validation failed'; return 1; }
   hardware_platform_validate_cpu_power || { log_error BASELINE 'Ryzen AMD P-State/boost validation failed'; return 1; }
@@ -212,7 +226,7 @@ baseline_automatic_health_check(){
 
 baseline_certify(){
   runtime_is_baremetal || return "$EXIT_SECURITY_BLOCK"
-  baseline_evidence_valid memory-5600 || return 1; baseline_evidence_valid memory-6000 || return 1
+  baseline_evidence_valid memory-6000 || return 1
   baseline_evidence_valid nvme-root || return 1; baseline_evidence_valid nvme-data || return 1
   baseline_evidence_valid cpu-soak || return 1
   local rd dd path
@@ -223,7 +237,7 @@ baseline_certify(){
   baseline_require_display_identity || return 1
   baseline_ensure_dirs; path="$(baseline_certification_path)"
   {
-    printf 'verdict=PASS\nfingerprint=%s\ncertified_utc=%s\nmemory_5600=PASS\nmemory_6000=PASS\ncpu_soak=PASS\nnvme_root=%s\nnvme_data=%s\n' "$(baseline_fingerprint)" "$(date -u +%FT%TZ)" "$rd" "$dd"
+    printf 'verdict=PASS\nfingerprint=%s\ncertified_utc=%s\nmemory_6000=PASS\ncpu_soak=PASS\nnvme_root=%s\nnvme_data=%s\n' "$(baseline_fingerprint)" "$(date -u +%FT%TZ)" "$rd" "$dd"
     printf 'display_edid_sha256=%s\n' "$(hardware_b580_expected_edid_sha256)"
     printf 'dmi_platform=PASS\namd_pstate=PASS\ncpu_boost=PASS\nwifi_identity_lock=PASS\nbluetooth_identity_lock=PASS\nnct6687_hwmon=PASS\ncooling_channels=PASS\n'
     printf 'driver_contract=PASS\nb580_pcie_x8=PASS\nrebar=PASS\nt705_pcie_x4=PASS\n'
@@ -234,13 +248,12 @@ baseline_certification_valid(){
   runtime_is_baremetal || return 1
   persistent_data_validate_mount || return 1
   local marker; marker="$(baseline_certification_path)"; [[ -s "$marker" ]] || return 1
-  for required in verdict=PASS dmi_platform=PASS amd_pstate=PASS cpu_boost=PASS wifi_identity_lock=PASS bluetooth_identity_lock=PASS nct6687_hwmon=PASS cooling_channels=PASS driver_contract=PASS cpu_soak=PASS; do grep -Fxq "$required" "$marker" || return 1; done
+  for required in verdict=PASS dmi_platform=PASS amd_pstate=PASS cpu_boost=PASS wifi_identity_lock=PASS bluetooth_identity_lock=PASS nct6687_hwmon=PASS cooling_channels=PASS driver_contract=PASS cpu_soak=PASS memory_6000=PASS; do grep -Fxq "$required" "$marker" || return 1; done
   grep -Fxq "fingerprint=$(baseline_fingerprint)" "$marker" || return 1
   hardware_platform_wifi_lock_valid || return 1
   physical_bluetooth_lock_valid || return 1
   physical_cooling_lock_valid || return 1
   baseline_evidence_valid cpu-soak || return 1
-  baseline_evidence_valid memory-5600 || return 1
   baseline_evidence_valid memory-6000 || return 1
   driver_contract_validate || return 1
   [[ "$(evidence_marker_value "$marker" display_edid_sha256 2>/dev/null || true)" == "$(hardware_b580_expected_edid_sha256)" ]]
