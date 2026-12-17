@@ -65,6 +65,30 @@ for kind in cpu memory gpu; do
   sed -i "s/detail=/detail=qualification_policy=2 elapsed_seconds=$minimum /" "$path"
   "$check" "$name"
 done
+# The real health check (also used by the APPLY gate) must reject a changed
+# speed before reaching the remaining hardware checks. Stop the fixture at DMI.
+(
+  fedora_require_selected() { :; }
+  log_error() { :; }
+  sudo() {
+    [[ "$1" == dmidecode ]] || return 1
+    printf '%b\n' "$fixture_memory_speed"
+  }
+  lscpu() {
+    touch "$tmp/health-reached"
+    echo 'AMD Ryzen 7 7700'
+  }
+  hardware_platform_validate_dmi() { return 1; }
+  for fixture_memory_speed in 'Configured Memory Speed: 5600 MT/s' 'Configured Memory Speed: Unknown' 'Speed: 6000 MT/s' 'Configured Memory Speed: 6000 MT/s\nConfigured Memory Speed: 5600 MT/s'; do
+    rm -f "$tmp/health-reached"
+    if baseline_automatic_health_check; then echo 'wrong speed accepted by hardware health check' >&2; exit 1; fi
+    [[ ! -e "$tmp/health-reached" ]]
+  done
+  fixture_memory_speed='Configured Memory Speed: 6000 MT/s\nConfigured Memory Speed: 6000 MT/s'
+  baseline_automatic_health_check || :
+  [[ -e "$tmp/health-reached" ]]
+)
+
 # Exercise actual baseline publication and revalidation with fixture identities.
 # 6000 alone is sufficient; a missing, renamed or incomplete proof is not.
 hardware_platform_wifi_lock_valid() { :; }
@@ -84,7 +108,7 @@ spd="$(baseline_evidence_dir)/memory-5600.ok"
 marker="$(baseline_certification_path)"
 baseline_certify
 grep -Fxq 'memory_6000=PASS' "$marker"
-! grep -Fq 'memory_5600=' "$marker"
+if grep -Fq 'memory_5600=' "$marker"; then echo 'certificate claims optional SPD proof' >&2; exit 1; fi
 [[ ! -e "$spd" ]]
 baseline_certification_valid
 cp "$ram" "$tmp/ram-good"
