@@ -50,11 +50,11 @@ Le [guide d'installation](INSTALLATION_GUIDE.md#5-certifier-la-baseline-matérie
 
 **Identités.** Wi-Fi (PCI ID et pilote de cet exemplaire, verrou local jamais commité), Bluetooth (identité USB, pilote `btusb`), refroidissement (trois canaux NCT6687D distincts et actifs : pompe, ventilateur CPU, ventilateur boîtier), `/data` (numéro de série du second T705).
 
-**Charges.** Chaque essai exige la vitesse réellement configurée dans l'UEFI ; le projet ne modifie jamais timings, tensions ni profil mémoire. La mémoire est testée au profil 5600 MT/s, puis à 6000 MT/s après réactivation du profil et redémarrage.
+**Charges.** Chaque essai exige la vitesse réellement configurée dans l'UEFI ; le projet ne modifie jamais timings, tensions ni profil mémoire. La mémoire est testée à sa vitesse d'utilisation de 6000 MT/s. Le test à 5600 MT/s reste un diagnostic facultatif et ne conditionne plus la certification. Aucun changement de profil ni redémarrage intermédiaire n'est imposé si la vitesse configurée est déjà correcte. La certification et la Gate APPLY revérifient cette vitesse.
 
 | Essai | Critère |
 |---|---|
-| RAM 5600 et 6000 | `stress-ng --verify` 60 min chacun sur 70 % de la mémoire ; log conservé avec son SHA-256. Une passe Memtest86+ hors OS reste recommandée en complément pour une première DDR5-6000 |
+| RAM 6000 | `stress-ng --verify` 60 min sur 70 % de la mémoire ; log conservé avec son SHA-256. Une passe Memtest86+ hors OS reste recommandée en complément pour une première DDR5-6000 |
 | CPU | 1800 s sur tous les cœurs, température lisible avant/pendant/après et < 95 °C, AMD P-State et boost vérifiés ; tout MCE, EDAC non corrigé, seuil thermique critique ou *hard lockup* refuse |
 | NVMe | `fio` sur un fichier temporaire de 4 Gio en I/O direct avec CRC32C, jamais sur le disque brut ; `/` et `/data` sur deux NVMe physiques distincts |
 
