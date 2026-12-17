@@ -5,7 +5,9 @@ for file in "$ROOT"/modules/baseline/*.sh; do
   ! grep -Eq '(run_mutating|dnf[[:space:]].*(install|remove|upgrade)|systemctl[[:space:]].*(enable|disable|start|stop|restart)|sysctl[[:space:]]+-w|grubby)' "$file" || { echo "baseline module contains forbidden mutation command: $file" >&2; exit 1; }
 done
 grep -Fq 'baseline_certification_valid' "$ROOT/lib/apply_gate.sh"
-for evidence in memory-5600 memory-6000 nvme-root nvme-data; do grep -Fq "baseline_evidence_valid $evidence" "$ROOT/lib/baseline.sh" || { echo "missing baseline evidence contract: $evidence" >&2; exit 1; }; done
+for evidence in memory-6000 nvme-root nvme-data; do grep -Fq "baseline_evidence_valid $evidence" "$ROOT/lib/baseline.sh" || { echo "missing baseline evidence contract: $evidence" >&2; exit 1; }; done
+! grep -Fq 'baseline_evidence_valid memory-5600' "$ROOT/lib/baseline.sh" "$ROOT/modules/baseline/02_memory_baseline.sh" || { echo 'optional SPD test still required' >&2; exit 1; }
+grep -Fq 'baseline_evidence_valid memory-6000' "$ROOT/modules/baseline/02_memory_baseline.sh"
 grep -Fq 'automated=true' "$ROOT/diagnostics/baseline-doctor"
 grep -Fq 'stress-ng' "$ROOT/diagnostics/baseline-doctor"
 grep -Fq 'BASELINE_MEMORY_TEST_SECONDS="3600"' "$ROOT/config/performance.conf"

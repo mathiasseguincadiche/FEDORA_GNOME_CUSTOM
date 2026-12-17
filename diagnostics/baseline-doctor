@@ -14,7 +14,8 @@ Usage:
   baseline-doctor storage-identity
   baseline-doctor enroll-data <approved-data-NVMe-serial>
   baseline-doctor run-cpu-soak
-  baseline-doctor run-memory-test <5600|6000>
+  baseline-doctor run-memory-test 6000  # required stability test at the configured speed
+  baseline-doctor run-memory-test 5600  # optional diagnostic only; not a certification prerequisite
   baseline-doctor run-nvme-test <root|data>
   baseline-doctor reenroll-display [<new-edid-sha256>]  # explicit replacement of the certified screen
 TXT
@@ -35,8 +36,8 @@ run_memory() (
   physical_soak_invalidate_evidence "memory-$speed"
   command_exists stress-ng || sudo dnf -y install stress-ng
   command_exists dmidecode || sudo dnf -y install dmidecode
-  actual="$(sudo dmidecode --type 17 2>/dev/null | awk -F: '/Configured Memory Speed:/ {gsub(/^[ \t]+/,"",$2); print $2}' | sort -u | paste -sd, -)"
-  grep -Eq "(^|[^0-9])${speed}[[:space:]]*MT/s" <<<"$actual" || { ui_error "Configured memory speed does not report ${speed} MT/s: $actual"; exit "$EXIT_PRECHECK_FAILED"; }
+  actual="$(baseline_memory_configured_speed)" || { ui_error 'Unable to read configured memory speed (dmidecode)'; exit "$EXIT_PRECHECK_FAILED"; }
+  [[ "$actual" == "$speed MT/s" ]] || { ui_error "Configured memory speed does not report ${speed} MT/s: ${actual:-unknown}"; exit "$EXIT_PRECHECK_FAILED"; }
   log="$REPORT_ROOT/$RUN_ID-memory-${speed}.log"
   trap 'physical_stop_process_group "${pid:-}"' EXIT
   trap 'exit 130' INT
@@ -109,7 +110,7 @@ case "${1:-status}" in
  status)
    ui_banner 'HARDWARE BASELINE' 'PRE-APPLY CERTIFICATION'; ui_meta Fingerprint "$(baseline_fingerprint)"
    if baseline_certification_valid; then ui_check OK Certification valid; else ui_check KO Certification missing; fi
-   for item in memory-5600 memory-6000 cpu-soak nvme-root nvme-data; do if baseline_evidence_valid "$item"; then ui_check OK "$item" PASS; else ui_check WARN "$item" missing; fi; done
+   for item in memory-6000 cpu-soak nvme-root nvme-data; do if baseline_evidence_valid "$item"; then ui_check OK "$item" PASS; else ui_check WARN "$item" missing; fi; done
    hardware_platform_wifi_lock_valid && ui_check OK 'Wi-Fi identity lock' "$(hardware_platform_wifi_lock_path)" || ui_check WARN 'Wi-Fi identity lock' 'run baseline-doctor enroll-wifi'
    physical_bluetooth_lock_valid && ui_check OK 'Bluetooth identity lock' "$(physical_bt_lock_path)" || ui_check WARN 'Bluetooth identity lock' 'run baseline-doctor enroll-bluetooth'
    physical_cooling_lock_valid && ui_check OK 'Cooling channel lock' "$(physical_cooling_lock_path)" || ui_check WARN 'Cooling channel lock' 'run list-cooling then enroll-cooling'

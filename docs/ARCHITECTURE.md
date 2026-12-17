@@ -42,7 +42,7 @@ Quatre piliers d'importance égale ; aucun n'a le droit d'en casser un autre (un
 |---|---|---|
 | Processeur | AMD Ryzen 7 7700 (8C/16T, 65 W) | amd-pstate, profils d'énergie, contrôle de stabilité |
 | Carte mère | MSI MAG B850M Mortar WiFi, BIOS 1.A66 ou plus récent | identité contrôlée ; version du BIOS relevée dans la baseline mais jamais comparée à ce minimum : sa mise à jour revient au propriétaire |
-| Mémoire | 48 Go DDR5-6000 CL30 (2 × 24 Go G.Skill) | essais de stabilité à 5600 puis 6000 MT/s (EXPO/XMP) pendant la baseline |
+| Mémoire | 48 Go DDR5-6000 CL30 (2 × 24 Go G.Skill) | essai de stabilité à 6000 MT/s (vitesse configurée) pendant la baseline ; 5600 MT/s facultatif en diagnostic |
 | GPU | ASRock Intel Arc B580 Challenger 12 Go | pilote `xe` et Mesa de Fedora, réservé à l'hôte |
 | Stockage | 2 × Crucial T705 1 To (PCIe 5.0) | système Btrfs sur le premier, `/data` EXT4 persistant sur le second |
 | Sauvegarde | Kingston XS1000 USB 3.2 (~1,8 To) | cible Borg externe en ext4 |

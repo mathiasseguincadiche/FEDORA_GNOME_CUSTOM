@@ -20,7 +20,7 @@ body:
       label: Domaine physique
       options:
         - CPU / températures / P-State
-        - DDR5 5600 / 6000
+        - DDR5 6000 (5600 facultatif en diagnostic)
         - Intel Arc B580 / xe / Vulkan
         - Affichage / EDID / 240 Hz / VRR / HDR
         - NVMe T705 système
