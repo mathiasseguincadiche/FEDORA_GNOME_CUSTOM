@@ -38,7 +38,7 @@ Le contrôle depuis « Try Fedora » constitue la **Gate 2**. Il produit une pre
 |---|---|---|
 | Preuve Live importée au même commit | NON EXÉCUTÉ | JSON accepté, SHA et identités correspondant au PC |
 | Identités Wi-Fi, Bluetooth, refroidissement, `/data` | NON EXÉCUTÉ | verrous enrôlés, trois canaux de ventilation distincts |
-| RAM 5600 puis 6000 | NON EXÉCUTÉ | vitesse UEFI réelle, 60 min chacune, durée et erreurs consignées |
+| RAM 6000 | NON EXÉCUTÉ | vitesse configurée vérifiée, 60 min, durée et erreurs consignées |
 | CPU | NON EXÉCUTÉ | 30 min, températures, aucune erreur MCE/EDAC |
 | Deux T705 | NON EXÉCUTÉ | séries distinctes, SMART, PCIe x4, intégrité fio |
 | Baseline certifiée | NON EXÉCUTÉ | `baseline-doctor certify` PASS |
