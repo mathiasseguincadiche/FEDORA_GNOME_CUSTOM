@@ -206,7 +206,7 @@ import sys
 
 # One reviewed pin for the whole CodeQL action suite: init and analyze
 # exchange version-specific configuration and must never diverge.
-codeql_sha = "819595899d1cfe1cc8699600736abce75d59edb3"
+codeql_sha = "536ab0cf61cdc964bbc218ac93b5274e7c297b2c"
 approved = {
     "actions/checkout": sys.argv[2],
     "actions/upload-artifact": sys.argv[3],
