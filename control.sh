@@ -83,6 +83,9 @@ if [[ "${1:-}" == doctor ]]; then
     gaming)
       exec "$REPO_ROOT/diagnostics/gaming-doctor"
       ;;
+    ntfs)
+      exec "$REPO_ROOT/diagnostics/ntfs-doctor"
+      ;;
     polish)
       exec "$REPO_ROOT/diagnostics/polish-doctor"
       ;;

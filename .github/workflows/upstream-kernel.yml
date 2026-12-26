@@ -81,6 +81,12 @@ jobs:
             echo "::error::Pinned kernel RPMs unavailable after four attempts; failing closed"
             exit 1
           fi
+          # External Windows drives use only the native ntfs driver (ADR 0031): the
+          # selected kernel must ship it, at the path the mount helper requires.
+          modules_rpm="$(find /var/cache/libdnf5 -name 'kernel-modules-[0-9]*.rpm' -print -quit)"
+          [[ -n "$modules_rpm" ]] || { echo '::error::Downloaded kernel-modules RPM not found'; exit 1; }
+          rpm -qlp "$modules_rpm" | grep -E '/kernel/fs/ntfs/ntfs\.ko(\.(xz|zst|gz))?$' ||
+            { echo '::error::The selected kernel provides no native ntfs module'; exit 1; }
           if kernel_lifecycle_version_matches_upstream "$target" "$upstream"; then lag=none; else lag="kernel.org $upstream not yet in the COPR"; fi
           printf 'kernel_org=%s\ntarget=%s\nlag=%s\ncommit=%s\nscope=RPM preflight; kernel boot and hardware DEFERRED\n' "$upstream" "$target" "$lag" "$(git rev-parse HEAD)" > upstream-evidence/target.env
           printf 'status=PASS\ntarget=%s\ncommit=%s\n' "$target" "$(git rev-parse HEAD)" > upstream-evidence/result.env

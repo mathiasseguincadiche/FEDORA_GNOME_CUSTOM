@@ -32,6 +32,7 @@ Les ADR documentent les décisions qui structurent la Golden Workstation. Ils ex
 - [0028 — Les RPM qualifiés des extensions GNOME s'installent depuis un cache local vérifié](0028-gnome-extension-rpm-cache.md)
 - [0029 — Les archives qualifiées des extensions GNOME s'installent depuis un cache local vérifié](0029-gnome-extension-archive-cache.md)
 - [0030 — L'écran certifié est identifié par un EDID validé, et toute récupération d'affichage est relue](0030-certified-display-identity-and-verified-recovery.md)
+- [0031 — Un volume NTFS est monté par le pilote noyau natif, ou il ne l'est pas](0031-native-ntfs-driver-only.md)
 
 ## Écrire une nouvelle ADR
 

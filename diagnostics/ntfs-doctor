@@ -1,0 +1,55 @@
+#!/usr/bin/env bash
+# Read-only check of the native-only NTFS policy (ADR 0031): managed files, kernels,
+# mounted NTFS volumes and latest refusals. Never mounts nor probes a volume.
+set -Eeuo pipefail
+REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+source "$REPO_ROOT/lib/bootstrap.sh"; engine_bootstrap
+quiet=false; [[ "${1:-}" == '--quiet' ]] && quiet=true
+ok=0; warn=0; ko=0
+emit(){ if ! $quiet || [[ "$1" == KO ]]; then ui_check "$1" "$2" "$3"; fi; case "$1" in OK)((ok+=1));; WARN)((warn+=1));; KO)((ko+=1));; esac; }
+
+managed() {
+  if [[ -f "$3" && ! -L "$3" ]] && cmp -s "$REPO_ROOT/$2" "$3"; then emit OK "$1" "$3"
+  else emit KO "$1" "$3 is missing or modified: NTFS volumes may use another driver"; fi
+}
+managed 'Mount helper' scripts/storage/mount-ntfs-native.sh /usr/bin/mount.ntfs
+if [[ -x /usr/bin/mount.ntfs ]]; then emit OK 'Helper mode' executable; else emit KO 'Helper mode' 'not executable'; fi
+managed 'UDisks2 rule' systemd/udev/99-fedora-gnome-custom-ntfs-native.rules /etc/udev/rules.d/99-fedora-gnome-custom-ntfs-native.rules
+managed 'ntfs3 refusal' systemd/modprobe.d/fedora-gnome-custom-ntfs-native.conf /etc/modprobe.d/fedora-gnome-custom-ntfs-native.conf
+managed 'RPM protection' systemd/rpm/macros.fedora-gnome-custom-ntfs-native /etc/rpm/macros.fedora-gnome-custom-ntfs-native
+if [[ "$(rpm -E '%{?_netsharedpath}' 2>/dev/null)" == /usr/bin/mount.ntfs ]]; then emit OK 'RPM macro' effective
+else emit KO 'RPM macro' '_netsharedpath is not effective: an ntfs-3g update could restore NTFS-3G'; fi
+if [[ -d /sys/module/ntfs3 ]]; then emit KO ntfs3 'module still loaded: reboot'; else emit OK ntfs3 'not loaded'; fi
+
+running="$(uname -r)"
+for tree in /usr/lib/modules/*/; do
+  release="$(basename "$tree")"
+  [[ -e "$tree/vmlinuz" ]] || continue
+  module="$(modinfo -k "$release" -F filename ntfs 2>/dev/null)" || module=''
+  if [[ "$module" =~ ^(/usr)?/lib/modules/"$release"/kernel/fs/ntfs/ntfs\.ko(\.(xz|zst|gz))?$ ]]; then
+    emit OK "Kernel $release" 'native ntfs module present'
+  elif [[ "$release" == "$running" ]]; then
+    emit KO "Kernel $release" 'no native ntfs module: NTFS volumes stay unmounted on this kernel'
+  else
+    emit WARN "Kernel $release" 'no native ntfs module: NTFS volumes would stay unmounted on this kernel'
+  fi
+done
+
+while read -r type source target; do
+  [[ -n "$type" ]] || continue
+  case "$type" in
+    ntfs) emit OK "Mounted $source" "native driver on $target" ;;
+    ntfs3) emit KO "Mounted $source" "ntfs3 on $target: unmount it" ;;
+    fuseblk)
+      if [[ "$(lsblk -dnro FSTYPE "$source" 2>/dev/null)" == ntfs ]]; then
+        emit KO "Mounted $source" "NTFS-3G/FUSE on $target: unmount it"
+      fi ;;
+  esac
+done < <(findmnt -rn -t ntfs,ntfs3,fuseblk -o FSTYPE,SOURCE,TARGET 2>/dev/null || true)
+
+if ! $quiet; then
+  refusals="$(journalctl -b -t fgc-ntfs --no-pager -o short-iso 2>/dev/null | grep REFUSED | tail -n 5 || true)"
+  if [[ -n "$refusals" ]]; then printf '\nLatest refused NTFS mounts (this boot):\n%s\n' "$refusals"; fi
+  ui_meta OK "$ok"; ui_meta WARN "$warn"; ui_meta KO "$ko"
+fi
+(( ko == 0 ))

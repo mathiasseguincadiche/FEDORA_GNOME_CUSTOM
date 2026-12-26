@@ -22,6 +22,8 @@ source "$REPO/lib/backup_runtime.sh"
 source "$REPO/.github/scripts/fedora-greeter-ready.sh"
 # shellcheck source=.github/scripts/fedora-lab-close-clients.sh
 source "$REPO/.github/scripts/fedora-lab-close-clients.sh"
+# shellcheck source=.github/scripts/fedora-lab-ntfs.sh
+source "$REPO/.github/scripts/fedora-lab-ntfs.sh"
 # shellcheck source=config/gnome-extensions.lock
 if [[ "$LAB_RELEASE:$LAB_EXTENSION_MODE" == 45:curated ]]; then
   # Reviewed GNOME 51 candidate is read only for the isolated curated lab.
@@ -531,6 +533,17 @@ PY
     [[ "$(getenforce)" == Enforcing ]]
     systemctl is-active --quiet firewalld
     ;;
+  ntfs-install)
+    require_session
+    # Native driver of the running kernel, and the Fedora NTFS-3G helper to neutralize.
+    bash "$REPO/.github/scripts/dnf-retry.sh" dnf -y install "kernel-modules-$(uname -r)" ntfs-3g
+    ntfs_lab_install
+    ntfs_lab_package_update
+    ;;
+  ntfs-remove) ntfs_lab_remove ;;
+  ntfs-mounted-CLEAN) ntfs_lab_mounted CLEAN ;;
+  ntfs-refused-DIRTY) ntfs_lab_refused DIRTY ;;
+  ntfs-refused-HIBER) ntfs_lab_refused HIBER ;;
   collect)
     # Keep complete reads and preserve stderr; no piped grep hides read errors.
     mkdir -p /tmp/fgc-evidence

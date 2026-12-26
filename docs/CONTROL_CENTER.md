@@ -1,7 +1,7 @@
 # Centre de contrôle
 
-> Mise à jour : 2026-12-08 · Responsable : @mathiasseguincadiche
-> Dernière vérification : 2026-12-08 — menu interactif, tableau de bord et routes de validation ; périmètre des mises à jour — matériel : non vérifié
+> Mise à jour : 2026-12-26 · Responsable : @mathiasseguincadiche
+> Dernière vérification : 2026-12-26 — route `doctor ntfs` ajoutée ; vérification précédente (2026-12-08) : menu interactif, tableau de bord et routes de validation ; périmètre des mises à jour — matériel : non vérifié
 
 `./control.sh` est le point d'entrée unique de l'opérateur. C'est une façade mince : l'installation, les sauvegardes Borg, les mises à jour DNF5, le cycle de vie du noyau, KVM et les diagnostics restent implémentés dans leurs moteurs dédiés. Cette page fait foi pour la liste des commandes `./control.sh`.
 
@@ -207,6 +207,7 @@ Le dry-run et la Gate APPLY font la même vérification que `artifacts check` ; 
 ./control.sh doctor graphics
 ./control.sh doctor storage
 ./control.sh doctor data
+./control.sh doctor ntfs
 ./control.sh doctor display
 ./control.sh doctor gnome
 ./control.sh doctor apps
@@ -219,6 +220,8 @@ Le dry-run et la Gate APPLY font la même vérification que `artifacts check` ; 
 ```
 
 `doctor all` lance `diagnostic.sh`, qui regroupe plus de vingt doctors sur le PC physique : certains (KVM, jeu, accès distant) ne réussissent qu'une fois la Gate 3 menée. En VM ou conteneur, la qualification est refusée (`KO`, `rc=20`) ; dans la CI, son absence est signalée comme attendue. `doctor data` contrôle le second T705 EXT4 et les racines `/data/Documents`, `/data/Projets`, `/data/ISO`, `/data/Jeux`, `/data/IA/Openclaw`. `doctor polish` contrôle les réglages de finition du bureau ([GNOME](GNOME.md)).
+
+`doctor ntfs` contrôle, sans rien monter, que les volumes NTFS externes ne peuvent utiliser que le pilote noyau natif, et affiche les derniers refus de montage : voir [Disques Windows externes](EXTERNAL_NTFS.md).
 
 `doctor gaming` contrôle le profil de jeu, `/data/Jeux`, Steam et Vulkan, et les invariants Arc, Wayland et affichage observables sur le PC physique.
 

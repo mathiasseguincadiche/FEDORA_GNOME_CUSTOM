@@ -6,7 +6,7 @@ import pathlib
 import re
 
 REQUIRED = ("image", "boot", "gnome", "reboot", "borg_files", "cold_archive",
-            "restored_vm", "rebuilt_os")
+            "restored_vm", "rebuilt_os", "external_ntfs")
 DEFERRED = ("live_usb_hardware", "gate3_hardware",
             "production_apply", "upstream_kernel_boot")
 

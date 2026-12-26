@@ -43,6 +43,7 @@ Quand le PC ne démarre plus ou que des données semblent perdues, le but imméd
 | Identité de la carte mère, CPU, mémoire, T705 | `./diagnostics/hardware-components-doctor` | [Carte mère, CPU, mémoire et stockage](#carte-mère-cpu-mémoire-et-stockage) |
 | Démarrage sur le mauvais noyau, régression | `./control.sh kernel status` | [Noyau](#noyau) |
 | `/data`, XDG Documents, Steam | `./control.sh doctor data` | [Données `/data` et Gaming](#données-data-et-gaming) |
+| Disque Windows externe non monté | `./control.sh doctor ntfs` | [Disques Windows externes](EXTERNAL_NTFS.md#le-disque-ne-se-monte-pas) |
 | Sauvegarde refusée, restauration | `./diagnostics/backup-doctor --certify-status` | [Sauvegarde et restauration](#sauvegarde-et-restauration) |
 | VM, réseau `devops-nat` | `./control.sh kvm guard-check` | [Dépannage KVM](KVM_QUICKSTART.md#dépannage) |
 | Contrôle GitHub Actions rouge | page Actions, SHA exact | [Un contrôle GitHub Actions devient rouge](#un-contrôle-github-actions-devient-rouge) |

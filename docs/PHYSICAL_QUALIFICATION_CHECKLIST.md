@@ -54,6 +54,7 @@ Le contrôle depuis « Try Fedora » constitue la **Gate 2**. Il produit une pre
 | Bluetooth | NON EXÉCUTÉ | appairage réel, usage prolongé, reprise après veille |
 | Audio | NON EXÉCUTÉ | lecture et capture réelles, sortie et volume conservés après veille |
 | Webcam, USB, XS1000 | NON EXÉCUTÉ | 60 images 1080p, branchements et reprise, données copiées comparées |
+| Disque Windows externe (NTFS) | NON EXÉCUTÉ | disque **sans donnée irremplaçable**, avec le noyau Vanilla puis le secours Fedora : montage automatique et sur clic, `findmnt -t ntfs,ntfs3,fuseblk` affiche `ntfs`, copie comparée ; après un arrêt Windows avec démarrage rapide, refus et volume démonté ; `./control.sh doctor ntfs` sans `KO` |
 | Veille | NON EXÉCUTÉ | cinq cycles distincts enregistrés ; écran, audio, réseau, USB revérifiés |
 | Bureau GNOME | NON EXÉCUTÉ | matrice UX : Bureau/Corbeille, Super+D, Vitals, Nautilus (aperçu, recherche), Ptyxis, portails. Une capture d'écran seule ne prouve pas les interactions |
 | Arrêt et reboot GNOME | NON EXÉCUTÉ | fermeture normale, reboot avec bureau ouvert et reboot précoce : aucune extension désactivée ni crash dans le journal du boot précédent |

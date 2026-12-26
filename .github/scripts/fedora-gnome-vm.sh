@@ -72,7 +72,7 @@ apt_opts=(-o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 -o Acquire:
 timeout 600 sudo apt-get "${apt_opts[@]}" update
 timeout 900 sudo DEBIAN_FRONTEND=noninteractive apt-get "${apt_opts[@]}" install -y --no-install-recommends \
   qemu-system-x86 qemu-utils cloud-image-utils ovmf swtpm swtpm-tools openssh-client \
-  curl ca-certificates gnupg borgbackup jq python3
+  curl ca-certificates gnupg borgbackup jq python3 ntfs-3g
 cd "$LAB"
 curl --fail --location --proto '=https' --proto-redir '=https' --retry 4 \
   -o "$FEDORA_CLOUD_IMAGE" "$FEDORA_CLOUD_URL/$FEDORA_CLOUD_IMAGE"
@@ -308,6 +308,24 @@ shutdown_vm() {
   echo 'VM did not shut down cleanly; refusing a live disk archive.' >&2
   return 1
 }
+# Real USB plug events for GNOME Shell and GVfs, on disposable images only (ADR 0031).
+external_ntfs() {
+  local name
+  mkdir "$LAB/ntfs"
+  python3 "$ROOT/.github/scripts/ntfs-fixture.py" "$LAB/ntfs" > "$LAB/evidence/ntfs-fixture.log" 2>&1
+  (cd "$LAB/ntfs" && sha256sum DIRTY.img HIBER.img) > "$LAB/evidence/ntfs-refused.sha256"
+  guest_action ntfs-install
+  for name in mounted-CLEAN refused-DIRTY refused-HIBER; do
+    python3 "$ROOT/.github/scripts/fedora-qmp-usb.py" "$LAB/qmp.sock" plug "${name#*-}" "$LAB/ntfs/${name#*-}.img"
+    guest_action "ntfs-$name"
+    python3 "$ROOT/.github/scripts/fedora-qmp-usb.py" "$LAB/qmp.sock" unplug "${name#*-}"
+    sleep 3
+    python3 "$ROOT/.github/scripts/fedora-qmp-usb.py" "$LAB/qmp.sock" release "${name#*-}"
+  done
+  guest_action ntfs-remove
+  # A refused volume was never written, not even its dirty flag.
+  (cd "$LAB/ntfs" && sha256sum --check "$LAB/evidence/ntfs-refused.sha256")
+}
 boot_id() { guest cat /proc/sys/kernel/random/boot_id; }
 reboot_vm() {
   guest_action end-session
@@ -415,8 +433,11 @@ guest_action rebuilt-check
 guest_action session
 guest_action health
 evidence rebuilt_boot_id "$(boot_id)"
-collect
 mark rebuilt_os
+external_ntfs 2>&1 | tee "$LAB/evidence/external-ntfs.log"
+guest_action health
+collect
+mark external_ntfs
 shutdown_vm
 python3 "$REPORTER" "$REPORT" finalize
 cat "$REPORT"
