@@ -1,0 +1,13 @@
+# Installed by scripts/storage/ntfs-native.sh (ADR 0031). NTFS volumes only.
+ACTION=="remove", GOTO="fgc_ntfs_end"
+SUBSYSTEM!="block", GOTO="fgc_ntfs_end"
+ENV{ID_FS_TYPE}!="ntfs", GOTO="fgc_ntfs_end"
+# Always ask for the dirty volume protection of the native driver.
+ENV{UDISKS_MOUNT_OPTIONS_NTFS_DEFAULTS}="uid=$$UID,gid=$$GID,windows_names,errors=remount-ro"
+ENV{UDISKS_MOUNT_OPTIONS_NTFS_ALLOW}="uid=$$UID,gid=$$GID,umask,dmask,fmask,iocharset,windows_names,nocase,discard,errors=remount-ro"
+# Closed by default: UDisks2 gets a driver name that does not exist, so nothing mounts.
+# The native driver is offered only while /usr/bin/mount.ntfs is the managed helper,
+# never when it is the NTFS-3G link (Fedora default: drivers ntfs,ntfs3).
+ENV{UDISKS_MOUNT_OPTIONS_NTFS_DRIVERS}="fgc-ntfs-helper-missing"
+PROGRAM=="/usr/bin/grep -qF 'Native-only NTFS mount helper (ADR 0031)' /usr/bin/mount.ntfs", ENV{UDISKS_MOUNT_OPTIONS_NTFS_DRIVERS}="ntfs"
+LABEL="fgc_ntfs_end"

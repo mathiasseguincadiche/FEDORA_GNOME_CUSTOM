@@ -63,7 +63,7 @@ engines=(
   diagnostics/storage-doctor diagnostics/display-doctor diagnostics/gnome-doctor
   diagnostics/applications-doctor diagnostics/media-doctor diagnostics/virtualization-doctor
   diagnostics/backup-doctor diagnostics/final-certification diagnostics/data-storage-doctor
-  diagnostics/gaming-doctor diagnostics/polish-doctor diagnostics/remote-doctor
+  diagnostics/gaming-doctor diagnostics/ntfs-doctor diagnostics/polish-doctor diagnostics/remote-doctor
   diagnostics/performance-doctor diagnostics/sched-ext-doctor diagnostics/zram-doctor
   diagnostics/nvme-scheduler-doctor diagnostics/frametime-doctor
 )
@@ -119,7 +119,7 @@ for domain in kernel graphics storage display gnome media backup; do
 done
 route 'doctor apps' 'diagnostics/applications-doctor '
 route 'doctor kvm' 'diagnostics/virtualization-doctor '
-for domain in data gaming polish remote; do
+for domain in data ntfs gaming polish remote; do
   expected="diagnostics/$domain-doctor "
   [[ "$domain" != data ]] || expected='diagnostics/data-storage-doctor '
   route "doctor $domain" "$expected"

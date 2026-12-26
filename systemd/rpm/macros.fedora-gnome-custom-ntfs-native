@@ -1,0 +1,3 @@
+# Installed by scripts/storage/ntfs-native.sh (ADR 0031): RPM leaves this single path
+# alone, so an ntfs-3g update cannot restore its mount.ntfs link over the helper.
+%_netsharedpath /usr/bin/mount.ntfs

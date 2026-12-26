@@ -63,6 +63,7 @@ Pendant l'installation, le [résumé d'exécution](INSTALLATION_GUIDE.md#résum�
 
 ### Bureau et applications
 
+- [Disques Windows externes](EXTERNAL_NTFS.md) : pilote NTFS natif exclusif, refus et diagnostic.
 - [GNOME](GNOME.md), [Nautilus](NAUTILUS.md), [Ptyxis](PTYXIS.md) et [Bash](HOST_BASH_UX.md) : comprendre et personnaliser le quotidien.
 - [Applications GTK4](GTK4_APPLICATIONS.md), [AppImage](APPIMAGE.md), [codecs](MULTIMEDIA_CODECS.md) : installer, intégrer et contrôler les applications.
 - [Diagnostic des couleurs](DISPLAY_COLOR_DIAGNOSTIC.md) et [Gaming](GAMING.md) : affichage, multimédia et jeux.

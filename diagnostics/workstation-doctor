@@ -29,6 +29,7 @@ if bash "$REPO_ROOT/diagnostics/gnome-doctor" --quiet; then emit OK 'GNOME integ
 if "$REPO_ROOT/diagnostics/polish-doctor" --quiet; then emit OK 'GNOME polish' 'Ubuntu-grade dock/tiling/GTK3 finish'; else emit KO 'GNOME polish' 'run polish-doctor'; fi
 if "$REPO_ROOT/diagnostics/nautilus-integration-doctor" --quiet; then emit OK Nautilus 'GVfs/Sushi/archive/mobile/cloud integration'; else emit KO Nautilus 'run nautilus-integration-doctor'; fi
 if "$REPO_ROOT/diagnostics/desktop-integration-doctor" --quiet; then emit OK Desktop 'secrets/print/VPN/power/language/remote'; else emit KO Desktop 'run desktop-integration-doctor'; fi
+if "$REPO_ROOT/diagnostics/ntfs-doctor" --quiet; then emit OK 'External NTFS' 'native kernel driver only'; else emit KO 'External NTFS' 'run ntfs-doctor'; fi
 if "$REPO_ROOT/diagnostics/portal-doctor" --quiet; then emit OK Portals 'ScreenCast/FileChooser/OpenURI/Notification'; else emit KO Portals 'run portal-doctor'; fi
 if "$REPO_ROOT/diagnostics/lifecycle-doctor" --quiet; then emit OK Lifecycle 'safe update timers'; else emit KO Lifecycle 'run lifecycle-doctor'; fi
 if "$REPO_ROOT/diagnostics/performance-doctor" --quiet; then emit OK Performance 'Fedora Linux runtime policy healthy'; else emit KO Performance 'run performance-doctor'; fi
