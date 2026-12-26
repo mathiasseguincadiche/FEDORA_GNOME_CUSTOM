@@ -59,20 +59,33 @@ ntfs_lab_mounted() {
   if pgrep -x 'ntfs-3g|mount.ntfs-3g' || [[ -d /sys/module/ntfs3 ]]; then echo 'Forbidden NTFS driver in use' >&2; return 1; fi
 }
 
+# Successive images reuse the same device name: only refusals recorded after the
+# previous check count.
+ntfs_lab_refusals() {
+  local seen=0
+  [[ ! -s /run/fgc-ntfs-seen ]] || seen="$(cat /run/fgc-ntfs-seen)"
+  journalctl -b -t fgc-ntfs -o cat > /run/fgc-ntfs-journal
+  tail -n "+$((seen + 1))" /run/fgc-ntfs-journal | awk -v start="REFUSED device=$1 " 'index($0, start) == 1' > /run/fgc-ntfs-refusals
+  wc -l < /run/fgc-ntfs-refusals
+}
+
 ntfs_lab_refused() {
-  local label="FGC$1" device='' refusals
+  local label="FGC$1" device='' refusals=0 automatic
   for _ in {1..60}; do
-    device="$(readlink -f "/dev/disk/by-label/$label" || true)"
-    journalctl -b -t fgc-ntfs -o cat > /tmp/fgc-ntfs-refusals.log
-    if [[ -b "$device" ]] && grep -F "REFUSED device=$device " /tmp/fgc-ntfs-refusals.log >/dev/null; then break; fi
+    device="$(readlink -e "/dev/disk/by-label/$label" || true)"
+    [[ -z "$device" ]] || refusals="$(ntfs_lab_refusals "$device")"
+    (( refusals == 0 )) || break
     sleep 2
   done
-  grep -F "REFUSED device=$device " /tmp/fgc-ntfs-refusals.log || { echo "No automatic attempt refused for $label" >&2; return 1; }
+  (( refusals > 0 )) || { echo "No automatic attempt refused for $label" >&2; return 1; }
+  cat /run/fgc-ntfs-refusals
   [[ -z "$(ntfs_lab_type "$label")" ]]
+  automatic="$refusals"
   if as_user gio mount -d "$device"; then echo "$label was mounted" >&2; return 1; fi
   [[ -z "$(ntfs_lab_type "$label")" ]]
-  refusals="$(journalctl -b -t fgc-ntfs -o cat | grep -cF "REFUSED device=$device ")"
-  (( refusals >= 2 )) || { echo "Refusals recorded: $refusals" >&2; return 1; }
+  refusals="$(ntfs_lab_refusals "$device")"
+  (( refusals > automatic )) || { echo "The request for $label left no refusal" >&2; return 1; }
   if pgrep -x 'ntfs-3g|mount.ntfs-3g' || [[ -d /sys/module/ntfs3 ]]; then echo 'Forbidden NTFS driver in use' >&2; return 1; fi
+  wc -l < /run/fgc-ntfs-journal > /run/fgc-ntfs-seen
   printf 'PASS: %s refused automatically and on request, left unmounted\n' "$label"
 }
