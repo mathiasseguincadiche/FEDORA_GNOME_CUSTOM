@@ -27,6 +27,19 @@ assert local.read_text() == original
 local.unlink()
 subprocess.run(['bash','-eu','-c',block],cwd=fixture,env=os.environ | {'EDITOR':'true'},check=True)
 assert 'HOST_RELEASE="45"' in local.read_text()
+
+# The graphical installer shows no serial number, and both T705 share one model:
+# the guide must map the approved serial to the session name before the choice
+# and again before the confirmation.
+start = doc.index('# Lecture seule : les deux T705')
+section = doc[start:doc.index("L'installation graphique ne lance pas", start)]
+listing = next(line for line in section.splitlines() if line.startswith('lsblk '))
+columns = listing.split(' -o ')[1].split(',')
+assert {'NAME', 'TYPE', 'MODEL', 'SERIAL'} <= set(columns), 'disk listing cannot map a serial to a name'
+for text in ("L'installateur graphique n'affiche pas le numéro de série", 'Ne pas redémarrer',
+             'Avant de confirmer, relancer la commande `lsblk`',
+             "quitter l'installateur sans confirmer l'effacement"):
+    assert text in section, f'installer disk choice: missing {text!r}'
 PYCONFIG
 
 # Final approval belongs before both dry-run and backup. The actual evidence
