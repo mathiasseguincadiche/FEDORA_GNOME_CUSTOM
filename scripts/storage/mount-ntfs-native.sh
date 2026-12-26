@@ -62,8 +62,9 @@ module="$(modinfo -k "$release" -F filename ntfs 2>/dev/null)" || module=''
 [[ "$module" =~ ^(/usr)?/lib/modules/"$release"/kernel/fs/ntfs/ntfs\.ko(\.(xz|zst|gz))?$ ]] ||
   refuse "Kernel $release provides no native ntfs module (found: ${module:-none})."
 modprobe ntfs 2>/dev/null || refuse "The native ntfs module of kernel $release cannot be loaded."
-[[ -d /sys/module/ntfs ]] && grep -qE '^[[:space:]]+ntfs$' /proc/filesystems ||
+if [[ ! -d /sys/module/ntfs ]] || ! grep -qE '^[[:space:]]+ntfs$' /proc/filesystems; then
   refuse 'The native ntfs driver is not registered by the kernel.'
+fi
 $fake && exit 0
 
 # -i: internal mount only, no helper can be involved again.

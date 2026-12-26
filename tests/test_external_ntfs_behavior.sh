@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Native-only NTFS policy (ADR 0031): the shipped mount helper, installer, module and
 # doctor run against fake commands and disposable files. No device, no real mount.
+# shellcheck disable=SC2016  # fake command bodies expand when they run
 set -Eeuo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 tmp="$(mktemp -d)"; trap 'rm -rf "${tmp:?}"' EXIT
@@ -130,11 +131,10 @@ rule="$ROOT/systemd/udev/$RULE"
 # Closed by default, opened only when the installed helper is ours.
 closed="$(grep -n 'NTFS_DRIVERS}="fgc-ntfs-helper-missing"$' "$rule" | cut -d: -f1)"
 opened="$(grep -n '^PROGRAM==.*NTFS_DRIVERS}="ntfs"$' "$rule" | cut -d: -f1)"
-[[ -n "$closed" && -n "$opened" ]] && (( closed < opened )) || fail 'UDisks2 rule is not closed by default'
+[[ -n "$closed" && -n "$opened" && "$closed" -lt "$opened" ]] || fail 'UDisks2 rule is not closed by default'
 mark="$(sed -n "s/^PROGRAM==\"\/usr\/bin\/grep -qF '\(.*\)' \/usr\/bin\/mount.ntfs\".*/\1/p" "$rule")"
 [[ -n "$mark" && "$(sed -n 2p "$SRC")" == *"$mark"* ]] || fail 'the rule does not recognize the shipped helper'
 grep -Fxq 'ENV{ID_FS_TYPE}!="ntfs", GOTO="fgc_ntfs_end"' "$rule" || fail 'the rule is not limited to NTFS volumes'
-# shellcheck disable=SC2016  # literal udev text
 grep -Fq 'NTFS_DEFAULTS}="uid=$$UID,gid=$$GID,windows_names,errors=remount-ro"' "$rule" || fail 'default options'
 grep -v '^#' "$rule" > "$tmp/rule"
 if grep -E 'ntfs3|ntfs-3g|errors=continue' "$tmp/rule"; then fail 'the rule offers a forbidden driver or option'; fi
