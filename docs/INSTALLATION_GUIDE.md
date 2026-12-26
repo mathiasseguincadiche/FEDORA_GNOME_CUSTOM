@@ -1,7 +1,7 @@
 # Guide d'installation neuve — Fedora 45 Workstation / GNOME 51
 
-> Mise à jour : 2026-12-16 · Responsable : @mathiasseguincadiche
-> Dernière vérification : 2026-12-16 — Secure Boot vérifié par la Gate APPLY avant et après la confirmation, relu contre `lib/apply_gate.sh` et `install.sh` ; lot 5 : parcours relu étape par étape contre `install.sh`, `lib/apply_gate.sh`, `lib/validation_gates.sh`, `lib/baseline.sh`, `diagnostics/baseline-doctor`, `diagnostics/final-certification` et `installer/lib/generate-kickstart.sh` (préconditions, privilèges, délais, refus) — matériel : non vérifié
+> Mise à jour : 2026-12-26 · Responsable : @mathiasseguincadiche
+> Dernière vérification : 2026-12-26 — choix du disque relu contre l'installateur de l'ISO Fedora 45 1.4 (code lu, écran non observé) ; 2026-12-16 : Secure Boot vérifié par la Gate APPLY avant et après la confirmation, relu contre `lib/apply_gate.sh` et `install.sh` ; lot 5 : parcours relu étape par étape contre `install.sh`, `lib/apply_gate.sh`, `lib/validation_gates.sh`, `lib/baseline.sh`, `diagnostics/baseline-doctor`, `diagnostics/final-certification` et `installer/lib/generate-kickstart.sh` (préconditions, privilèges, délais, refus) — matériel : non vérifié
 
 Installer une workstation ne se résume pas à lancer un script. Avant chaque modification, ce projet demande de **vérifier le point de départ**, **prévoir un retour arrière** et **conserver une preuve du résultat**.
 
@@ -133,7 +133,7 @@ La section [En cas d'échec](#en-cas-déchec) liste les refus les plus probables
 
 | Étape | Ce qui devient irréversible | À confirmer avant |
 | --- | --- | --- |
-| Section 2, confirmation de l'installateur Fedora | le T705 choisi est effacé | numéro de série du disque relu ; preuve Live exportée hors des deux T705 |
+| Section 2, confirmation de l'installateur Fedora | le T705 choisi est effacé | nom `nvmeXn1` affiché relié au numéro de série par `lsblk` dans la même session ; preuve Live exportée hors des deux T705 |
 | Section 2, parcours Kickstart : **démarrage du média netinstall avec `inst.ks=`** | le T705 incorporé est effacé **sans nouvelle question** ; la phrase tapée à la génération n'efface rien, elle autorise seulement l'écriture du fichier | fichier Kickstart relu ; numéro de série incorporé ; preuve Live exportée |
 | Section 4, formatage d'un second T705 **neuf** | tout contenu de ce disque est perdu | numéro de série ; le disque ne contient aucune donnée à garder |
 | Section 8, `./install.sh --apply` | le système converge vers le dépôt ; revenir en arrière demande une restauration manuelle | sauvegarde pré-APPLY vérifiée et support branché |
@@ -225,12 +225,19 @@ lsblk -e7 -o NAME,TYPE,MODEL,SERIAL,SIZE,FSTYPE,MOUNTPOINTS
 ls -l /dev/disk/by-id/
 ```
 
-Cette correspondance aide à interpréter les disques montrés par l'installateur **dans cette session** ; un nom `/dev/nvme…` n'est jamais une identité permanente. Si l'interface graphique ne permet pas d'associer **sans ambiguïté** le disque choisi à la série du T705 système, **quitter l'installateur sans confirmer l'effacement** et demander une vérification complémentaire. Ne pas choisir par ordre ou par modèle identique.
+**L'installateur graphique n'affiche pas le numéro de série.** D'après le code de l'ISO Fedora 45, il montre le modèle, identique pour les deux T705, suivi du nom de session : `CT1000T705SSD3 (nvmeXn1)`. Le lien entre ce nom et le numéro de série vient donc uniquement de la commande ci-dessus :
 
-1. Confirmer que le T705 système sélectionné correspond au **numéro de série approuvé**, et que le second T705 `/data` n'est pas sélectionné pour l'effacement.
+1. Dans la sortie de `lsblk`, trouver la ligne `TYPE=disk` dont `SERIAL` est le numéro de série approuvé pour le système. Noter son `NAME`, par exemple `nvmeXn1`, et celui du T705 `/data`.
+2. Laisser ce terminal ouvert. **Ne pas redémarrer** et ne brancher ou débrancher aucun disque : un nom `nvmeXn1` n'est valable que dans cette session et peut désigner l'autre T705 après un redémarrage. Après toute interruption, relancer `lsblk` et refaire la correspondance.
+
+Si le nom affiché ne permet pas de désigner **sans ambiguïté** le T705 système, **quitter l'installateur sans confirmer l'effacement** et demander une vérification complémentaire. Ne jamais choisir par ordre d'affichage, par modèle ou d'après un nom noté lors d'une autre session.
+
+Dans l'installateur :
+
+1. Cocher uniquement le disque dont le nom entre parenthèses est celui relevé pour le **numéro de série approuvé**. Vérifier que le second T705 `/data` n'est pas coché.
 2. Choisir une installation Btrfs, sans LUKS, conformément à l'[ADR 0002](adr/0002-no-secureboot-no-local-luks.md).
 3. Ne pas toucher au second T705, réservé à `/data` : le dépôt ne le partitionne ni ne le formate jamais.
-4. Relire le récapitulatif des changements de stockage **et la cible physique** avant de confirmer. En cas de doute, s'arrêter.
+4. Avant de confirmer, relancer la commande `lsblk` et comparer le nom du disque montré dans le récapitulatif avec le numéro de série du T705 système. En cas de doute, s'arrêter.
 
 L'installation graphique ne lance pas `install.sh` : la configuration du projet commence au premier démarrage. Pour une installation automatisée, voir l'[option Kickstart](#option-avancée--kickstart).
 
